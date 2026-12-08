@@ -44,6 +44,9 @@ avant le **2026-12-31**, soutenance le **2027-01-14**
   lire la console de l'application (UART2, 115 200 bauds dans le kit d'Alif), déplacer les cavaliers J15 de SEUART
   à UART2, puis les remettre sur SEUART avant de flasher.
 - Noms de cible J-Link : `AE722F80F55D5_HP`, `AE722F80F55D5_HE`, `AE722F80F55D5_A32_0`, `AE722F80F55D5_A32_1`.
+- La J-Link ne voit les cœurs M55 que si le firmware garde le sous-système de débogage sous tension. Le profil
+  d'exécution du SDK le coupe (`dbgtop` OFF dans `maintenance -opt getpower`) : ajouter `PD_DBSS_MASK` à
+  `power_domains`, comme `cpp/sram_probe/`. Vérifié le 2026-11-20 sur le cœur HP : connexion et lecture mémoire.
 - Guide de référence : Alif AUGD0020, *AI/ML AppKit w/J-Link On-Board User Guide*.
 - Le SDK du porteur suppose par défaut une caméra ARX3A0 sur l'AppKit (« The AppKit E7 ships with the ARX3A0 ») :
   pour notre MT9M114, compiler avec `-DALIF_CAMERA_MODULE=MT9M114`, comme CLAUDE.md §3. Vérifié le 2026-11-18 :
@@ -54,6 +57,11 @@ de liens du kit d'Alif, que le SDK reprend à l'identique (`RTSS-HP.ld` : ITCM 2
 SRAM1 2,5 Mio, MRAM 4,46 Mio). Les scripts HP et HE partent de la même adresse MRAM et utilisent les mêmes SRAM0
 et SRAM1, et le SDK flashe une seule image à la fois : faire tourner deux binaires en même temps demande de
 découper la mémoire.
+
+SRAM6 à SRAM9 (5,25 Mio de plus) sont hors tension et hors de la MPU avec le SDK. `cpp/extended_sram/` les rend
+utilisables sans modifier le SDK. Vérifié le 2026-11-20 par `cpp/sram_probe/` : cinq blocs, motif relu sans erreur.
+Ils sont cadencés à 160 MHz ; vus du CPU, 7 à 9 fois plus lents que SRAM1 en écriture. Mesures et mode d'emploi :
+[cpp/sram_probe/README.md](cpp/sram_probe/README.md).
 
 ## Environnement de la carte
 
