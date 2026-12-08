@@ -130,9 +130,17 @@ SDK, flash) est décrite dans [GUIDE_CARTE.md](GUIDE_CARTE.md).
 cpp/detector_standalone/  main.cpp — VRAIE source, à éditer
 cpp/wildlife_pipeline/    instantané de référence d'une sortie générée
 cpp/third_party/stb/      stb_image.h (décodage JPEG, en-tête unique)
+cpp/extended_sram/        module pour la carte : SRAM6 à SRAM9 (alimentation, MPU, script de link)
+cpp/sram_probe/           firmware de test de ce module, construit avec le SDK du porteur
 ```
 
-La distinction entre ces trois dossiers est le point le plus subtil de la
+Les deux derniers dossiers visent la carte, par le SDK du porteur
+(`alif_add_runner()`), et non le build hôte. `extended_sram/` rend
+utilisables les 5,25 Mio de SRAM que le SDK laisse hors tension et hors de la
+MPU, sans modifier le SDK ; `sram_probe/` le vérifie et mesure les débits. Mode
+d'emploi et état : [cpp/sram_probe/README.md](../cpp/sram_probe/README.md).
+
+La distinction entre les trois premiers dossiers est le point le plus subtil de la
 structure, et elle mérite d'être explicite.
 
 `cpp/detector_standalone/main.cpp` est une **vraie source**. Elle vivait

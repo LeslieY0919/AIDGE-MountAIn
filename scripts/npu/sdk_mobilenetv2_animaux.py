@@ -6,8 +6,12 @@
 # script ne garde que ces 398 sorties de la dernière convolution 1x1 : même réseau, mêmes poids, aucun
 # réentraînement. Il exporte ensuite par alif_aidge_sdk.export.export_model, avec les réglages par défaut de
 # examples/mobilenetv2/model/export.py (PTQ int8, écrêtage MSE, top-5) et le nom des 398 classes dans
-# model_io.json. Il affiche enfin le top-3 flottant et int8 de chaque image de calibration : c'est la référence à
-# comparer avec l'écran de la carte.
+# model_io.json. Il affiche enfin le top-3 flottant et int8 de chaque image de calibration, et de chaque image de
+# --eval : c'est la référence à comparer avec l'écran de la carte.
+#
+# Les images de --eval ne servent pas à la calibration : avec les mêmes --calib, le modèle exporté reste celui qui
+# est sur la carte (vérifier l'empreinte de output/model_vela.tflite). Leurs résultats vont aussi dans
+# <out>/top3_eval.csv. Images de test : scripts/board/fetch_test_images.py (dossier crops_224/).
 #
 # Le pré-traitement et les noms de classes viennent de l'exemple : examples/mobilenetv2 doit être dans le
 # PYTHONPATH (module model). L'entrée est l'ONNX préparé par l'exemple (python -m model.prepare_onnx).
@@ -19,6 +23,7 @@
 # Sans onnxruntime (absent de l'image docker/aidge/), les sorties flottantes de référence sont calculées par Aidge
 # sur le même ONNX, comme dans sdk_export_report.py.
 import argparse
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -67,10 +72,19 @@ def top3(logits, classes):
     return ", ".join(f"{classes[i]} {100 * p[i]:.0f}%" for i in np.argsort(p)[::-1][:3])
 
 
+def lister_images(dossiers):
+    return sorted(p for d in dossiers for p in Path(d).rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
+
+
+def tenseur(path):
+    return preprocess.to_input_tensor(preprocess.to_square_rgb(preprocess.load_rgb(path)))
+
+
 def main():
     ap = argparse.ArgumentParser(description="MobileNetV2 du SDK réduit aux 398 classes animales d'ImageNet")
     ap.add_argument("--onnx", type=Path, required=True, help="ONNX préparé par l'exemple (python -m model.prepare_onnx)")
     ap.add_argument("--calib", nargs="+", required=True, help="dossiers d'images de calibration (parcourus récursivement)")
+    ap.add_argument("--eval", nargs="+", default=[], help="dossiers d'images évaluées sans servir à la calibration")
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="hp")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_mobilenetv2_animaux_<cible>")
     ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
@@ -93,10 +107,13 @@ def main():
         raise SystemExit(f"{labels_path} : {len(labels)} classes, 1000 attendues")
     classes = [l.split(",")[0][:24] for l in labels[:NB_ANIMAUX]]  # même format que l'exemple (ligne de l'écran)
 
-    images = sorted(p for d in args.calib for p in Path(d).rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
+    images = lister_images(args.calib)
     if not images:
         raise SystemExit(f"aucune image dans {args.calib}")
-    arrays = [preprocess.to_input_tensor(preprocess.to_square_rgb(preprocess.load_rgb(p))) for p in images]
+    arrays = [tenseur(p) for p in images]
+    images_eval = lister_images(args.eval)
+    if args.eval and not images_eval:
+        raise SystemExit(f"aucune image dans {args.eval}")
     print(f"{len(arrays)} images de calibration", flush=True)
     model, _, _, io = sdk.export_model(
         onnx_animaux, out, [1, 3, preprocess.IMG_SIZE, preprocess.IMG_SIZE], arrays, nb_samples=len(arrays),
@@ -106,10 +123,23 @@ def main():
 
     # Top-3 flottant et int8 (graphe Aidge, déquantifié avec l'échelle de model_io.json) sur chaque image
     scale = io["outputs"][0]["dequantize_scale"]
-    for path, array in zip(images, arrays):
+    lignes_eval = []
+    for path, array in list(zip(images, arrays)) + [(p, None) for p in images_eval]:
+        if array is None:
+            array = tenseur(path)
         flottant = np.asarray(sdk.run_float_onnx(onnx_animaux, array)[0], dtype=np.float64).reshape(-1)
         int8 = sdk.run_aidge(model, sdk.quantize_input(array))[0].astype(np.float64).reshape(-1) * scale
         print(f"{path.name}\n    float {top3(flottant, classes)}\n    int8  {top3(int8, classes)}", flush=True)
+        if path in images_eval:
+            lignes_eval.append({"fichier": path.name, "top1_float": int(flottant.argmax()),
+                                "top1_int8": int(int8.argmax()), "top3_float": top3(flottant, classes),
+                                "top3_int8": top3(int8, classes)})
+    if lignes_eval:
+        with open(out / "top3_eval.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(lignes_eval[0]))
+            w.writeheader()
+            w.writerows(lignes_eval)
+        print(f"{len(lignes_eval)} images évaluées : {out / 'top3_eval.csv'}", flush=True)
 
 
 if __name__ == "__main__":
