@@ -9,6 +9,10 @@
 
 model:
   name: MDV6-yolov10-c
+  # Poids officiels, publiés par PyTorch-Wildlife sur Zenodo et vérifiés par leur empreinte SHA-256.
+  # Le modèle reste soumis à l'AGPL v3 d'Ultralytics (REQ-030).
+  weights_url: https://zenodo.org/records/15398270/files/MDV6-yolov10-c.pt?download=1
+  weights_sha256: 21ee78a2d4887128e2a4920937d3295b493f44d788d13e1a635378c16dd74ef7
   # Résolution d'entrée. Les slides du kick-off montrent 240x240 par défaut ;
   # 320 est l'objectif (REQ-002). L'export v6 travaille à 640 sur hôte Linux,
   # ce qui ne tient pas dans le budget SRAM de l'E7 — voir memory_budget.

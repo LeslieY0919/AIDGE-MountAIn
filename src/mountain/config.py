@@ -38,6 +38,22 @@ def classifier() -> dict[str, Any]:
 
 
 @lru_cache(maxsize=None)
+def classifier_mobilenetv2() -> dict[str, Any]:
+    """Configuration du classifieur MobileNetV2 destiné à la carte."""
+    return _load_yaml(paths.CLASSIFIER_MBV2_CONFIG)
+
+
+def species_list(cfg: dict[str, Any], name: str | None = None) -> tuple[str, dict[str, str]]:
+    """Liste d'espèces du classifieur MobileNetV2 : ``(nom, {classe: nom scientifique})``.
+
+    ``cfg`` est le contenu de ``configs/classifier_mobilenetv2.yaml`` ; sans ``name``, la liste par défaut
+    (``dataset.species_list``). L'ordre des classes est celui du fichier : c'est l'ordre des logits.
+    """
+    name = name or cfg["dataset"]["species_list"]
+    return name, cfg["dataset"]["species_lists"][name]
+
+
+@lru_cache(maxsize=None)
 def quantization() -> dict[str, Any]:
     """Configuration de la quantification post-entraînement (PTQ int8)."""
     return _load_yaml(paths.QUANTIZATION_CONFIG)
