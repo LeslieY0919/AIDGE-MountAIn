@@ -5,7 +5,8 @@
 # Entrée : un dossier d'entraînement de scripts/classifier/train_mobilenetv2.py (model.onnx, classes.json) et le
 # jeu d'images dont il vient. Par rapport à sdk_export_report.py, ce script :
 #   * calibre sur des images d'entraînement tirées à parts égales par espèce ;
-#   * passe au SDK le nom des classes et top_k, que le firmware de l'exemple lit dans model_io.json ;
+#   * passe au SDK le nom des classes, top_k et la marge de recadrage, que les firmwares lisent dans
+#     model_io.hpp (model::params) ;
 #   * mesure le top-1 du graphe flottant et du graphe int8 sur l'ensemble de test, avec le pré-traitement de
 #     l'entraînement (mountain.preprocess.classifier_crop_input) ;
 #   * contrôle que le modèle compilé par Vela n'a que l'opérateur Ethos-U, et compare MRAM et SRAM aux budgets.
@@ -74,8 +75,9 @@ def main():
     flottant.installer()
     modele, _, _, io = sdk.export_model(
         onnx_path, out, [1, 3, taille, taille], arrays, nb_samples=len(arrays), clipping=args.clipping,
-        verify_tosa=args.verify, target=args.target, params={"classes": classes, "top_k": min(3, len(classes))},
-        model_name=args.run.name)
+        verify_tosa=args.verify, target=args.target, model_name=args.run.name,
+        # crop_margin : marge du recadrage de l'imagette (cpp/crop/), celle de l'entraînement (cf. REQ-013)
+        params={"classes": classes, "top_k": min(3, len(classes)), "crop_margin": float(cfg["crop_margin"])})
 
     # Top-1 flottant et int8 sur l'ensemble de test
     test = sorted((l for l in lignes if l["ensemble"] == "test"), key=lambda l: l["fichier"])
