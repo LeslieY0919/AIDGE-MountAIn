@@ -133,6 +133,9 @@ PRETRAINED_DIR = MODELS / "pretrained"
 CPP_DETECTOR_HARNESS = CPP / "detector_standalone" / "main.cpp"
 #: Instantané de référence de la sortie du générateur de pipeline.
 CPP_PIPELINE_REFERENCE = CPP / "wildlife_pipeline"
+# Décodeur YOLOv10 du M55 (C++ pur) et son build hôte, comparé à mountain.yolov10_decode
+CPP_YOLOV10_DECODE = CPP / "yolov10_decode"
+HOST_YOLOV10_DECODE_BUILD = ROOT / "build" / "host_yolov10_decode"
 #: Décodeur JPEG en en-tête unique, source canonique.
 STB_HEADER = CPP / "third_party" / "stb" / "stb_image.h"
 
