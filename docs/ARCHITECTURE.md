@@ -105,7 +105,11 @@ l'export C++ d'AIDGE (`fetch_megadetector.py`, `build_dataset.py`, `train.py`,
   outils dans le dépôt, pour une machine partagée ;
 - `scripts/classifier/fetch_test_frames.py` récupère des images entières de
   l'ensemble de test, avec la boîte de l'animal, pour évaluer la chaîne de bout
-  en bout.
+  en bout ;
+- `scripts/detector/fetch_camera_traps.py` récupère des images de pièges
+  photographiques annotées à la main, dont une part sans animal, et
+  `scripts/detector/eval_camera_traps.py` y mesure le détecteur (flottant ou
+  int8) : rappel par taille d'animal et fausses alarmes sur les images vides.
 
 Leurs réglages sont dans `configs/classifier_mobilenetv2.yaml` et
 `configs/detector.yaml`. La suite se fait dans `scripts/npu/`.
@@ -127,7 +131,11 @@ classification de ce kit avec un modèle donné et prépare le paquet ATOC. Aucu
 des deux n'écrit sur la carte : le flash reste une étape manuelle, soumise à
 validation (voir [AGENTS.md](../AGENTS.md)). `selftest_chain.py` relit par la
 J-Link l'essai au démarrage du firmware `cpp/pipeline_runner/` et le compare à
-la référence de l'hôte ; il ne fait que lire la mémoire.
+la référence de l'hôte ; il ne fait que lire la mémoire. `replay_chain.py`
+rejoue un jeu d'images entier dans ce firmware : à un point d'arrêt, il écrit
+chaque image à la place de celle de la caméra, en SRAM, et relit le résultat
+de la chaîne. C'est la mesure de la chaîne telle que le NPU l'exécute ; rien
+n'est écrit en MRAM.
 
 `scripts/npu/` est le début du portage sur le NPU, qui suit le SDK du porteur
 (`alif_aidge_sdk`, CLAUDE.md §3) :
@@ -141,7 +149,9 @@ la référence de l'hôte ; il ne fait que lire la mémoire.
   `scripts/classifier/train_mobilenetv2.py` et mesure le top-1 du graphe int8
   sur le jeu de test, à côté de celui de l'ONNX flottant ;
 - `sdk_eval_detector.py` fait de même pour le détecteur : rappel du graphe
-  int8 à la résolution de la carte, par rapport au modèle officiel en 640 ;
+  int8 à la résolution de la carte, par rapport au modèle officiel en 640.
+  Avec `--cls-range`, il resserre l'échelle int8 des sorties de classe entre
+  la quantification et l'export (`sdk_commun.resserrer_sorties`) ;
 - `sdk_eval_chain.py` évalue les deux exports enchaînés (`mountain.chain`,
   modèle de référence TOSA) sur des images entières de test, et prépare
   l'image d'essai du firmware `cpp/pipeline_runner/` ;
@@ -200,7 +210,10 @@ second modèle sous un autre espace de noms (voir son `CMakeLists.txt`), et
 `tflm_model.*` remplace le `ModelRunner` du SDK, qui ne tient qu'un modèle. Sa
 référence est `mountain.chain` ; avec une image d'essai embarquée,
 `scripts/board/selftest_chain.py` compare ce que la carte a calculé à cette
-référence, étape par étape ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
+référence, étape par étape, et `scripts/board/replay_chain.py` note la chaîne
+de la carte sur un jeu d'images entier ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
+`mountain.chain` porte aussi la note et le bilan d'une évaluation, communs à
+l'hôte et à la carte.
 
 La distinction entre les trois premiers dossiers est le point le plus subtil de la
 structure, et elle mérite d'être explicite.

@@ -15,6 +15,11 @@ retrouvé si une détection « animal » recouvre la boîte de référence avec 
 résultat est comparé image par image à celui du modèle de référence TOSA (``chain.json``), après avoir vérifié
 par leur empreinte que les deux évaluations portent sur les mêmes octets.
 
+Avec ``--frames``, les images viennent d'un autre fichier. S'il porte des boîtes tracées à la main (``frames.jsonl``
+de ``scripts/detector/fetch_camera_traps.py``, images sans animal comprises), la note est celle de
+``scripts/detector/eval_camera_traps.py`` : rappel par boîte et fausses alarmes sur les images vides, et la
+référence est le fichier écrit par ce script.
+
 Ce que la J-Link écrit : la SRAM du tampon d'image (``loadbin … noreset``), et un point d'arrêt matériel
 (``SetBP … H``), retiré à la fin. Rien n'est écrit en MRAM : le script refuse une adresse hors de la SRAM.
 Demande ``JLinkExe`` et ``arm-none-eabi-nm`` dans le PATH (``source scripts/board/env.sh``), et un firmware qui
@@ -38,7 +43,7 @@ import numpy as np
 from selftest_chain import PAR_DETECTION, decoder_resultat, symboles
 
 from mountain import chain
-from mountain.preprocess import board_view
+from mountain.preprocess import board_box, board_view
 
 MRAM = 0x80000000   # début de la MRAM : aucune écriture au-delà
 TEMPS = ("pretraitement_us", "detecteur_us", "decodage_us", "recadrage_us", "classifieur_us")
@@ -107,6 +112,59 @@ def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier):
     return [(dossier / f"resultat_{i}.bin").read_bytes() for i in range(len(vues))]
 
 
+def memes_octets(lignes, par_image):
+    """Les lignes dont la référence porte sur la même image, aux mêmes octets : [(ligne, référence)], et le nombre
+    d'images dont l'empreinte diffère et de références sans empreinte."""
+    communes = [(l, par_image[l["image"]]) for l in lignes if l["image"] in par_image]
+    sans_empreinte = sum("empreinte_vue" not in r for _, r in communes)
+    memes = [(l, r) for l, r in communes if r.get("empreinte_vue", l["empreinte_vue"]) == l["empreinte_vue"]]
+    return memes, len(communes) - len(memes), sans_empreinte
+
+
+def comparer(lignes, reference, conf):
+    """Carte contre chain.json de sdk_eval_chain.py, image par image (un animal par image)."""
+    communes, autres_octets, sans_empreinte = memes_octets(lignes, {l["image"]: l for l in reference["lignes"]})
+
+    def retrouve(l):
+        return l["iou"] >= chain.IOU_RETROUVE
+
+    def part(condition, cote):
+        return round(sum(condition(paire[cote]) for paire in communes) / max(1, len(communes)), 4)
+
+    return {"detecteur_de_la_reference": reference.get("detecteur"), "images_comparees": len(communes),
+            "images_aux_octets_differents": autres_octets, "references_sans_empreinte": sans_empreinte,
+            "retrouve_par_les_deux": sum(retrouve(l) and retrouve(r) for l, r in communes),
+            "retrouve_par_la_carte_seule": sum(retrouve(l) and not retrouve(r) for l, r in communes),
+            "retrouve_par_la_reference_seule": sum(not retrouve(l) and retrouve(r) for l, r in communes),
+            "retrouve_par_aucune": sum(not retrouve(l) and not retrouve(r) for l, r in communes),
+            "meme_nombre_de_detections": sum(l["detections"] == r["detections"] for l, r in communes),
+            "meme_espece_si_retrouve_par_les_deux": sum(l["chaine"] == r["chaine"] for l, r in communes
+                                                        if retrouve(l) and retrouve(r)),
+            "rappel_reference": part(retrouve, 1), "rappel_carte": part(retrouve, 0),
+            "chaine_reference": part(lambda l: l["chaine"] == l["espece"], 1),
+            "chaine_carte": part(lambda l: l["chaine"] == l["espece"], 0)}
+
+
+def comparer_boites(lignes, reference, conf):
+    """Carte contre le fichier de eval_camera_traps.py, au seuil de l'export : boîte par boîte, et image sans
+    animal par image sans animal."""
+    seuils = reference["lignes"]
+    cle = next((s for s in seuils if abs(float(s) - conf) < 1e-6), None)
+    if cle is None:
+        sys.exit(f"la référence n'a pas le seuil {conf} : {sorted(seuils)}")
+    communes, autres_octets, sans_empreinte = memes_octets(lignes, {l["image"]: l for l in seuils[cle]})
+    boites = [(a is not None, b is not None) for l, r in communes for a, b in zip(l["retrouvees"], r["retrouvees"])]
+    vides = [(l["animaux"] > 0, r["animaux"] > 0) for l, r in communes if not l["cotes_px"]]
+    return {"modele_de_la_reference": reference.get("modele"), "seuil": conf, "images_comparees": len(communes),
+            "images_aux_octets_differents": autres_octets, "references_sans_empreinte": sans_empreinte,
+            "boites": len(boites), "retrouvee_par_les_deux": sum(a and b for a, b in boites),
+            "retrouvee_par_la_carte_seule": sum(a and not b for a, b in boites),
+            "retrouvee_par_la_reference_seule": sum(b and not a for a, b in boites),
+            "images_sans_animal": len(vides), "alarme_des_deux": sum(a and b for a, b in vides),
+            "alarme_de_la_carte_seule": sum(a and not b for a, b in vides),
+            "alarme_de_la_reference_seule": sum(b and not a for a, b in vides)}
+
+
 def main():
     ap = argparse.ArgumentParser(description="Rejoue des images de test dans le firmware de la chaîne, par la J-Link")
     ap.add_argument("--build", type=Path, required=True,
@@ -114,7 +172,9 @@ def main():
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de build_dataset_inat.py, avec frames_test.jsonl")
     ap.add_argument("--detector", type=Path, required=True, help="dossier d'export du détecteur (model_io.json)")
     ap.add_argument("--classifier", type=Path, required=True, help="dossier d'export du classifieur")
-    ap.add_argument("--reference", type=Path, help="chain.json de sdk_eval_chain.py pour les mêmes exports")
+    ap.add_argument("--frames", type=Path, help="fichier des images à rejouer (défaut : <dataset>/frames_test.jsonl)")
+    ap.add_argument("--reference", type=Path,
+                    help="résultat de sdk_eval_chain.py (ou de eval_camera_traps.py) pour les mêmes exports")
     ap.add_argument("--max-per-class", type=int, help="images par espèce, au plus (défaut : toutes)")
     ap.add_argument("--batch", type=int, default=40, help="images par session J-Link")
     ap.add_argument("--device", default="AE722F80F55D5_HP", help="cible J-Link")
@@ -134,18 +194,29 @@ def main():
     adresse_resultat, taille_resultat = table["g_chain"]
     nb = (taille_resultat - 28) // PAR_DETECTION
 
-    images = [json.loads(l) for l in (args.dataset / "frames_test.jsonl").read_text(encoding="utf-8").splitlines()]
-    images = [e for e in images if e["espece"] in especes]
-    if args.max_per_class:
+    fichier = args.frames or args.dataset / "frames_test.jsonl"
+    images = [json.loads(l) for l in fichier.read_text(encoding="utf-8").splitlines()]
+    annotees = bool(images) and "boites" in images[0]   # boîtes tracées à la main, images sans animal comprises
+    if not annotees:
+        images = [e for e in images if e["espece"] in especes]
+    if args.max_per_class and not annotees:
         images = [e for espece in especes for e in [i for i in images if i["espece"] == espece][:args.max_per_class]]
     lignes, vues = [], []
     for e in images:
-        vue, reference = board_view(args.dataset / e["image_entiere"], taille, e["boite_entiere"])
-        if reference is None:
-            continue   # l'animal sort du carré central
-        lignes.append({"image": e["image_entiere"], "espece": e["espece"], "reference": reference,
-                       "cote_px": round(max(reference[2] - reference[0], reference[3] - reference[1]), 1),
-                       "empreinte_vue": chain.empreinte_vue(vue)})
+        if annotees:
+            references = [board_box(b, e["largeur"], e["hauteur"], taille) for b in e["boites"]]
+            if any(r is None for r in references):
+                continue   # un animal sort du carré central
+            vue, _ = board_view(args.dataset / e["image_entiere"], taille)
+            ligne = {"image": e["image_entiere"], "categorie": e["categorie"], "espece": e["espece"],
+                     "references": references}
+        else:
+            vue, reference = board_view(args.dataset / e["image_entiere"], taille, e["boite_entiere"])
+            if reference is None:
+                continue   # l'animal sort du carré central
+            ligne = {"image": e["image_entiere"], "espece": e["espece"], "reference": reference,
+                     "cote_px": round(max(reference[2] - reference[0], reference[3] - reference[1]), 1)}
+        lignes.append({**ligne, "empreinte_vue": chain.empreinte_vue(vue)})
         vues.append(np.ascontiguousarray(vue))
     print(f"{len(lignes)} images de test ({len(images) - len(lignes)} écartées, hors champ), {nb} détections au "
           "plus", flush=True)
@@ -162,12 +233,19 @@ def main():
                           "classe": classes[carte["classes"][i]],
                           "espece": especes[carte["especes"][i]] if carte["especes"][i] >= 0 else None}
                          for i in range(carte["detections"])]
-            ligne.update(chain.noter(resultats, ligne.pop("reference")))
+            if annotees:
+                ligne.update(chain.noter_boites(resultats, ligne.pop("references")))
+            else:
+                ligne.update(chain.noter(resultats, ligne.pop("reference")))
             ligne.update({cle: int(carte[cle]) for cle in TEMPS})
         print(f"  {min(debut + args.batch, len(vues))}/{len(vues)}", flush=True)
 
     resultat = {"detecteur": args.detector.name, "classifieur": args.classifier.name, "taille": taille,
-                "ecartees_hors_champ": len(images) - len(lignes), **chain.bilans(lignes, especes)}
+                "conf": det_io["params"]["conf_threshold"], "ecartees_hors_champ": len(images) - len(lignes)}
+    if annotees:
+        resultat.update({**chain.bilan_boites(lignes), "especes": chain.bilan_especes(lignes, especes)})
+    else:
+        resultat.update(chain.bilans(lignes, especes))
     avec_animal = [l for l in lignes if any(r["espece"] for r in l["resultats"])]
     resultat["temps_ms"] = {
         "detecteur": round(float(np.mean([l["detecteur_us"] for l in lignes])) / 1000, 2),
@@ -181,32 +259,10 @@ def main():
 
     if args.reference:
         reference = json.loads(args.reference.read_text(encoding="utf-8"))
-        par_image = {l["image"]: l for l in reference["lignes"]}
-        communes = [(l, par_image[l["image"]]) for l in lignes if l["image"] in par_image]
-        sans_empreinte = sum("empreinte_vue" not in r for _, r in communes)
-        autres_octets = [l["image"] for l, r in communes
-                         if r.get("empreinte_vue", l["empreinte_vue"]) != l["empreinte_vue"]]
-        communes = [(l, r) for l, r in communes if l["image"] not in autres_octets]
-
-        def retrouve(l):
-            return l["iou"] >= chain.IOU_RETROUVE
-
-        resultat["contre_reference"] = {
-            "reference": str(args.reference), "detecteur_de_la_reference": reference.get("detecteur"),
-            "images_comparees": len(communes), "images_aux_octets_differents": len(autres_octets),
-            "references_sans_empreinte": sans_empreinte,
-            "retrouve_par_les_deux": sum(retrouve(l) and retrouve(r) for l, r in communes),
-            "retrouve_par_la_carte_seule": sum(retrouve(l) and not retrouve(r) for l, r in communes),
-            "retrouve_par_la_reference_seule": sum(not retrouve(l) and retrouve(r) for l, r in communes),
-            "retrouve_par_aucune": sum(not retrouve(l) and not retrouve(r) for l, r in communes),
-            "meme_nombre_de_detections": sum(l["detections"] == r["detections"] for l, r in communes),
-            "meme_espece_si_retrouve_par_les_deux": sum(l["chaine"] == r["chaine"] for l, r in communes
-                                                        if retrouve(l) and retrouve(r)),
-            "rappel_reference": round(sum(retrouve(r) for _, r in communes) / max(1, len(communes)), 4),
-            "rappel_carte": round(sum(retrouve(l) for l, _ in communes) / max(1, len(communes)), 4),
-            "chaine_reference": round(sum(r["chaine"] == r["espece"] for _, r in communes) / max(1, len(communes)), 4),
-            "chaine_carte": round(sum(l["chaine"] == l["espece"] for l, _ in communes) / max(1, len(communes)), 4)}
-        if reference.get("detecteur") != args.detector.name or reference.get("classifieur") != args.classifier.name:
+        resultat["contre_reference"] = (comparer_boites if annotees else comparer)(lignes, reference, resultat["conf"])
+        resultat["contre_reference"]["reference"] = str(args.reference)
+        if not annotees and (reference.get("detecteur") != args.detector.name
+                             or reference.get("classifieur") != args.classifier.name):
             print("attention : la référence ne vient pas des mêmes exports", flush=True)
 
     print(json.dumps(resultat, indent=1, ensure_ascii=False), flush=True)

@@ -242,6 +242,8 @@ def test_boites_annotees_et_images_vides():
     vide_calme = chain.noter_boites([personne], [])
     vide_alarme = chain.noter_boites([ailleurs], [])
     assert vide_calme["en_trop"] == 0 and vide_alarme["en_trop"] == 1 and vide_alarme["retrouvees"] == []
+    assert vide_alarme["resultats"] == [{"boite": [10.0, 10.0, 40.0, 40.0], "score": 0.4, "classe": "animal",
+                                         "espece": None}]
 
     bilan = chain.bilan_boites([deux, non_classe, vide_calme, vide_alarme])
     assert bilan["rappel"]["toutes"] == {"boites": 3, "retrouvees": 2, "rappel": 0.6667}

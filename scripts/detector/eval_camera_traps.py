@@ -111,7 +111,7 @@ def main():
             ecartees += 1   # un animal sort du carré central
             continue
         vue, _ = board_view(args.dataset / e["image_entiere"], taille)
-        nommees = sorties(vue)
+        nommees, empreinte = sorties(vue), chain.empreinte_vue(vue)
         for seuil in seuils:
             detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
                                 nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
@@ -122,7 +122,7 @@ def main():
                 resultats = [{"boite": d[:4].tolist(), "score": float(d[4]), "classe": reglages["classes"][int(d[5])],
                               "espece": None} for d in detections]
             lignes[seuil].append({"image": e["image_entiere"], "categorie": e["categorie"], "espece": e["espece"],
-                                  **chain.noter_boites(resultats, references)})
+                                  "empreinte_vue": empreinte, **chain.noter_boites(resultats, references)})
         if (i + 1) % 100 == 0:
             print(f"  {i + 1}/{len(images)}, {(time.time() - debut) / (i + 1):.2f} s par image", flush=True)
 
@@ -131,19 +131,8 @@ def main():
                 "par_seuil": {str(seuil): chain.bilan_boites(lignes[seuil]) for seuil in seuils}}
     if classifieur:
         # Espèce donnée aux animaux retrouvés dont le classifieur connaît l'espèce, au premier seuil
-        especes = classifieur.io["params"]["classes"]
-        connues = [(l["espece"], trouvee) for l in lignes[seuils[0]] if l["espece"] in especes
-                   for trouvee in l["retrouvees"]]
-        retrouvees = [(espece, trouvee) for espece, trouvee in connues if trouvee is not None]
-        resultat["especes"] = {
-            "classifieur": args.classifier.name, "seuil": seuils[0], "boites": len(connues),
-            "retrouvees": len(retrouvees), "espece_juste": sum(e == t for e, t in retrouvees),
-            "par_espece": {espece: {"boites": sum(e == espece for e, _ in connues),
-                                    "retrouvees": sum(e == espece for e, _ in retrouvees),
-                                    "espece_juste": sum(e == espece == t for e, t in retrouvees),
-                                    "confondue_avec": {autre: sum(e == espece and t == autre for e, t in retrouvees)
-                                                       for autre in especes if autre != espece}}
-                           for espece in sorted({e for e, _ in connues})}}
+        resultat["especes"] = {"classifieur": args.classifier.name, "seuil": seuils[0],
+                               **chain.bilan_especes(lignes[seuils[0]], classifieur.io["params"]["classes"])}
     print(json.dumps(resultat, ensure_ascii=False), flush=True)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

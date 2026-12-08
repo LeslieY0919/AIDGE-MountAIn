@@ -43,7 +43,7 @@ require-python:
 PIP_FLAGS ?=
 
 .PHONY: help venv install detector-weights dataset train-classifier \
-        detector-onnx-npu dataset-inat train-classifier-mbv2 \
+        detector-onnx-npu dataset-inat dataset-camera-traps train-classifier-mbv2 \
         export-detector export-classifier quantize build-cpp \
         install-board run-reference check check-decoder check-crop test board-list board-check connect \
         board-firmware \
@@ -141,6 +141,9 @@ detector-onnx-npu:  ## Poids officiels MDv6 -> ONNX aux sorties brutes pour le N
 
 dataset-inat:  ## Jeu d'images iNaturalist sous licence libre, découpé par observateur
 	$(PYTHON) scripts/classifier/build_dataset_inat.py
+
+dataset-camera-traps:  ## Images de pièges photographiques annotées à la main, avec des images sans animal
+	$(PYTHON) scripts/detector/fetch_camera_traps.py
 
 train-classifier-mbv2:  ## Entraîne le classifieur MobileNetV2 de la carte et exporte son ONNX
 	$(PYTHON) scripts/classifier/train_mobilenetv2.py
