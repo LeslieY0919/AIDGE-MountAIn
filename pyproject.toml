@@ -54,6 +54,20 @@ ml = [
     "ultralytics",
 ]
 
+# Entraîner le classifieur MobileNetV2 et préparer le détecteur pour le NPU, sur une machine avec GPU
+# (scripts/classifier/train_mobilenetv2.py, build_dataset_inat.py, scripts/detector/export_onnx_npu.py).
+# Sans Aidge : l'export vers le NPU se fait dans l'image docker/aidge/. Pour un GPU récent, installer d'abord
+# torch et torchvision depuis l'index CUDA de PyTorch (voir scripts/classifier/env_gpu.sh).
+train = [
+    "onnx",
+    "onnxruntime",
+    "onnxslim",
+    "timm",
+    "torch",
+    "torchvision",
+    "ultralytics",
+]
+
 # Parler à la carte (scripts/board/). Volontairement séparé : une machine qui
 # ne sert qu'à la console série n'a aucune raison d'installer torch.
 board = ["pyserial"]

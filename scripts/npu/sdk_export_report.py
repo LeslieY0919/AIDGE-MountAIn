@@ -43,10 +43,16 @@ def float_outputs_aidge(onnx_path, array):
 
 
 def calibration_arrays(dirs, size, count):
-    """Images des dossiers (récursivement) : carré central, redimensionné, [0, 1], NCHW."""
-    files = sorted(p for d in dirs for p in Path(d).rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)[:count]
+    """Images des dossiers (récursivement) : carré central, redimensionné, [0, 1], NCHW.
+
+    S'il y a plus d'images que demandé, elles sont prises à intervalles réguliers dans la liste triée, et non au
+    début : avec un sous-dossier par espèce, toutes les espèces sont représentées.
+    """
+    files = sorted(p for d in dirs for p in Path(d).rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
     if not files:
         raise SystemExit(f"aucune image dans {dirs}")
+    if len(files) > count:
+        files = [files[i * len(files) // count] for i in range(count)]
     arrays = []
     for path in files:
         img = Image.open(path).convert("RGB")

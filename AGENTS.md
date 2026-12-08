@@ -138,6 +138,11 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
   - le modèle doit passer à 100 % sur le NPU : TFLM n'enregistre que l'opérateur Ethos-U ;
   - l'arène fait 2 Mio par défaut, dans SRAM1 (`ACTIVATION_BUF_SZ`) ;
   - la console est sur UART2 à 115 200 bauds, à lire en passant J15 sur UART2.
+  - les temps mesurés par l'exemple (`g_stats`) se lisent aussi par la J-Link, si le firmware garde `PD_DBSS` :
+    `cpp/classifier_runner/` le fait sans modifier le SDK (option `--wrap` de l'éditeur de liens).
+- **Mesuré sur la carte** le 2026-12-08, cœur HP, MobileNetV2-0.5 à 5 espèces en 128 × 128 : 24,9 images par
+  seconde (attente de la caméra 28 ms, affichage 6 ms), NPU 2 ms pour 1,99 ms estimé par Vela, arène occupée
+  264 592 octets pour 258,0 Kio estimés. Procédure dans [docs/GUIDE_CARTE.md](docs/GUIDE_CARTE.md) §6.
 - **Flash** : `tools/flash_mram.sh --cpu HP|HE` appelle `app-write-mram -p -b 55000` (opération à faire valider,
   voir la dernière section). L'image HP et l'image HE vont à la même adresse : la seconde remplace la première.
   Sous macOS, le script marche si l'on donne `SE_PORT` et que ce port figure déjà dans `isp_config_data.cfg` de
@@ -146,9 +151,11 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
 ## Mesures Vela sur l'Ethos-U55
 
 Estimations de Vela, pas des mesures sur carte ; les mesures publiées par Alif sur carte valent environ 2 fois ces
-estimations. Le tableau ci-dessous passe par la conversion TFLite (onnx2tf) ; les chiffres par Aidge sont dans la
-section suivante. Les mesures portent sur **YOLOv10n**, de la même famille que `MDV6-yolov10-c`, qui reste à
-profiler de la même façon. Poids en MRAM. HP = M55-HP + U55-256 à 400 MHz, HE = M55-HE + U55-128 à 160 MHz. Les
+estimations. Notre seule mesure sur carte, un MobileNetV2-0.5 en 128 × 128 sur le HP, ne montre pas cet écart :
+2 ms mesurés pour 1,99 ms estimés (2026-12-08) ; à refaire sur le détecteur. Le tableau ci-dessous passe par la
+conversion TFLite (onnx2tf) ; les chiffres par Aidge sont dans la section suivante. Les mesures portent sur
+**YOLOv10n**, de la même famille que `MDV6-yolov10-c` ; le modèle officiel est mesuré par Aidge dans la section
+suivante, pas encore couche par couche. Poids en MRAM. HP = M55-HP + U55-256 à 400 MHz, HE = M55-HE + U55-128 à 160 MHz. Les
 variantes modifiées ne sont pas réentraînées : seules la vitesse et la mémoire comptent.
 
 | Modèle | Entrée | HP | HE | Pic SRAM | MRAM |
@@ -194,15 +201,37 @@ d'`aidge_export_ethos`. Résultats, contrôles et pièges dans
 |---|---|---|---|---|---|---|
 | MobileNetV2-1.0 | 224 | 68 / 0 | 13.1 ms | 1.44 MiB | 2.98 MiB | 10.7 ms, 1.44 MiB |
 | YOLOv10n d'origine (SiLU + PSA) | 320 | 344 / 0 | 54.3 ms | 0.79 MiB | 1.62 MiB | 48.2 ms, 5.26 MiB |
-| MobileNetV2-1.0, 398 classes animales (sur la carte) | 224 | 66 / 0 | 12.1 ms | 1.44 MiB | 2.39 MiB | – |
+| MobileNetV2-1.0, 398 classes animales (sur la carte jusqu'au 2026-12-08) | 224 | 66 / 0 | 12.1 ms | 1.44 MiB | 2.39 MiB | – |
+| **MDv6-YOLOv10-c officiel** (SiLU + PSA), sorties brutes | 320 | tout / 0 | 52.2 ms | 0.79 MiB | 1.61 MiB | – |
+| MobileNetV2-0.5 en ReLU, 5 espèces (sur la carte) | 128 | tout / 0 | 2.0 ms ; HE : 6.1 ms | 0.25 MiB | 0.64 MiB | – |
+| MobileNetV2-0.5 en ReLU, 5 espèces | 96 | tout / 0 | HE : 3.8 ms | 0.14 MiB | 0.65 MiB | – |
+
+« tout / 0 » : le `.tflite` compilé ne contient que l'opérateur Ethos-U ; le nombre d'opérateurs n'a pas été relevé.
+Précisions et rappels, mesurés sur PC le 2026-12-08
+([notes/2026-12-08-classifieur-mobilenetv2-npu.md](notes/2026-12-08-classifieur-mobilenetv2-npu.md)) :
+
+- **Classifieur à 5 espèces**, 1 054 imagettes de test d'iNaturalist : top-1 de 86,9 % en flottant et 85,6 % en
+  int8 en 96 × 96 ; 89,1 % et 86,6 % en 128 × 128. Avec 10 espèces de montagne, en 128 : 84,7 % et 79,7 %.
+- **Détecteur officiel en 320**, 296 images, référence = le même modèle en flottant à 640 : rappel de 93,2 % en
+  flottant, 82,8 % en int8, 86,5 % en int8 avec un plancher de 8 sur les logits de classe
+  (`export_onnx_npu.py --cls-floor 8`). La perte dépasse les 5 points visés (REQ-018).
+- La quantification d'Aidge règle la plage int8 d'une sortie sur la convolution : les logits de classe des ancres
+  de fond (jusqu'à −312) l'étirent, et le pas atteint 1,5 à 2,6 logits.
+- La quantification d'Aidge **refuse `Clip`** (ReLU6) : entraîner le MobileNetV2 avec des ReLU.
+- Le SDK ajuste l'échelle de chaque sortie sur **une seule image** : une sortie vide sur cette image reçoit
+  l'échelle 0. `sdk_eval_detector.py` refait l'ajustement sur plusieurs images.
+- Limiter les exports à `OMP_NUM_THREADS=4` : deux exports lancés ensemble sans cette limite se bloquent pendant
+  la quantification. La PTQ s'arrête parfois sur une erreur de segmentation : relancer.
 
 - `scripts/npu/sdk_export_report.py` : export par `alif_aidge_sdk.export.export_model`, puis résumé
   (`result.json` : estimation de Vela, corrélation flottant / int8 par sortie, contrôle TOSA).
 - `scripts/npu/onnx_slices_to_split.py` : à passer sur le détecteur avant l'export. Dans notre ONNX de YOLOv10n,
   les C2f séparent leurs canaux par des Slice, que le fork convertit mal en NHWC ; le Split équivalent passe.
 - `scripts/npu/sdk_mobilenetv2_animaux.py` : le MobileNetV2 de l'exemple du SDK réduit aux 398 classes animales
-  d'ImageNet, sans réentraînement. C'est le modèle qui tourne sur la carte
+  d'ImageNet, sans réentraînement. C'est la première démonstration qui a tourné sur la carte
   ([docs/GUIDE_CARTE.md](docs/GUIDE_CARTE.md)).
+- `scripts/npu/sdk_export_classifier.py` et `scripts/npu/sdk_eval_detector.py` : export de nos modèles, avec le
+  top-1 int8 du classifieur sur le jeu de test et le rappel int8 du détecteur.
 - Sur YOLOv10n, la quantification abîme surtout les sorties de classes (corrélation 0,56 à 0,86 avec le
   flottant, contre 0,99 pour les boîtes), sur 10 images de calibration seulement.
 - Le fork gère, en plus de l'`aidge_tosa` officiel, Concat, Slice, Split, Resize, MaxPool avec padding, Sigmoid,

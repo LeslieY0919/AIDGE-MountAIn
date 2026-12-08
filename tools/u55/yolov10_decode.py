@@ -6,29 +6,7 @@ import argparse
 
 import numpy as np
 
-STRIDES = (8, 16, 32)
-REG_MAX = 16
-
-
-def decode(outputs, conf=0.25, max_det=20):
-    """outputs : {"box_p8": [H,W,64], "cls_p8": [H,W,nc], ...}, en flottant, NHWC, sans dimension batch.
-    Le seuillage se fait d'abord sur les logits de classe ; le DFL et le décodage des boîtes ne portent que sur les ancres
-    retenues ; la branche one-to-one n'a pas besoin de NMS. Renvoie [x1, y1, x2, y2, score, classe] en pixels de l'entrée."""
-    logit_thr = np.log(conf / (1 - conf))  # sigmoid(x) > conf  ⇔  x > logit(conf)
-    dets = []
-    for s in STRIDES:
-        box, cls = outputs[f"box_p{s}"], outputs[f"cls_p{s}"]
-        best = cls.max(-1)
-        for y, x in zip(*np.nonzero(best > logit_thr)):
-            d = box[y, x].reshape(4, REG_MAX)  # ordre des canaux : côté × 16 intervalles
-            p = np.exp(d - d.max(-1, keepdims=True))
-            ltrb = (p / p.sum(-1, keepdims=True)) @ np.arange(REG_MAX)  # espérance DFL
-            cx, cy = x + 0.5, y + 0.5
-            k = int(cls[y, x].argmax())
-            dets.append([(cx - ltrb[0]) * s, (cy - ltrb[1]) * s, (cx + ltrb[2]) * s, (cy + ltrb[3]) * s,
-                         1 / (1 + np.exp(-cls[y, x, k])), k])
-    dets.sort(key=lambda r: -r[4])
-    return np.array(dets[:max_det]).reshape(-1, 6)
+from mountain.yolov10_decode import STRIDES, decode
 
 
 def run_tflite(path, image, names):

@@ -102,9 +102,11 @@ conséquence. Pour le backend CUDA, installer `aidge-quantization` sans
 | 7 | `make build-cpp` | `exports/wildlife_pipeline/build/wildlife_pipeline` |
 | 8 | `make check` | contrôles de parité Python ↔ C++ |
 
-`make test` est à part : il lance `pytest` sur les `test_*.py`, et il n'y en a
-aucun pour l'instant. Les contrôles de `tests/` sont préfixés `check_` parce
-qu'ils ont besoin d'artefacts construits — voir [tests/README.md](tests/README.md).
+`make test` est à part : il lance `pytest` sur les `test_*.py`, des tests
+unitaires sans modèle ni artefact (`tests/test_reference_carte.py` : décodeur
+YOLOv10 de référence, carré de recadrage, entrée sur 7 bits). Les contrôles
+de `tests/` sont préfixés `check_` parce qu'ils ont besoin d'artefacts
+construits — voir [tests/README.md](tests/README.md).
 
 Les étapes 4 et 5 sont des contrôles de faisabilité en fp32 : elles valident
 qu'AIDGE sait exporter les graphes avant d'ajouter la difficulté de la
@@ -247,8 +249,21 @@ Compléments à la chaîne sur hôte, tous sans carte :
 - **`scripts/npu/export_classifier.py`**, notre premier script d'export, suit
   la convention d'entrée du kit d'Alif (`pixel − 128`), pas celle du SDK.
 - **`scripts/npu/sdk_mobilenetv2_animaux.py`** réduit le MobileNetV2 de
-  l'exemple du SDK aux 398 classes animales d'ImageNet : c'est le modèle qui
-  tourne aujourd'hui sur la carte.
+  l'exemple du SDK aux 398 classes animales d'ImageNet : c'est la première
+  démonstration qui a tourné sur la carte.
+- **Les modèles de la carte** se préparent à part de la chaîne ci-dessus, sur
+  une machine avec GPU (extra `train` de `pyproject.toml`) :
+  - `make detector-onnx-npu` : le MegaDetector officiel, non réentraîné,
+    réduit à ses sorties brutes ;
+  - `make dataset-inat` puis `make train-classifier-mbv2` : un jeu d'images
+    sous licence libre et un MobileNetV2-0.5 à 5 espèces (réglages dans
+    `configs/classifier_mobilenetv2.yaml`) ;
+  - **`scripts/npu/sdk_export_classifier.py`** et
+    **`scripts/npu/sdk_eval_detector.py`** les exportent pour le NPU et
+    mesurent ce que la quantification coûte en précision.
+
+  Le classifieur tourne sur la carte depuis le 2026-12-08. Résultats dans
+  [notes/2026-12-08-classifieur-mobilenetv2-npu.md](notes/2026-12-08-classifieur-mobilenetv2-npu.md).
 
 Ces exports demandent AIDGE et les outils du porteur (CLAUDE.md §3). Sur une
 machine sans wheel AIDGE (macOS), `scripts/npu/aidge_docker.sh` les exécute sur

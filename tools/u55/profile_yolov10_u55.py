@@ -9,10 +9,10 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-import torch
 import torch.nn as nn
 
 from mountain import paths
+from mountain.yolov10 import RawOutputs, charger_fusionne, export_onnx
 
 from u55_profile_common import OUT_DIR, calibration_images, letterbox, run_vela
 
@@ -24,36 +24,10 @@ WEIGHTS = paths.PRETRAINED_DIR / "yolov10n.pt"
 VARIANTS = ("silu_psa", "relu_psa", "relu_nopsa")
 
 
-class RawOutputs(nn.Module):
-    """Retire TopK et le décodage DFL : ne sort que les distributions de boîtes et les logits de classes bruts de la branche
-    one-to-one pour chaque échelle (6 tenseurs). Chaque sortie a sa propre quantification int8 ; le seuillage, le DFL et
-    le décodage des boîtes se font sur le M55, uniquement pour les ancres au-dessus du seuil."""
-
-    def __init__(self, det):
-        super().__init__()
-        self.layers, self.save, self.head = det.model, det.save, det.model[-1]
-
-    def forward(self, x):
-        y = []
-        for m in self.layers[:-1]:
-            if m.f != -1:
-                x = y[m.f] if isinstance(m.f, int) else [x if j == -1 else y[j] for j in m.f]
-            x = m(x)
-            y.append(x if m.i in self.save else None)
-        outs = []
-        for i, j in enumerate(self.head.f):
-            outs += [self.head.one2one_cv2[i](y[j]), self.head.one2one_cv3[i](y[j])]
-        return tuple(outs)
-
-
 def build(variant):
-    from ultralytics import YOLO
     from ultralytics.nn.modules import PSA
 
-    det = YOLO(str(WEIGHTS)).model.float().eval()
-    # Indiquer end2end avant la fusion, sinon fuse() supprime la branche one-to-one (sans NMS)
-    det.model[-1].end2end = True
-    det = det.fuse(verbose=False)
+    det = charger_fusionne(WEIGHTS)
     if variant.startswith("relu"):
         for parent in list(det.modules()):
             for name, child in parent.named_children():
@@ -66,17 +40,6 @@ def build(variant):
                 skip.f, skip.i = m.f, m.i
                 det.model[k] = skip
     return RawOutputs(det).eval()
-
-
-def export_onnx(model, size, path):
-    import onnx
-    import onnxslim
-
-    names = [f"{kind}_p{stride}" for stride in (8, 16, 32) for kind in ("box", "cls")]
-    with torch.no_grad():
-        torch.onnx.export(model, torch.zeros(1, 3, size, size), str(path), opset_version=17,
-                          input_names=["images"], output_names=names, dynamo=False)
-    onnx.save(onnxslim.slim(onnx.load(str(path))), str(path))
 
 
 def to_int8_tflite(onnx_path, calib, out_dir):

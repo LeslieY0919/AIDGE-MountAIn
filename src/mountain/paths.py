@@ -57,6 +57,10 @@ DATASETS = DATA / "datasets"
 #: Dataset des 5 espèces (ex-``dataset_wildlife/``), arborescence ``train/`` + ``val/``.
 WILDLIFE_DATASET = DATASETS / "wildlife"
 
+#: Jeux d'images iNaturalist sous licence libre, découpés par observateur
+#: (``scripts/classifier/build_dataset_inat.py``) : un sous-dossier par liste d'espèces.
+INAT_DATASETS = DATASETS / "inat"
+
 #: Image de référence 1 Mpx utilisée par presque tous les scripts de contrôle.
 SAMPLE_IMAGE = SAMPLES / "test_wildlife_1mp.jpg"
 
@@ -75,6 +79,10 @@ DETECTOR_ONNX_CUT = DETECTOR_DIR / "MDV6-yolov10-c_cut.onnx"
 DETECTOR_ONNX_CUT_FOLDED = DETECTOR_DIR / "MDV6-yolov10-c_cut_folded.onnx"
 #: Détecteur fine-tuné 640x640 produit par ``scripts/detector/finetune.py``.
 DETECTOR_ONNX_TRAINED = DETECTOR_DIR / "detector_v6_trained_640.onnx"
+
+#: Classifieur MobileNetV2 pour la carte : un sous-dossier par entraînement (``model.onnx``, ``classes.json``,
+#: ``metrics.json``). Le ResNet-34 de ``CLASSIFIER_DIR`` reste le classifieur du pipeline hôte.
+CLASSIFIER_MBV2_DIR = MODELS / "classifier_mobilenetv2"
 
 #: Meilleur checkpoint PyTorch du classifieur d'espèces.
 CLASSIFIER_PT = CLASSIFIER_DIR / "best_species_classifier.pt"
@@ -134,12 +142,23 @@ STB_HEADER = CPP / "third_party" / "stb" / "stb_image.h"
 CLASS_NAMES = CONFIGS / "classes.json"
 DETECTOR_CONFIG = CONFIGS / "detector.yaml"
 CLASSIFIER_CONFIG = CONFIGS / "classifier.yaml"
+#: Classifieur MobileNetV2 destiné à la carte : jeu de données, entraînement, budgets.
+CLASSIFIER_MBV2_CONFIG = CONFIGS / "classifier_mobilenetv2.yaml"
 QUANTIZATION_CONFIG = CONFIGS / "quantization.yaml"
 #: Ports série, débits et référence du composant de la carte cible.
 BOARD_CONFIG = CONFIGS / "board.yaml"
 
 
 # ---------------------------------------------------------------- utils
+
+
+def detector_onnx_npu(size: int, floor: float = 0.0) -> Path:
+    """ONNX du détecteur officiel aux six sorties brutes, pour l'export vers le NPU à la taille donnée.
+
+    ``floor`` : plancher des logits de classe (``mountain.yolov10.RawOutputs``), noté dans le nom du fichier.
+    """
+    suffixe = f"_plancher{floor:g}" if floor else ""
+    return DETECTOR_DIR / f"MDV6-yolov10-c_brut_{size}{suffixe}.onnx"
 
 
 def artifact(name: str) -> Path:

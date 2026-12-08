@@ -7,6 +7,11 @@ plusieurs minutes. Le préfixe les tient volontairement hors de la collecte
 `pytest`, qui ne ramasse que `test_*.py`, laissant la place à de vrais tests
 unitaires sans mélanger les deux.
 
+Seule exception : `test_reference_carte.py`, vrai test unitaire des références
+Python de la chaîne de la carte (décodeur YOLOv10, plancher des logits de
+classe, carré de recadrage, entrée sur 7 bits). Il ne demande que NumPy et se
+lance par `make test`.
+
 Lancer un contrôle :
 
 ```bash
