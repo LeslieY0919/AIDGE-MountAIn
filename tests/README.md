@@ -29,9 +29,11 @@ python tests/check_cpp_detector_int8.py
 | `check_cpp_pipeline_full.py` | chaîne complète détection → découpe → classification | `make build-cpp` |
 | `check_yolov10_decode_cpp.py` | décodeur YOLOv10 du M55 (`cpp/yolov10_decode/`) ≡ référence Python, sur des sorties int8 synthétiques et réelles | CMake et un compilateur C++ ; `cases.npz` d'un export pour les cas réels |
 
-Le dernier contrôle est indépendant des autres et de `make check` : il vise le
-firmware de la carte et se lance par `make check-decoder`. Il compile lui-même
-le décodeur pour l'hôte.
+| `check_crop_cpp.py` | recadrage de l'imagette du M55 (`cpp/crop/`) ≡ référence Python `mountain.crop`, octet pour octet, sur des images et des boîtes tirées au hasard | CMake et un compilateur C++ |
+
+Les deux derniers contrôles sont indépendants des autres et de `make check` : ils
+visent le firmware de la carte et se lancent par `make check-decoder` et
+`make check-crop`. Chacun compile lui-même son module pour l'hôte.
 
 L'ordre du tableau est l'ordre utile : un échec en bas se diagnostique en
 remontant. Si `check_cpp_detector_int8.py` échoue mais que
