@@ -12,7 +12,7 @@
 #       --calib data/samples --target hp --verify
 #
 # Demande torch, ultralytics, onnx et onnxslim :
-#   python scripts/detector/export_onnx_npu.py [--size 320]
+#   python scripts/detector/export_onnx_npu.py [--size 320] [--cls-floor 8]
 import argparse
 import subprocess
 import sys
@@ -25,13 +25,15 @@ def main():
     ap = argparse.ArgumentParser(description="MDv6-YOLOv10-c officiel -> ONNX aux sorties brutes pour le NPU")
     ap.add_argument("--size", type=int, default=config.detector()["model"]["target_input_size"],
                     help="côté de l'entrée carrée (défaut : target_input_size de configs/detector.yaml)")
+    ap.add_argument("--cls-floor", type=float, default=0.0,
+                    help="plancher des logits de classe, 0 pour aucun (voir mountain.yolov10.RawOutputs)")
     args = ap.parse_args()
 
     detecteur = charger_fusionne(poids_officiels())
     parametres = sum(p.numel() for p in detecteur.parameters())
-    sortie = paths.detector_onnx_npu(args.size)
+    sortie = paths.detector_onnx_npu(args.size, args.cls_floor)
     brut = sortie.with_name(sortie.stem + "_slices.onnx")
-    export_onnx(RawOutputs(detecteur).eval(), args.size, brut)
+    export_onnx(RawOutputs(detecteur, args.cls_floor).eval(), args.size, brut)
     subprocess.run([sys.executable, str(paths.SCRIPTS / "npu" / "onnx_slices_to_split.py"), str(brut), str(sortie)],
                    check=True)
     brut.unlink()

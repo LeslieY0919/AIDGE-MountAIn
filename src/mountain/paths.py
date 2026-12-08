@@ -152,9 +152,13 @@ BOARD_CONFIG = CONFIGS / "board.yaml"
 # ---------------------------------------------------------------- utils
 
 
-def detector_onnx_npu(size: int) -> Path:
-    """ONNX du détecteur officiel aux six sorties brutes, pour l'export vers le NPU à la taille donnée."""
-    return DETECTOR_DIR / f"MDV6-yolov10-c_brut_{size}.onnx"
+def detector_onnx_npu(size: int, floor: float = 0.0) -> Path:
+    """ONNX du détecteur officiel aux six sorties brutes, pour l'export vers le NPU à la taille donnée.
+
+    ``floor`` : plancher des logits de classe (``mountain.yolov10.RawOutputs``), noté dans le nom du fichier.
+    """
+    suffixe = f"_plancher{floor:g}" if floor else ""
+    return DETECTOR_DIR / f"MDV6-yolov10-c_brut_{size}{suffixe}.onnx"
 
 
 def artifact(name: str) -> Path:

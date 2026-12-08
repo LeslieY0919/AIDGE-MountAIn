@@ -13,12 +13,14 @@ STRIDES = (8, 16, 32)
 REG_MAX = 16
 
 
-def decode(outputs: dict, conf: float = 0.25, max_det: int = 20) -> np.ndarray:
+def decode(outputs: dict, conf: float = 0.25, max_det: int = 20, cls_floor: float = 0.0) -> np.ndarray:
     """outputs : {"box_p8": [H, W, 64], "cls_p8": [H, W, nc], ...}, en flottant, NHWC, sans dimension de lot.
 
+    ``cls_floor`` : plancher des logits de classe appliqué à l'export (``mountain.yolov10.RawOutputs``) ; les
+    sorties de classe valent alors ``max(logit, -cls_floor) + cls_floor``.
     Renvoie ``[x1, y1, x2, y2, score, classe]`` par détection, en pixels de l'entrée, score décroissant.
     """
-    logit_thr = np.log(conf / (1 - conf))  # sigmoid(x) > conf  ⇔  x > logit(conf)
+    logit_thr = np.log(conf / (1 - conf)) + cls_floor  # sigmoid(x) > conf  ⇔  x > logit(conf)
     dets = []
     for s in STRIDES:
         box, cls = outputs[f"box_p{s}"], outputs[f"cls_p{s}"]
@@ -30,7 +32,7 @@ def decode(outputs: dict, conf: float = 0.25, max_det: int = 20) -> np.ndarray:
             cx, cy = x + 0.5, y + 0.5
             k = int(cls[y, x].argmax())
             dets.append([(cx - ltrb[0]) * s, (cy - ltrb[1]) * s, (cx + ltrb[2]) * s, (cy + ltrb[3]) * s,
-                         1 / (1 + np.exp(-cls[y, x, k])), k])
+                         1 / (1 + np.exp(cls_floor - cls[y, x, k])), k])
     dets.sort(key=lambda r: -r[4])
     return np.array(dets[:max_det]).reshape(-1, 6)
 

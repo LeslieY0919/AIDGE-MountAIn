@@ -9,6 +9,7 @@ Ce module importe ``torch`` et ``ultralytics`` : il ne sert que sur la machine q
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import urllib.request
 from pathlib import Path
@@ -25,11 +26,26 @@ NOMS_SORTIES = [f"{genre}_p{stride}" for stride in STRIDES for genre in ("box", 
 
 class RawOutputs(nn.Module):
     """Retire TopK et le décodage DFL : ne sort que les distributions de boîtes et les logits de classes bruts de la
-    branche one-to-one pour chaque échelle (6 tenseurs). Chaque sortie a sa propre quantification int8."""
+    branche one-to-one pour chaque échelle (6 tenseurs). Chaque sortie a sa propre quantification int8.
 
-    def __init__(self, det):
+    ``plancher`` borne par le bas les logits de classe : la sortie vaut ``max(logit, -plancher) + plancher``,
+    toujours positive. Sans cela, les logits très négatifs des ancres de fond (la quasi-totalité de l'image)
+    étirent la plage à quantifier, et le pas de quantification dépasse 1,5 logit : le rappel du graphe int8
+    tombe de 93 % à 83 %, contre 86 % avec un plancher de 8 (mesuré le 2026-12-08 à 320 px sur 296 images,
+    scripts/npu/sdk_eval_detector.py). Un plancher de 8 ne change aucun score au-dessus de
+    sigmoid(-8) = 0,03 %. Il est obtenu en ajoutant ``plancher`` au biais de la dernière convolution, suivie
+    d'un ReLU, que le NPU fusionne : les poids ne sont pas réentraînés. Le décodeur retranche ``plancher``.
+    """
+
+    def __init__(self, det, plancher: float = 0.0):
         super().__init__()
         self.layers, self.save, self.head = det.model, det.save, det.model[-1]
+        self.plancher = plancher
+        self.classes = nn.ModuleList(copy.deepcopy(branche) for branche in self.head.one2one_cv3)
+        if plancher:
+            for branche in self.classes:
+                with torch.no_grad():
+                    branche[-1].bias += plancher
 
     def forward(self, x):
         y = []
@@ -40,7 +56,8 @@ class RawOutputs(nn.Module):
             y.append(x if m.i in self.save else None)
         outs = []
         for i, j in enumerate(self.head.f):
-            outs += [self.head.one2one_cv2[i](y[j]), self.head.one2one_cv3[i](y[j])]
+            classes = self.classes[i](y[j])
+            outs += [self.head.one2one_cv2[i](y[j]), torch.relu(classes) if self.plancher else classes]
         return tuple(outs)
 
 
@@ -74,11 +91,17 @@ def charger_fusionne(poids: Path) -> nn.Module:
 
 
 def export_onnx(model: nn.Module, size: int, path: Path) -> None:
-    """ONNX à entrée ``images`` (NCHW dans [0, 1]) et aux six sorties de ``NOMS_SORTIES``."""
+    """ONNX à entrée ``images`` (NCHW dans [0, 1]) et aux six sorties de ``NOMS_SORTIES``.
+
+    Le plancher des logits de classe est noté dans les métadonnées de l'ONNX (``cls_logit_floor``) : les scripts
+    d'export le lisent là et le transmettent au firmware par model_io.json.
+    """
     import onnx
     import onnxslim
 
     with torch.no_grad():
         torch.onnx.export(model, torch.zeros(1, 3, size, size), str(path), opset_version=17,
                           input_names=["images"], output_names=NOMS_SORTIES, dynamo=False)
-    onnx.save(onnxslim.slim(onnx.load(str(path))), str(path))
+    onnx_modele = onnxslim.slim(onnx.load(str(path)))
+    onnx.helper.set_model_props(onnx_modele, {"cls_logit_floor": str(float(getattr(model, "plancher", 0.0)))})
+    onnx.save(onnx_modele, str(path))

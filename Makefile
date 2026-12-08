@@ -202,7 +202,7 @@ check:  ## Lance les contrôles de parité Python <-> C++, dans l'ordre du diagn
 	done
 	@echo "Tous les contrôles ont passé."
 
-test:  ## Lance les tests unitaires pytest (test_*.py ; aucun pour l'instant)
+test:  ## Lance les tests unitaires pytest (test_*.py, sans modèle ni artefact)
 	$(PYTHON) -m pytest
 
 # --- ménage --------------------------------------------------------------
