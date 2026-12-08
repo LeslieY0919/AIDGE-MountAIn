@@ -157,17 +157,28 @@ cpp/wildlife_pipeline/    instantané de référence d'une sortie générée
 cpp/third_party/stb/      stb_image.h (décodage JPEG, en-tête unique)
 cpp/extended_sram/        module pour la carte : SRAM6 à SRAM9 (alimentation, MPU, script de link)
 cpp/sram_probe/           firmware de test de ce module, construit avec le SDK du porteur
+cpp/yolov10_decode/       décodeur YOLOv10 du M55 (C++ pur) et son build hôte
+cpp/detector_runner/      firmware du détecteur : caméra, NPU, décodeur, boîtes sur le LCD
+cpp/keep_debug/           garde le domaine de débogage sous tension, pour la J-Link
 cpp/classifier_runner/    firmware du classifieur : l'exemple du SDK, mesures lisibles par la J-Link
 ```
 
-Les trois derniers dossiers visent la carte, par le SDK du porteur
+Les six derniers dossiers visent la carte, par le SDK du porteur
 (`alif_add_runner()`), et non le build hôte. `extended_sram/` rend
 utilisables les 5,25 Mio de SRAM que le SDK laisse hors tension et hors de la
 MPU, sans modifier le SDK ; `sram_probe/` le vérifie et mesure les débits. Mode
 d'emploi et état : [cpp/sram_probe/README.md](../cpp/sram_probe/README.md).
 `classifier_runner/` compile l'exemple `mobilenetv2` du SDK avec notre modèle et
-garde le domaine de débogage sous tension : les temps mesurés par le firmware
-se lisent à la J-Link ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
+garde le domaine de débogage sous tension (`keep_debug/`) : les temps mesurés
+par le firmware se lisent à la J-Link ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
+
+`yolov10_decode/` suit le schéma d'`alif_yolo_fastest` (CLAUDE.md §4) : le
+décodeur est du C++ pur, sans dépendance au firmware, pour que le même fichier
+se compile pour la carte et pour l'hôte. Sa référence est
+`mountain.yolov10_decode` ; `tests/check_yolov10_decode_cpp.py` compile le
+build hôte (`host_test/`) et compare les deux sur des sorties int8. Toute
+modification du décodeur se fait des deux côtés et se valide par ce contrôle.
+`detector_runner/` l'emploie sur la carte, derrière le MegaDetector officiel.
 
 La distinction entre les trois premiers dossiers est le point le plus subtil de la
 structure, et elle mérite d'être explicite.

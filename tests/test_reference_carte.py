@@ -72,6 +72,22 @@ def test_plancher_des_logits_de_classe():
     np.testing.assert_allclose(decode(avec, cls_floor=plancher), decode(sorties), atol=1e-5)
 
 
+def test_fusion_des_boites_qui_se_recouvrent():
+    """REQ-011 : deux ancres voisines sur le même animal ne donnent qu'une boîte ; une autre classe est gardée."""
+    sorties = _sorties_vides()
+    _poser(sorties, 16, x=5, y=5, ltrb=(3, 3, 3, 3), classe=0, logit=3.0)
+    _poser(sorties, 16, x=6, y=5, ltrb=(4, 3, 2, 3), classe=0, logit=2.0)    # même boîte, vue de l'ancre voisine
+    _poser(sorties, 16, x=5, y=6, ltrb=(3, 4, 3, 2), classe=1, logit=1.0)    # même endroit, autre classe
+    _poser(sorties, 8, x=30, y=30, ltrb=(2, 2, 2, 2), classe=0, logit=0.5)   # ailleurs
+    assert len(decode(sorties)) == 4
+    fusionnees = decode(sorties, nms_iou=0.45)
+    assert [int(c) for c in fusionnees[:, 5]] == [0, 1, 0]
+    np.testing.assert_allclose(fusionnees[0, :4], [40, 40, 136, 136], atol=1e-3)
+    # le tampon de candidats du décodeur C++ : seuls les mieux notés sont gardés avant la fusion
+    assert len(decode(sorties, nms_iou=0.45, max_candidates=2)) == 1
+    assert len(decode(sorties, nms_iou=0.45, max_det=2)) == 2
+
+
 def test_iou():
     assert iou((0, 0, 10, 10), (0, 0, 10, 10)) == 1.0
     assert iou((0, 0, 10, 10), (10, 0, 20, 10)) == 0.0

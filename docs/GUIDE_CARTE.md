@@ -289,6 +289,26 @@ cmake --build build/classifier_runner_hp -j8          # -> build/classifier_runn
 
 Avec le classifieur à 5 espèces, le binaire pèse 0,85 Mo.
 
+**Le détecteur.** `cpp/detector_runner/` enchaîne la caméra, le MegaDetector officiel sur le NPU, le décodeur
+YOLOv10 de `cpp/yolov10_decode/` sur le M55 et l'affichage des boîtes. Le modèle vient de
+`scripts/npu/sdk_eval_detector.py`, qui écrit dans `model_io.json` les constantes du décodeur (classes, pas des
+trois échelles, seuils, plancher des logits de classe) :
+
+```sh
+E=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_hp_eval
+python3 external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py --export-dir $E --out $E/generated
+cmake -S cpp/detector_runner -B build/detector_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
+    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/$E/generated
+cmake --build build/detector_runner_hp -j8            # -> build/detector_runner_hp/detector_runner.mram.bin
+```
+
+- Le binaire pèse 1,95 Mo, dont 1,78 Mo de modèle ; le décodeur prend 1 312 octets de code.
+- `DETECTION_MAX_DET` (5 par défaut, REQ-012) borne le nombre de détections ; `LCD_IMAGE_SCALE` vaut 1, l'image
+  de 320 px tenant telle quelle sur l'écran.
+- Avant de toucher au décodeur : `make check-decoder` le compile pour l'hôte et le compare à la référence Python
+  `mountain.yolov10_decode`, sur des sorties int8 synthétiques et, s'il y a un `cases.npz` dans l'export
+  (`sdk_eval_detector.py --dump-cases 12`), sur celles du vrai modèle.
+
 ## 5. Flasher
 
 **Opération à faire valider** (voir la dernière section d'AGENTS.md) : elle écrit la MRAM et remplace
@@ -380,6 +400,30 @@ probabilités, en flottants, dans l'ordre des classes.
 Pour mémoire, les estimations de Vela pour le temps NPU sont de 12,9 ms pour l'exemple à 1000 classes et de
 12,1 ms pour la variante à 398 classes ; ces deux modèles n'ont pas été mesurés sur la carte.
 
+**Relevé du 2026-12-08, détecteur**, cœur HP, MDv6-YOLOv10-c officiel en 320 × 320 avec plancher de 8, firmware
+`cpp/detector_runner/`. Sa structure `g_stats` a dix mots : numéro d'image, attente de la caméra, prétraitement,
+NPU (ms), décodage (µs), affichage, tour complet (ms), images par seconde × 10, nombre de détections (ou code
+d'erreur négatif du décodeur), octets d'arène occupés. `g_detections` contient les détections, six mots chacune
+(quatre flottants pour la boîte, le score, puis la classe).
+
+| | Sur la carte | Estimation de Vela |
+|---|---|---|
+| Images par seconde | 12,5 (tour complet : 80 ms) | – |
+| Attente de la caméra | 24 ms | – |
+| Prétraitement | 3 ms | – |
+| NPU (`Invoke()`) | 43 ms | 52,2 ms |
+| Décodage sur le M55 | 0,22 ms, image sans détection | – |
+| Affichage | 6 ms | – |
+| Arène TFLM occupée | 824 272 octets sur 2 Mio | 804,2 Kio (SRAM) |
+
+- Vingt relevés à une seconde d'intervalle donnent les mêmes valeurs, à 1 ms près.
+- Le NPU est **plus rapide** que l'estimation de Vela (43 ms pour 52,2 ms).
+- La scène ne contenait ni animal ni personne : le décodeur n'a rendu aucune détection, et son temps est celui
+  du seuillage des 2 100 ancres. **Le temps avec des détections et la justesse des boîtes sur la carte restent à
+  relever**, en présentant des photos à la caméra. Le décodeur lui-même est validé sur hôte (`make check-decoder`).
+- L'image que voit le modèle se lit dans le tampon `rgb_image` du firmware (`savebin` de la J-Link, cœur arrêté
+  par `halt` puis relancé par `go`) : utile pour vérifier le cadrage et l'orientation de la caméra.
+
 Pour essayer sans animal sous la main, on peut afficher des photos sur un écran face à la caméra. Les scores
 différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
 
@@ -401,6 +445,9 @@ différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
 - **Notre classifieur (Q3)** tourne sur le cœur HP depuis le 2026-12-08, avec le firmware de l'exemple : entrée
   carrée RGB, une sortie de N logits en 4-D, constantes `classes` et `top_k` fournies par l'export. Restent à
   faire : le présenter à de vrais animaux (photos devant la caméra), puis le porter sur le cœur HE.
-- **Le détecteur**, dont le décodeur YOLOv10 est à écrire en C++. La référence Python est
-  `tools/u55/yolov10_decode.py`. Le dépôt `alif_yolo_fastest` du porteur montre comment organiser un tel décodeur.
+- **Le détecteur** : le décodeur YOLOv10 est écrit en C++ (`cpp/yolov10_decode/`) et validé sur hôte contre la
+  référence Python ; le firmware `cpp/detector_runner/` compile. Il tourne sur le cœur HP depuis le
+  2026-12-08 (mesures au §6). Reste à lui présenter des animaux : aucune détection n'a encore été vue sur la carte.
+- **L'imagette** : recadrer la boîte du détecteur pour le classifieur (module `crop`, même géométrie que
+  `mountain.preprocess.square_crop_box`), puis enchaîner les deux modèles.
 - **Le détecteur sur HP et le classifieur sur HE** : question Q4.

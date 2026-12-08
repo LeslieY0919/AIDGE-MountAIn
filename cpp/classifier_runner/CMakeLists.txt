@@ -4,7 +4,7 @@
 # Le main.cpp de l'exemple tient ses mesures (temps caméra, prétraitement, NPU, affichage, images par seconde) dans
 # la structure g_stats, « lisible avec un débogueur ». Mais le profil d'exécution du SDK coupe PD_DBSS : la J-Link
 # ne voit alors plus le cœur, et il ne reste que la console UART2, qui demande de déplacer les cavaliers J15.
-# keep_debug.c ajoute PD_DBSS au profil au moment où le SDK le demande au Secure Enclave (cf. REQ-023).
+# cpp/keep_debug/ ajoute PD_DBSS au profil au moment où le SDK le demande au Secure Enclave (cf. REQ-023).
 #
 #   source scripts/board/env.sh
 #   cmake -S cpp/classifier_runner -B build/classifier_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
@@ -23,6 +23,7 @@ endif()
 include(${ALIF_SDK}/cmake/alif_toolchain.cmake)
 project(classifier_runner LANGUAGES C CXX ASM)
 include(${ALIF_SDK}/cmake/alif_runner.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../keep_debug/keep_debug.cmake)
 
 set(MODEL_DIR "" CACHE PATH "Sortie d'alif-aidge-gen-model (model_data.cc, model_io.hpp)")
 set(LCD_IMAGE_SCALE "3" CACHE STRING "Zoom entier de l'image du modèle sur le LCD")
@@ -32,17 +33,11 @@ if (NOT MODEL_DIR)
     message(FATAL_ERROR "Indiquer le modèle : -DMODEL_DIR=<export>/generated")
 endif()
 
-set(CLASSIFIER_SOURCES ${ALIF_SDK}/examples/mobilenetv2/main.cpp)
-if (CLASSIFIER_KEEP_DEBUG)
-    list(APPEND CLASSIFIER_SOURCES keep_debug.c)
-endif()
-
 alif_add_runner(classifier_runner
-    SOURCES ${CLASSIFIER_SOURCES}
+    SOURCES ${ALIF_SDK}/examples/mobilenetv2/main.cpp
     MODEL_DIR ${MODEL_DIR}
     ACTIVATION_BUF_SZ ${CLASSIFIER_ARENA}
     DEFINES LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
 if (CLASSIFIER_KEEP_DEBUG)
-    # --wrap : les appels à SERVICES_set_run_cfg passent par __wrap_SERVICES_set_run_cfg (keep_debug.c)
-    target_link_options(classifier_runner PRIVATE "LINKER:--wrap=SERVICES_set_run_cfg")
+    keep_debug_enable(classifier_runner)
 endif()

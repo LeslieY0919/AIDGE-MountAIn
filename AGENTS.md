@@ -143,6 +143,10 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
 - **Mesuré sur la carte** le 2026-12-08, cœur HP, MobileNetV2-0.5 à 5 espèces en 128 × 128 : 24,9 images par
   seconde (attente de la caméra 28 ms, affichage 6 ms), NPU 2 ms pour 1,99 ms estimé par Vela, arène occupée
   264 592 octets pour 258,0 Kio estimés. Procédure dans [docs/GUIDE_CARTE.md](docs/GUIDE_CARTE.md) §6.
+- **Mesuré sur la carte** le 2026-12-08, cœur HP, MDv6-YOLOv10-c officiel en 320 × 320 (`cpp/detector_runner/`) :
+  12,5 images par seconde (tour complet 80 ms : caméra 24, prétraitement 3, NPU 43, affichage 6), décodage sur le
+  M55 en 0,22 ms sur une image sans détection, arène occupée 824 272 octets pour 804,2 Kio estimés. Aucune
+  détection n'a encore été observée sur la carte : la scène était vide.
 - **Flash** : `tools/flash_mram.sh --cpu HP|HE` appelle `app-write-mram -p -b 55000` (opération à faire valider,
   voir la dernière section). L'image HP et l'image HE vont à la même adresse : la seconde remplace la première.
   Sous macOS, le script marche si l'on donne `SE_PORT` et que ce port figure déjà dans `isp_config_data.cfg` de
@@ -151,8 +155,9 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
 ## Mesures Vela sur l'Ethos-U55
 
 Estimations de Vela, pas des mesures sur carte ; les mesures publiées par Alif sur carte valent environ 2 fois ces
-estimations. Notre seule mesure sur carte, un MobileNetV2-0.5 en 128 × 128 sur le HP, ne montre pas cet écart :
-2 ms mesurés pour 1,99 ms estimés (2026-12-08) ; à refaire sur le détecteur. Le tableau ci-dessous passe par la
+estimations. Nos deux mesures sur carte (cœur HP, 2026-12-08) ne montrent pas cet écart : 2 ms mesurés pour
+1,99 ms estimés sur un MobileNetV2-0.5 en 128 × 128, et 43 ms pour 52,2 ms estimés sur le MDv6-YOLOv10-c officiel
+en 320 × 320. Le tableau ci-dessous passe par la
 conversion TFLite (onnx2tf) ; les chiffres par Aidge sont dans la section suivante. Les mesures portent sur
 **YOLOv10n**, de la même famille que `MDV6-yolov10-c` ; le modèle officiel est mesuré par Aidge dans la section
 suivante, pas encore couche par couche. Poids en MRAM. HP = M55-HP + U55-256 à 400 MHz, HE = M55-HE + U55-128 à 160 MHz. Les
@@ -171,7 +176,8 @@ Ce que montrent les rapports par couche :
 
 - Le graphe mesuré s'arrête aux 6 sorties int8 brutes de la branche one-to-one ; seuillage, DFL et décodage des
   boîtes se font sur le M55 (ni l'U55 ni TFLM n'ont TOPK_V2). Référence Python de ce décodage sur les sorties
-  TFLite : `tools/u55/yolov10_decode.py`.
+  TFLite : `tools/u55/yolov10_decode.py`. Le décodeur C++ est `cpp/yolov10_decode/`, comparé à
+  `mountain.yolov10_decode` par `make check-decoder`.
 - SiLU (table + multiplication) prend environ 45 % du temps NPU, alors que ReLU se fusionne dans la convolution.
 - Le PSA : l'U55 émule MatMul par des multiplications élément par élément ; à 320 il prend environ 30 % du temps,
   à 416 le pic SRAM atteint 9,5 Mio.

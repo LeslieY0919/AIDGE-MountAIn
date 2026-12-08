@@ -106,7 +106,9 @@ conséquence. Pour le backend CUDA, installer `aidge-quantization` sans
 unitaires sans modèle ni artefact (`tests/test_reference_carte.py` : décodeur
 YOLOv10 de référence, carré de recadrage, entrée sur 7 bits). Les contrôles
 de `tests/` sont préfixés `check_` parce qu'ils ont besoin d'artefacts
-construits — voir [tests/README.md](tests/README.md).
+construits — voir [tests/README.md](tests/README.md). `make check-decoder`
+compare le décodeur YOLOv10 C++ de la carte (`cpp/yolov10_decode/`) à cette
+référence ; il ne demande que CMake et un compilateur C++.
 
 Les étapes 4 et 5 sont des contrôles de faisabilité en fp32 : elles valident
 qu'AIDGE sait exporter les graphes avant d'ajouter la difficulté de la
