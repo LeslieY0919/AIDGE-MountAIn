@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+# Exporte le classifieur MobileNetV2 par la chaîne du SDK du porteur et mesure ce que coûte la quantification
+# (cf. REQ-016, REQ-019, REQ-020, REQ-025).
+#
+# Entrée : un dossier d'entraînement de scripts/classifier/train_mobilenetv2.py (model.onnx, classes.json) et le
+# jeu d'images dont il vient. Par rapport à sdk_export_report.py, ce script :
+#   * calibre sur des images d'entraînement tirées à parts égales par espèce ;
+#   * passe au SDK le nom des classes et top_k, que le firmware de l'exemple lit dans model_io.json ;
+#   * mesure le top-1 du graphe flottant et du graphe int8 sur l'ensemble de test, avec le pré-traitement de
+#     l'entraînement (mountain.preprocess.classifier_crop_input) ;
+#   * contrôle que le modèle compilé par Vela n'a que l'opérateur Ethos-U, et compare MRAM et SRAM aux budgets.
+#
+# À lancer dans l'image docker/aidge/, dépôts du porteur en tête du PYTHONPATH (voir sdk_export_report.py) :
+#   python scripts/npu/sdk_export_classifier.py --run models/classifier_mobilenetv2/<nom> --target he --verify
+#
+# Sans onnxruntime (absent de l'image), les sorties flottantes sont calculées par Aidge sur le même ONNX.
+import argparse
+import csv
+import json
+import random
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+from sdk_commun import GrapheFlottant, aidge_core, resume_vela, sdk
+
+from mountain import paths
+from mountain.preprocess import classifier_crop_input
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Classifieur MobileNetV2 -> Ethos-U55 par le SDK, avec le top-1 int8")
+    ap.add_argument("--run", type=Path, required=True, help="dossier d'entraînement (model.onnx, classes.json)")
+    ap.add_argument("--config", type=Path, default=paths.CLASSIFIER_MBV2_CONFIG)
+    ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="he")
+    ap.add_argument("--clipping", default="MSE", choices=["MAX", "MSE", "AA", "KL"])
+    ap.add_argument("--calib-per-class", type=int, help="défaut : calibration.per_class de la configuration")
+    ap.add_argument("--max-test", type=int, help="nombre d'images de test, tirées au hasard (défaut : toutes)")
+    ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<nom>_<cible>")
+    ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
+    args = ap.parse_args()
+    aidge_core.Log.set_console_level(aidge_core.Level.Error)
+
+    cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    classes = json.loads((args.run / "classes.json").read_text(encoding="utf-8"))
+    onnx_path = args.run / "model.onnx"
+    taille = json.loads((args.run / "metrics.json").read_text(encoding="utf-8"))["taille"]
+    par_classe = args.calib_per_class or cfg["calibration"]["per_class"]
+    out = args.out or paths.EXPORT_NPU / f"sdk_{args.run.name}_{args.target}"
+    dossier = paths.INAT_DATASETS / cfg["dataset"]["name"]
+
+    with open(dossier / "sources.csv", encoding="utf-8") as f:
+        lignes = [l for l in csv.DictReader(f) if l["espece"] in classes]   # le réservoir a d'autres espèces
+
+    def tenseur(l):
+        boite = tuple(float(l[k]) for k in ("x1", "y1", "x2", "y2"))
+        return classifier_crop_input(dossier / l["fichier"], boite, taille, cfg["crop_margin"])
+
+    # Calibration : images d'entraînement, autant par espèce, tirage reproductible
+    tirage = random.Random(cfg["calibration"]["seed"])
+    calibration = []
+    for classe in classes:
+        choix = sorted((l for l in lignes if l["ensemble"] == "train" and l["espece"] == classe), key=lambda l: l["fichier"])
+        calibration += tirage.sample(choix, min(par_classe, len(choix)))
+    tirage.shuffle(calibration)
+    arrays = [tenseur(l) for l in calibration]
+    print(f"{len(arrays)} images de calibration ({par_classe} par espèce), écrêtage {args.clipping}", flush=True)
+
+    flottant = GrapheFlottant(onnx_path, [1, 3, taille, taille])
+    flottant.installer()
+    modele, _, _, io = sdk.export_model(
+        onnx_path, out, [1, 3, taille, taille], arrays, nb_samples=len(arrays), clipping=args.clipping,
+        verify_tosa=args.verify, target=args.target, params={"classes": classes, "top_k": min(3, len(classes))},
+        model_name=args.run.name)
+
+    # Top-1 flottant et int8 sur l'ensemble de test
+    test = sorted((l for l in lignes if l["ensemble"] == "test"), key=lambda l: l["fichier"])
+    if args.max_test and args.max_test < len(test):
+        test = random.Random(0).sample(test, args.max_test)
+    n = len(classes)
+    confusion = {"flottant": np.zeros((n, n), dtype=np.int64), "int8": np.zeros((n, n), dtype=np.int64)}
+    accord = 0
+    for i, l in enumerate(test):
+        x = tenseur(l)
+        f = int(np.asarray(flottant(x)[0]).reshape(-1).argmax())
+        q = int(np.asarray(sdk.run_aidge(modele, sdk.quantize_input(x))[0]).reshape(-1).argmax())
+        vrai = classes.index(l["espece"])
+        confusion["flottant"][vrai, f] += 1
+        confusion["int8"][vrai, q] += 1
+        accord += f == q
+        if (i + 1) % 200 == 0:
+            print(f"  test : {i + 1}/{len(test)}", flush=True)
+
+    def resume(c):
+        rappels = np.diag(c) / np.maximum(c.sum(1), 1)
+        return {"top1": round(float(np.trace(c) / c.sum()), 4), "moyenne_par_classe": round(float(rappels.mean()), 4),
+                "par_classe": dict(zip(classes, (round(float(r), 4) for r in rappels))), "confusion": c.tolist()}
+
+    vela = resume_vela(out)
+    resultat = {
+        "run": args.run.name, "taille": taille, "target": args.target, "clipping": args.clipping,
+        "calibration": len(arrays), "test_images": len(test),
+        "flottant": resume(confusion["flottant"]), "int8": resume(confusion["int8"]),
+        "accord_flottant_int8": round(accord / len(test), 4), **vela,
+        "budgets": {"mram_kib": cfg["budgets"]["mram_kib"], "mram_ok": vela["mram_kib"] <= cfg["budgets"]["mram_kib"],
+                    "sram_kib": cfg["budgets"]["sram_kib"], "sram_ok": vela["sram_kib"] <= cfg["budgets"]["sram_kib"]},
+    }
+    if (out / "verify.json").exists():
+        resultat["verify"] = json.loads((out / "verify.json").read_text())
+    (out / "result.json").write_text(json.dumps(resultat, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({k: (v if k not in ("flottant", "int8") else {"top1": v["top1"], "moyenne_par_classe":
+                      v["moyenne_par_classe"], "par_classe": v["par_classe"]}) for k, v in resultat.items()
+                      if k != "verify"}, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
