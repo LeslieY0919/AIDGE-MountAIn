@@ -10,11 +10,32 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   mesures portent sur YOLOv10n) et pour tester l'export vers le NPU sur le vrai classifieur.
   — LeslieY0919, 2026-11-17
 
+  Complément : plus besoin des poids pour la mesure. Le MDv6-YOLOv10-c officiel se télécharge (`make
+  detector-onnx-npu`, adresse et empreinte dans `configs/detector.yaml`) et passe entièrement sur le NPU en 320 :
+  52 ms sur le HP, 0,79 Mio de SRAM, 1,61 Mio de MRAM d'après Vela. La question reste ouverte pour le
+  détecteur fine-tuné de l'équipe en 640 et pour `species_classifier.onnx`. Détails dans
+  [la note du 2026-12-08](2026-12-08-classifieur-mobilenetv2-npu.md).
+  — LeslieY0919, 2026-12-08
+
 - **Q3 — Qui réentraîne le classifieur en MobileNetV2 ?** Le README note déjà l'écart : ResNet-34 en 128×128 au
   lieu de MobileNetV2 en 96×96. Côté NPU, un MobileNetV2-0.35 en 128×128 pèse 0,5 Mio et prend 1,6 ms (Vela) :
   la taille d'entrée peut rester à 128 si la précision en profite. Le SDK attend un ONNX dont l'entrée est dans
   [0, 1] (voir Q6 dans les réponses).
   — LeslieY0919, 2026-11-17
+
+  Réponse : je l'ai fait. Un MobileNetV2-0.5 à 5 espèces (blaireau, chevreuil, écureuil, renard, sanglier) est
+  entraîné sur des images d'iNaturalist sous licence libre : 85,6 % de top-1 en int8 en 96 × 96, 86,6 % en
+  128 × 128, dans les budgets du HE d'après Vela. Il tourne sur la carte (cœur HP, 24,9 images par seconde, 2 ms
+  de NPU). Chaîne : `make dataset-inat`, `make train-classifier-mbv2`, `scripts/npu/sdk_export_classifier.py`.
+  Le classifieur ResNet-34 et `configs/classes.json` ne sont pas touchés. Trois points restent à décider
+  ensemble :
+  - **96 ou 128** (REQ-106) : en int8, 128 rapporte environ 1 point pour 1,6 fois le temps NPU ;
+  - **la liste d'espèces** : une variante à 10 espèces de montagne (avec chamois, bouquetin, marmotte, cerf,
+    lièvre) atteint 79,7 % en int8 ; faut-il une classe « autre » ?
+  - **les données** : ce sont des photos de naturalistes, pas des images de caméras autonomes.
+
+  Détails dans [la note du 2026-12-08](2026-12-08-classifieur-mobilenetv2-npu.md).
+  — LeslieY0919, 2026-12-08
 
 - **Q4 — Première démonstration : tout sur le HP, ou HP + HE dès le début ?** CLAUDE.md place le classifieur sur
   le HE. D'après Vela, il y prendrait 4,8 ms au lieu de 1,6 ms : négligeable. Mais il faut deux binaires, un
@@ -54,6 +75,12 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
     `scripts/npu/onnx_slices_to_split.py`. Est-ce connu ?
   - **Mesures sur carte.** Le README de l'exemple MobileNetV2 renvoie à un `NOTES.md` du SDK, absent du dépôt
     public. Peut-on l'avoir ?
+  - **Plage int8 des sorties de classe du détecteur** (ajout du 2026-12-08). Sur le MDv6-YOLOv10-c officiel en
+    320, la quantification d'Aidge fait perdre 10,5 points de rappel. Les logits de classe des ancres de
+    fond descendent à −312 et étirent la plage : le pas atteint 1,5 à 2,6 logits. Un plancher à −8 (biais + ReLU,
+    sans réentraînement) ramène la perte à 6,8 points. Y a-t-il un moyen prévu de borner cette plage
+    ou de quantifier ces sorties autrement ? Par ailleurs, l'export ajuste l'échelle de chaque sortie sur une
+    seule image, ce qui donne 0 quand la sortie y est vide.
 
   — LeslieY0919, 2026-11-17
 

@@ -64,6 +64,9 @@ répertoire courant.
 | `aidge/graph.py` | préparation d'un graphe AIDGE depuis un ONNX : marquage des Producer, pliage, propagation de dimensions, promotion des scalaires 0-D, fusion BatchNorm |
 | `aidge/export.py` | appel de `aidge_export_cpp` en absorbant les changements d'API entre versions |
 | `board.py` | découverte des ports série de la carte, débits, référence du composant |
+| `mobilenetv2.py` | le classifieur pour la carte : MobileNetV2 de `timm` en ReLU, normalisation repliée dans la première convolution (entrée dans [0, 1]), tête en convolution 1×1 ; export ONNX avec contrôle des opérateurs |
+| `yolov10.py` | le détecteur officiel réduit à ses six sorties brutes pour le NPU : téléchargement contrôlé des poids, plancher des logits de classe, export ONNX |
+| `yolov10_decode.py` | référence NumPy du décodage de ces six sorties (seuil, DFL, boîtes), sans `torch` |
 
 Le sous-paquet `aidge/` isole volontairement tout ce qui touche à l'API
 d'AIDGE. Cette API a bougé entre 0.9 et 0.10 (signature d'export à mots-clés
@@ -85,6 +88,22 @@ scripts/pipeline/      assemblage du C++ autonome, référence Python
 scripts/board/         console série, outils de la carte, firmware de démonstration
 scripts/npu/           export AIDGE → TOSA → Vela pour l'Ethos-U55
 ```
+
+Deux chaînes cohabitent pour les modèles. La première, d'origine, passe par
+l'export C++ d'AIDGE (`fetch_megadetector.py`, `build_dataset.py`, `train.py`,
+`scripts/quantize/`). La seconde vise le NPU par le SDK du porteur :
+
+- `scripts/detector/export_onnx_npu.py` prépare le MegaDetector officiel, sans
+  le réentraîner (`mountain.yolov10`) ;
+- `scripts/classifier/build_dataset_inat.py` construit un jeu d'imagettes sous
+  licence libre à partir d'iNaturalist, découpé par observateur, avec la source
+  et la licence de chaque image ;
+- `scripts/classifier/train_mobilenetv2.py` entraîne le MobileNetV2 de
+  `mountain.mobilenetv2` et écrit son ONNX ; `env_gpu.sh` garde les caches des
+  outils dans le dépôt, pour une machine partagée.
+
+Leurs réglages sont dans `configs/classifier_mobilenetv2.yaml` et
+`configs/detector.yaml`. La suite se fait dans `scripts/npu/`.
 
 `scripts/board/` est le premier morceau qui touche au matériel. Sa logique
 réutilisable — découverte des ports, débits, référence du composant — est dans
@@ -111,6 +130,12 @@ validation (voir [AGENTS.md](../AGENTS.md)).
 - `onnx_slices_to_split.py` prépare l'ONNX du détecteur pour ce fork ;
 - `sdk_mobilenetv2_animaux.py` réduit le MobileNetV2 de l'exemple du SDK aux
   398 classes animales d'ImageNet, pour la démonstration sur la carte ;
+- `sdk_export_classifier.py` exporte un entraînement de
+  `scripts/classifier/train_mobilenetv2.py` et mesure le top-1 du graphe int8
+  sur le jeu de test, à côté de celui de l'ONNX flottant ;
+- `sdk_eval_detector.py` fait de même pour le détecteur : rappel du graphe
+  int8 à la résolution de la carte, par rapport au modèle officiel en 640 ;
+- `sdk_commun.py` porte ce que ces scripts partagent ;
 - `export_classifier.py`, antérieur, produit un `.tflite` pour le kit d'Alif
   (convention d'entrée `pixel − 128`). Il prend ses chemins dans
   `mountain.paths` et sa normalisation dans `mountain.preprocess`, comme le
@@ -132,13 +157,17 @@ cpp/wildlife_pipeline/    instantané de référence d'une sortie générée
 cpp/third_party/stb/      stb_image.h (décodage JPEG, en-tête unique)
 cpp/extended_sram/        module pour la carte : SRAM6 à SRAM9 (alimentation, MPU, script de link)
 cpp/sram_probe/           firmware de test de ce module, construit avec le SDK du porteur
+cpp/classifier_runner/    firmware du classifieur : l'exemple du SDK, mesures lisibles par la J-Link
 ```
 
-Les deux derniers dossiers visent la carte, par le SDK du porteur
+Les trois derniers dossiers visent la carte, par le SDK du porteur
 (`alif_add_runner()`), et non le build hôte. `extended_sram/` rend
 utilisables les 5,25 Mio de SRAM que le SDK laisse hors tension et hors de la
 MPU, sans modifier le SDK ; `sram_probe/` le vérifie et mesure les débits. Mode
 d'emploi et état : [cpp/sram_probe/README.md](../cpp/sram_probe/README.md).
+`classifier_runner/` compile l'exemple `mobilenetv2` du SDK avec notre modèle et
+garde le domaine de débogage sous tension : les temps mesurés par le firmware
+se lisent à la J-Link ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
 
 La distinction entre les trois premiers dossiers est le point le plus subtil de la
 structure, et elle mérite d'être explicite.

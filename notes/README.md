@@ -29,4 +29,5 @@ incomplètes ou fausses, et elles sont faites pour être lues, discutées et cor
 | 2026-11-17 | [Aidge → TOSA → Vela : exporter les modèles pour l'Ethos-U55](2026-11-17-aidge-vers-npu.md) | mesuré sur PC avec les outils du porteur ; MobileNetV2 sur la carte depuis le 2026-11-18 |
 | 2026-11-17 | [Carte, mémoire, kit d'Alif et SDK du porteur : ce qu'on a vérifié](2026-11-17-contraintes-carte-et-kit.md) | lu dans le code du kit et du SDK, estimations Vela |
 | 2026-11-20 | [SRAM6 à SRAM9 et J-Link sur le cœur HP : journal de débogage](2026-11-20-sram6-9-et-jlink.md) | mesuré sur la carte ; conclusions reportées dans AGENTS.md |
+| 2026-12-08 | [Classifieur MobileNetV2 et MegaDetector officiel : entraînement, quantification, première mesure sur la carte](2026-12-08-classifieur-mobilenetv2-npu.md) | précisions mesurées sur PC, estimations Vela ; cadence et temps NPU mesurés sur la carte ; reporté dans AGENTS.md et GUIDE_CARTE.md |
 | en continu | [Questions ouvertes](questions-ouvertes.md) | questions |

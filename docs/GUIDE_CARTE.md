@@ -215,6 +215,31 @@ Deux outils possibles :
 Pour le détecteur, passer d'abord `scripts/npu/onnx_slices_to_split.py` sur l'ONNX. Résultats et pièges :
 [notes/2026-11-17-aidge-vers-npu.md](../notes/2026-11-17-aidge-vers-npu.md).
 
+**Notre classifieur** (MobileNetV2-0.5, 5 espèces) suit trois étapes. Les deux premières demandent une machine avec
+GPU et l'extra `train` de `pyproject.toml` ; la troisième se fait dans l'image Aidge.
+
+```sh
+make dataset-inat                # imagettes iNaturalist sous licence libre -> data/datasets/inat/faune/
+python scripts/classifier/train_mobilenetv2.py --size 128 --seed 2
+                                 # -> models/classifier_mobilenetv2/equipe5_mobilenetv2_050_128_g2/
+python scripts/npu/sdk_export_classifier.py --run equipe5_mobilenetv2_050_128_g2 --target hp --verify
+                                 # -> exports/npu/sdk_equipe5_mobilenetv2_050_128_g2_hp/
+```
+
+`sdk_export_classifier.py` transmet au firmware le nom des classes et `top_k`, et écrit dans `result.json` le top-1
+du graphe flottant et du graphe int8 sur le jeu de test. Résultats :
+[notes/2026-12-08-classifieur-mobilenetv2-npu.md](../notes/2026-12-08-classifieur-mobilenetv2-npu.md).
+
+Trois contraintes rencontrées, à respecter pour tout nouveau modèle :
+
+- **pas de ReLU6** : la quantification d'Aidge refuse l'opérateur `Clip`. Le modèle est entraîné avec des ReLU ;
+- **sortie en 4-D**, `[1, N, 1, 1]` : la tête est une convolution 1×1 après la moyenne globale ;
+- **`OMP_NUM_THREADS=4`** dans l'image : sans cette limite, deux exports lancés en même temps se bloquent l'un
+  l'autre pendant la quantification.
+
+**Le détecteur officiel** se prépare par `make detector-onnx-npu` (poids téléchargés et contrôlés, sorties brutes,
+Slice remplacés par des Split). `scripts/npu/sdk_eval_detector.py` l'exporte et mesure le rappel du graphe int8.
+
 ## 3. Générer les sources C++
 
 ```sh
@@ -252,6 +277,17 @@ cmake --build build/sdk_mobilenetv2_animaux_hp -j8    # -> build/sdk_mobilenetv2
   - `ACTIVATION_BUF_SZ` : l'arène, 2 Mio par défaut, dans SRAM1 ;
   - `LCD_ROTATE_180` et `LCD_MIRROR` : actifs par défaut ;
   - `CAMERA_FLIP_VERTICAL`.
+
+**Avec les mesures lisibles par la J-Link.** `cpp/classifier_runner/` compile le même `main.cpp`, non modifié, et
+garde le domaine de débogage sous tension (voir §6) :
+
+```sh
+cmake -S cpp/classifier_runner -B build/classifier_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
+    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/$E/generated
+cmake --build build/classifier_runner_hp -j8          # -> build/classifier_runner_hp/classifier_runner.mram.bin
+```
+
+Avec le classifieur à 5 espèces, le binaire pèse 0,85 Mo.
 
 ## 5. Flasher
 
@@ -306,8 +342,43 @@ D'après le code de l'exemple (`examples/mobilenetv2/main.cpp`) :
 - la console (UART2, 115 200 bauds) écrit le top-5 de chaque image. Pour la lire, passer J15 sur UART2, puis le
   remettre sur SEUART avant de flasher. Pas encore essayé.
 
-**Mesures sur la carte** : pas encore relevées. Pour comparaison, les estimations de Vela pour le temps NPU sont
-de 12,9 ms pour l'exemple à 1000 classes et de 12,1 ms pour la variante à 398 classes.
+### Mesures par la J-Link
+
+Le firmware tient ses mesures dans la structure `g_stats` (six mots de 32 bits : numéro d'image, attente de la
+caméra, prétraitement, NPU, affichage, en ms, puis images par seconde × 10). Le profil d'exécution du SDK coupe le
+domaine de débogage : la J-Link ne voit le cœur que si le firmware vient de `cpp/classifier_runner/` (§4).
+
+```sh
+source scripts/board/env.sh
+A=build/classifier_runner_hp/classifier_runner.axf
+arm-none-eabi-nm $A | grep -E "g_stats|g_scores|g_arena"     # adresses, à reporter ci-dessous
+printf 'connect\nmem32 0x2000401c 6\nmem32 0x20004038 5\nexit\n' > /tmp/stats.jlink
+JLinkExe -NoGui 1 -device AE722F80F55D5_HP -if SWD -speed 4000 -autoconnect 1 -CommandFile /tmp/stats.jlink
+```
+
+Ce sont des lectures de mémoire : le cœur continue de tourner, rien n'est écrit. `g_scores` contient les
+probabilités, en flottants, dans l'ordre des classes.
+
+**Relevé du 2026-12-08**, cœur HP, classifieur à 5 espèces en 128 × 128 (`equipe5_mobilenetv2_050_128_g2`) :
+
+| | Sur la carte | Estimation de Vela |
+|---|---|---|
+| Images par seconde | 24,9 (250 images en 10 s) | – |
+| Attente de la caméra | 28 ms | – |
+| Prétraitement | moins de 1 ms | – |
+| NPU (`Invoke()`) | 2 ms | 1,99 ms |
+| Affichage | 6 ms | – |
+| Arène TFLM occupée | 264 592 octets sur 2 Mio | 258,0 Kio (SRAM) |
+
+- Les temps sont des millisecondes entières, tronquées par le firmware.
+- La cadence est fixée par la caméra, pas par le modèle.
+- L'arène occupée se lit dans l'allocateur de TFLM, placé dans les 36 derniers octets de l'arène
+  (`mem32 0x081FFFD0 12` pour une arène de 2 Mio à 0x08000000) : `head_` − `buffer_head_` donne 264 256 octets,
+  `buffer_tail_` − `tail_` 336 octets. `ACTIVATION_BUF_SZ` peut donc descendre largement sous 2 Mio pour ce modèle.
+- Ce relevé ne dit rien de la justesse sur de vrais animaux : il reste à présenter des images à la caméra.
+
+Pour mémoire, les estimations de Vela pour le temps NPU sont de 12,9 ms pour l'exemple à 1000 classes et de
+12,1 ms pour la variante à 398 classes ; ces deux modèles n'ont pas été mesurés sur la carte.
 
 Pour essayer sans animal sous la main, on peut afficher des photos sur un écran face à la caméra. Les scores
 différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
@@ -327,14 +398,9 @@ différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
 
 ## 8. Et ensuite
 
-- **Relever le FPS et le temps NPU** sur la carte, et les comparer à Vela.
-- **Notre classifieur (Q2, Q3).** D'après `main.cpp`, le firmware de l'exemple accepte tout classifieur qui
-  remplit trois conditions :
-  - une entrée carrée RGB ;
-  - une seule sortie de N logits, que `prepare_onnx` met en 4-D (`[1, N, 1, 1]`) pour MobileNetV2 ;
-  - les constantes `classes` et `top_k`, fournies par l'export (`--params` d'`alif-aidge-export`).
-
-  Pas encore essayé.
+- **Notre classifieur (Q3)** tourne sur le cœur HP depuis le 2026-12-08, avec le firmware de l'exemple : entrée
+  carrée RGB, une sortie de N logits en 4-D, constantes `classes` et `top_k` fournies par l'export. Restent à
+  faire : le présenter à de vrais animaux (photos devant la caméra), puis le porter sur le cœur HE.
 - **Le détecteur**, dont le décodeur YOLOv10 est à écrire en C++. La référence Python est
   `tools/u55/yolov10_decode.py`. Le dépôt `alif_yolo_fastest` du porteur montre comment organiser un tel décodeur.
 - **Le détecteur sur HP et le classifieur sur HE** : question Q4.
