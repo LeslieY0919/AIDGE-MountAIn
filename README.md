@@ -264,10 +264,17 @@ Compléments à la chaîne sur hôte, tous sans carte :
     `configs/classifier_mobilenetv2.yaml`) ;
   - **`scripts/npu/sdk_export_classifier.py`** et
     **`scripts/npu/sdk_eval_detector.py`** les exportent pour le NPU et
-    mesurent ce que la quantification coûte en précision.
+    mesurent ce que la quantification coûte en précision ;
+  - `make dataset-camera-traps` puis
+    **`scripts/detector/eval_camera_traps.py`** : le détecteur sur des images
+    de pièges photographiques annotées à la main, images sans animal comprises.
 
-  Le classifieur tourne sur la carte depuis le 2026-12-08. Résultats dans
-  [notes/2026-12-08-classifieur-mobilenetv2-npu.md](notes/2026-12-08-classifieur-mobilenetv2-npu.md).
+  Le classifieur tourne sur la carte depuis le 2026-12-08, la chaîne complète
+  aussi ; **`scripts/board/replay_chain.py`** la note sur le NPU en rejouant
+  des images de test par la J-Link. Résultats dans
+  [notes/2026-12-08-classifieur-mobilenetv2-npu.md](notes/2026-12-08-classifieur-mobilenetv2-npu.md),
+  [notes/2026-12-08-chaine-detecteur-classifieur.md](notes/2026-12-08-chaine-detecteur-classifieur.md) et
+  [notes/2026-12-08-detecteur-int8-sur-le-npu.md](notes/2026-12-08-detecteur-int8-sur-le-npu.md).
 
 Ces exports demandent AIDGE et les outils du porteur (CLAUDE.md §3). Sur une
 machine sans wheel AIDGE (macOS), `scripts/npu/aidge_docker.sh` les exécute sur

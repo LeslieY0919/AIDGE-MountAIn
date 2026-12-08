@@ -9,7 +9,7 @@ import numpy as np
 
 from mountain import chain
 from mountain.crop import crop, resize_bilinear, square_rect
-from mountain.preprocess import square_crop_box, unit_7bit
+from mountain.preprocess import board_box, square_crop_box, unit_7bit
 from mountain.yolov10_decode import REG_MAX, STRIDES, decode, iou
 
 TAILLE = 320
@@ -201,6 +201,74 @@ def test_chaine_sans_detection():
 
     resultats, _ = chain.run(np.zeros((TAILLE, TAILLE, 3), dtype=np.uint8), lambda entree: codes, classifieur, det_io, cls_io)
     assert resultats == []
+
+
+def test_note_et_bilan_de_la_chaine():
+    """Un animal est retrouvé si une détection « animal » recouvre la référence (IoU >= 0,5) ; son espèce ne
+    compte que dans ce cas. Les détections d'une autre classe ne comptent pas."""
+    reference = [100.0, 100.0, 200.0, 200.0]
+    dessus = {"boite": [102.0, 98.0, 201.0, 203.0], "score": 0.8, "classe": "animal", "espece": "renard"}
+    a_cote = {"boite": [150.0, 150.0, 260.0, 260.0], "score": 0.9, "classe": "animal", "espece": "blaireau"}
+    personne = {"boite": [100.0, 100.0, 200.0, 200.0], "score": 0.9, "classe": "person", "espece": None}
+    trouve = chain.noter([a_cote, dessus, personne], reference)
+    assert (trouve["detections"], trouve["animaux"], trouve["chaine"]) == (3, 2, "renard") and trouve["iou"] > 0.9
+    manque = chain.noter([a_cote, personne], reference)
+    assert manque["chaine"] is None and 0 < manque["iou"] < 0.5
+    assert chain.noter([], reference) == {"detections": 0, "animaux": 0, "iou": 0.0, "chaine": None, "resultats": []}
+
+    lignes = [{"espece": "renard", "cote_px": 100.0, **trouve}, {"espece": "blaireau", "cote_px": 250.0, **manque},
+              {"espece": "blaireau", "cote_px": 40.0, **trouve}]
+    bilans = chain.bilans(lignes, ["blaireau", "renard"])
+    toutes = bilans["bilan"]["toutes"]
+    assert toutes["images"] == 3 and abs(toutes["animal_retrouve"] - 2 / 3) < 1e-3
+    assert toutes["espece_juste_si_retrouve"] == 0.5 and abs(toutes["chaine_complete"] - 1 / 3) < 1e-3
+    assert bilans["bilan"]["cote >= 192 px"] == {"images": 1, "animal_retrouve": 0.0, "espece_juste_si_retrouve": None,
+                                                 "chaine_complete": 0.0}
+    assert bilans["par_espece"]["renard"]["chaine_complete"] == 1.0
+    assert "classifieur_vue" not in toutes   # mesure absente des lignes relues sur la carte
+
+
+def test_boites_annotees_et_images_vides():
+    """Images de pièges photographiques : rappel par boîte tracée à la main, et fausses alarmes — toute détection
+    « animal » sur une image sans animal, ou qui ne recouvre aucune boîte."""
+    renard = {"boite": [100.0, 100.0, 160.0, 140.0], "score": 0.8, "classe": "animal", "espece": "renard"}
+    ailleurs = {"boite": [10.0, 10.0, 40.0, 40.0], "score": 0.4, "classe": "animal", "espece": None}
+    personne = {"boite": [200.0, 200.0, 300.0, 300.0], "score": 0.9, "classe": "person", "espece": None}
+    deux = chain.noter_boites([renard, ailleurs, personne], [[101.0, 99.0, 161.0, 141.0], [250.0, 20.0, 270.0, 40.0]])
+    assert deux["retrouvees"] == ["renard", None] and deux["en_trop"] == 1 and deux["cotes_px"] == [42.0, 20.0]
+    assert (deux["detections"], deux["animaux"]) == (3, 2)
+    non_classe = chain.noter_boites([ailleurs], [[12.0, 11.0, 41.0, 39.0]])
+    assert non_classe["retrouvees"] == [""] and non_classe["en_trop"] == 0
+    vide_calme = chain.noter_boites([personne], [])
+    vide_alarme = chain.noter_boites([ailleurs], [])
+    assert vide_calme["en_trop"] == 0 and vide_alarme["en_trop"] == 1 and vide_alarme["retrouvees"] == []
+    assert vide_alarme["resultats"] == [{"boite": [10.0, 10.0, 40.0, 40.0], "score": 0.4, "classe": "animal",
+                                         "espece": None}]
+
+    bilan = chain.bilan_boites([deux, non_classe, vide_calme, vide_alarme])
+    assert bilan["rappel"]["toutes"] == {"boites": 3, "retrouvees": 2, "rappel": 0.6667}
+    assert bilan["rappel"]["cote < 24 px"] == {"boites": 1, "retrouvees": 0, "rappel": 0.0}
+    assert bilan["rappel"]["24 <= cote < 48 px"]["rappel"] == 1.0
+    assert bilan["images_avec_animal"] == 2 and bilan["animaux_en_trop_par_image_avec_animal"] == 0.5
+    assert bilan["images_sans_animal"] == {"images": 2, "avec_une_detection": 2, "avec_un_animal_detecte": 1,
+                                           "part_avec_un_animal_detecte": 0.5}
+
+
+def test_boite_dans_la_vue_de_la_carte():
+    """La boîte suit le carré central : décalée du bord rogné, réduite, bornée ; écartée si elle sort de la vue."""
+    assert board_box((500, 100, 700, 300), 1600, 1200, 300) == [75.0, 25.0, 125.0, 75.0]
+    assert board_box((100, 0, 400, 300), 1600, 1200, 300) == [0.0, 0.0, 50.0, 75.0]   # deux tiers visibles
+    assert board_box((0, 0, 400, 300), 1600, 1200, 300) == [0.0, 0.0, 50.0, 75.0]     # la moitié : gardée
+    assert board_box((0, 0, 350, 300), 1600, 1200, 300) is None                        # moins de la moitié
+
+
+def test_empreinte_de_vue():
+    """L'empreinte ne dépend que des octets de l'image."""
+    image = np.arange(TAILLE * TAILLE * 3, dtype=np.uint32).astype(np.uint8).reshape(TAILLE, TAILLE, 3)
+    assert chain.empreinte_vue(image) == chain.empreinte_vue(image.copy())
+    autre = image.copy()
+    autre[0, 0, 0] ^= 1
+    assert chain.empreinte_vue(image) != chain.empreinte_vue(autre)
 
 
 if __name__ == "__main__":

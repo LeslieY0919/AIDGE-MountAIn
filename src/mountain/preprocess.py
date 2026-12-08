@@ -95,13 +95,28 @@ def square_crop_box(
     return left, top, left + side, top + side
 
 
+def board_box(box: tuple[float, float, float, float], width: int, height: int, size: int) -> list[float] | None:
+    """Boîte d'une image ``width`` × ``height`` dans le repère de ``board_view`` (carré central réduit à ``size``),
+    bornée à la vue ; ``None`` si elle en sort pour plus de la moitié de sa surface."""
+    cote = min(width, height)
+    gauche, haut = (width - cote) // 2, (height - cote) // 2
+    echelle = size / cote
+    x1, y1, x2, y2 = box
+    visible = [min(max((x1 - gauche) * echelle, 0), size), min(max((y1 - haut) * echelle, 0), size),
+               min(max((x2 - gauche) * echelle, 0), size), min(max((y2 - haut) * echelle, 0), size)]
+    surface = (x2 - x1) * (y2 - y1) * echelle * echelle
+    if (visible[2] - visible[0]) * (visible[3] - visible[1]) < 0.5 * surface:
+        return None
+    return visible
+
+
 def board_view(img: str | Path | Image.Image, size: int,
                box: tuple[float, float, float, float] | None = None) -> tuple[np.ndarray, list[float] | None]:
     """Image telle que la carte la voit : carré central, réduit à ``size`` ; ``[size, size, 3]`` en uint8.
 
     La caméra de la carte livre directement une image carrée à la taille d'entrée du détecteur (cf. REQ-007).
-    Avec ``box``, renvoie aussi cette boîte dans le repère de la vue, bornée à la vue, ou ``None`` si elle en
-    sort pour plus de la moitié de sa surface.
+    Avec ``box``, renvoie aussi cette boîte dans le repère de la vue (``board_box``), ou ``None`` si elle en sort
+    pour plus de la moitié de sa surface.
     """
     if not isinstance(img, Image.Image):
         img = Image.open(img)
@@ -109,16 +124,7 @@ def board_view(img: str | Path | Image.Image, size: int,
     cote = min(img.size)
     gauche, haut = (img.width - cote) // 2, (img.height - cote) // 2
     vue = np.asarray(img.crop((gauche, haut, gauche + cote, haut + cote)).resize((size, size), Image.BILINEAR))
-    if box is None:
-        return vue, None
-    echelle = size / cote
-    x1, y1, x2, y2 = box
-    visible = [min(max((x1 - gauche) * echelle, 0), size), min(max((y1 - haut) * echelle, 0), size),
-               min(max((x2 - gauche) * echelle, 0), size), min(max((y2 - haut) * echelle, 0), size)]
-    surface = (x2 - x1) * (y2 - y1) * echelle * echelle
-    if (visible[2] - visible[0]) * (visible[3] - visible[1]) < 0.5 * surface:
-        visible = None
-    return vue, visible
+    return vue, (None if box is None else board_box(box, img.width, img.height, size))
 
 
 def unit_7bit(arr: np.ndarray) -> np.ndarray:

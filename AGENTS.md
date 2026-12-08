@@ -155,8 +155,22 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
 - **Carte contre hôte**, sur cette image d'essai (`scripts/board/selftest_chain.py`, lecture seule par la J-Link) :
   le décodeur et le recadrage compilés pour le M55 redonnent les résultats de leurs références Python ; le
   classifieur rend les codes du modèle de référence TOSA. Les sorties de boîtes du détecteur, elles, s'en
-  écartent de 2 à 2,5 codes en moyenne : les chiffres de rappel calculés sur PC ne sont qu'une approximation de
-  ce que fait le NPU.
+  écartent de 2 à 4 codes en moyenne. D'après trois firmwares de diagnostic (2026-12-09), l'écart vient surtout
+  des SiLU (TOSA `TABLE` + `MUL` + `RESCALE`) : remplacés par des ReLU, il tombe à 0,3 à 0,5 code ; le bloc
+  d'attention n'y change rien.
+- **La chaîne notée sur le NPU** (`scripts/board/replay_chain.py`, 2026-12-08) : la J-Link arrête le cœur à
+  l'entrée de `run_chain`, écrit une image de test à la place de celle de la caméra et relit `g_chain`. Sur 288
+  images de test, le NPU retrouve 82,6 % des animaux quand le modèle de référence TOSA du même export en
+  retrouve 86,8 % (77,1 % et 82,3 % avant `--cls-range`) : **les rappels calculés sur PC sont optimistes de 3 à
+  5 points**. Sur 1 006 images de pièges photographiques annotées à la main (Missouri Camera Traps, `make
+  dataset-camera-traps`, `scripts/detector/eval_camera_traps.py`), en 320 × 320 : 72,4 % des 685 animaux
+  retrouvés sur la carte, 75,6 % par la référence TOSA, 76,5 % en flottant ; un animal de 24 à 48 px de côté
+  n'est retrouvé qu'une fois sur deux. Sur 329 images notées vides, la carte signale un animal sur 10,9 %, la
+  référence TOSA sur 19,1 % (majorants : l'annotation oublie des animaux). Détails dans
+  [notes/2026-12-08-detecteur-int8-sur-le-npu.md](notes/2026-12-08-detecteur-int8-sur-le-npu.md).
+- **J-Link Commander** : `loadbin <fichier>, <adresse>` réinitialise le cœur avant d'écrire ; ajouter `noreset`
+  pour écrire en SRAM sans redémarrer le firmware. Le code de la boucle est en ITCM (0x0100xxxx) : y poser un
+  point d'arrêt matériel par `SetBP <adresse> H`.
 - **Flash** : `tools/flash_mram.sh --cpu HP|HE` appelle `app-write-mram -p -b 55000` (opération à faire valider,
   voir la dernière section). L'image HP et l'image HE vont à la même adresse : la seconde remplace la première.
   Sous macOS, le script marche si l'on donne `SE_PORT` et que ce port figure déjà dans `isp_config_data.cfg` de
@@ -229,10 +243,14 @@ Précisions et rappels, mesurés sur PC le 2026-12-08
 - **Classifieur à 5 espèces**, 1 054 imagettes de test d'iNaturalist : top-1 de 86,9 % en flottant et 85,6 % en
   int8 en 96 × 96 ; 89,1 % et 86,6 % en 128 × 128. Avec 10 espèces de montagne, en 128 : 84,7 % et 79,7 %.
 - **Détecteur officiel en 320**, 296 images, référence = le même modèle en flottant à 640 : rappel de 93,2 % en
-  flottant, 82,8 % en int8, 86,5 % en int8 avec un plancher de 8 sur les logits de classe
-  (`export_onnx_npu.py --cls-floor 8`). La perte dépasse les 5 points visés (REQ-018).
-- La quantification d'Aidge règle la plage int8 d'une sortie sur la convolution : les logits de classe des ancres
-  de fond (jusqu'à −312) l'étirent, et le pas atteint 1,5 à 2,6 logits.
+  flottant, 82,8 % en int8, 86,5 % avec un plancher de 8 sur les logits de classe
+  (`export_onnx_npu.py --cls-floor 8`), **91,6 %** avec en plus `sdk_eval_detector.py --cls-range 16`. C'est
+  l'export à flasher : la perte due à l'int8 passe sous les 5 points visés (REQ-018), sur cette mesure qui n'est
+  pas un mAP.
+- La quantification d'Aidge règle la plage int8 d'une sortie sur la convolution, avant le ReLU : les logits de
+  classe des ancres de fond (jusqu'à −312) l'étirent, et le pas atteint 1,5 à 2,6 logits. `--cls-range` multiplie
+  le facteur d'échelle du Quantizer de sortie après la quantification (`sdk_commun.resserrer_sorties`) : le pas
+  tombe à 0,13 logit, sans toucher aux poids.
 - La quantification d'Aidge **refuse `Clip`** (ReLU6) : entraîner le MobileNetV2 avec des ReLU.
 - Le SDK ajuste l'échelle de chaque sortie sur **une seule image** : une sortie vide sur cette image reçoit
   l'échelle 0. `sdk_eval_detector.py` refait l'ajustement sur plusieurs images.

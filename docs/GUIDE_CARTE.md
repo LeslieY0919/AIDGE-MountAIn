@@ -239,6 +239,16 @@ Trois contraintes rencontrées, à respecter pour tout nouveau modèle :
 
 **Le détecteur officiel** se prépare par `make detector-onnx-npu` (poids téléchargés et contrôlés, sorties brutes,
 Slice remplacés par des Split). `scripts/npu/sdk_eval_detector.py` l'exporte et mesure le rappel du graphe int8.
+L'export à flasher se fait avec un plancher de 8 sur les logits de classe et `--cls-range 16`, qui resserre
+l'échelle int8 des sorties de classe : sans cela, le rappel int8 perd 5 points
+([note du 2026-12-08](../notes/2026-12-08-detecteur-int8-sur-le-npu.md)).
+
+```sh
+python scripts/detector/export_onnx_npu.py --size 320 --cls-floor 8          # machine avec torch
+python scripts/npu/sdk_eval_detector.py --onnx models/detector/MDV6-yolov10-c_brut_320_plancher8.onnx \
+    --size 320 --dataset data/datasets/inat/faune --eval 300 --cls-range 16 --verify --dump-cases 12 \
+    --out exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_plage16_hp_eval  # image docker/aidge/
+```
 
 ## 3. Générer les sources C++
 
@@ -295,7 +305,7 @@ YOLOv10 de `cpp/yolov10_decode/` sur le M55 et l'affichage des boîtes. Le modè
 trois échelles, seuils, plancher des logits de classe) :
 
 ```sh
-E=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_hp_eval
+E=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_plage16_hp_eval
 python3 external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py --export-dir $E --out $E/generated
 cmake -S cpp/detector_runner -B build/detector_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
     -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/$E/generated
@@ -316,14 +326,14 @@ Le classifieur doit venir de `scripts/npu/sdk_export_classifier.py`, qui écrit 
 (`crop_margin`) dans `model_io.json`.
 
 ```sh
-D=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_hp_eval
+D=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_plage16_hp_eval
 C=exports/npu/sdk_equipe5_mobilenetv2_050_128_g2_hp
 for E in $D $C; do
   python3 external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py --export-dir $E --out $E/generated
 done
 cmake -S cpp/pipeline_runner -B build/pipeline_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
     -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/$D/generated -DCLASSIFIER_MODEL_DIR=$PWD/$C/generated \
-    -DPIPELINE_SELFTEST_IMAGE=$PWD/exports/npu/selftest_equipe5_128/selftest_320.rgb
+    -DPIPELINE_SELFTEST_IMAGE=$PWD/exports/npu/selftest_plage16_128/selftest_320.rgb
 cmake --build build/pipeline_runner_hp -j8            # -> build/pipeline_runner_hp/pipeline_runner.mram.bin
 ```
 
@@ -459,7 +469,7 @@ et les met en forme, sans rien écrire sur la carte :
 
 ```sh
 source scripts/board/env.sh
-python scripts/board/selftest_chain.py --build build/pipeline_runner_hp --selftest exports/npu/selftest_equipe5_128 \
+python scripts/board/selftest_chain.py --build build/pipeline_runner_hp --selftest exports/npu/selftest_plage16_128 \
     --detector $D --classifier $C --samples 10
 ```
 
@@ -494,7 +504,41 @@ python scripts/board/selftest_chain.py --build build/pipeline_runner_hp --selfte
   coïncident à plus de 99 %, mais 65 à 76 % des codes de boîtes diffèrent, de 2 à 2,5 codes en moyenne (un code
   vaut 0,08 logit DFL), et 1 % de plus de 16 codes. Les boîtes des détections bien notées bougent de 0,3 px au
   plus ; en revanche la liste des détections proches du seuil change (quatre sur la carte, cinq pour la
-  référence). Une image ne suffit pas à dire ce que cela coûte en rappel : question pour le porteur (Q8).
+  référence). Ce que cela coûte en rappel se mesure par le rejeu d'images, ci-dessous.
+
+**Rejouer un jeu d'images sur la carte** (`scripts/board/replay_chain.py`). L'essai au démarrage ne porte que sur
+une image. Pour noter la chaîne sur le NPU avec un jeu entier, sans reflasher, la J-Link pose un point d'arrêt
+matériel à l'entrée de `run_chain`, écrit à chaque arrêt une image de test dans le tampon de la caméra (en SRAM,
+`loadbin … noreset`) et relit le résultat de la précédente dans `g_chain`. Rien n'est écrit en MRAM. Compter
+1,5 à 5 s par image.
+
+```sh
+source scripts/board/env.sh
+python scripts/board/replay_chain.py --build build/pipeline_runner_hp --dataset data/datasets/inat/faune \
+    --detector $D --classifier $C --reference $D/chain_cls128.json           # images de test d'iNaturalist
+python scripts/board/replay_chain.py --build build/pipeline_runner_hp \
+    --dataset data/datasets/camera_traps/missouri --frames data/datasets/camera_traps/missouri/frames.jsonl \
+    --detector $D --classifier $C --reference exports/camera_traps/missouri_int8.json   # boîtes tracées à la main
+```
+
+`--reference` compare, image par image, à la même évaluation faite sur PC par le modèle de référence TOSA
+(`scripts/npu/sdk_eval_chain.py`, `scripts/detector/eval_camera_traps.py`) ; les images vues des deux côtés sont
+les mêmes à l'octet près, leur empreinte est vérifiée. Relevé du 2026-12-08, détecteur de `--cls-range 16`,
+classifieur 128 × 128, seuil 0,25 :
+
+| | Modèle de référence TOSA (PC) | NPU (carte) |
+|---|---|---|
+| 288 images de test d'iNaturalist : animal retrouvé | 86,8 % | 82,6 % |
+| … chaîne complète (animal retrouvé, bonne espèce) | 73,6 % | 71,2 % |
+| 685 animaux tracés à la main, pièges photographiques : retrouvés | 75,6 % | 72,4 % |
+| 329 images de pièges photographiques notées sans animal : « animal » signalé | 19,1 % | 10,9 % |
+
+- **Le NPU retrouve 3 à 4 points d'animaux de moins que le modèle de référence TOSA**, et signale aussi moins
+  d'images vides : ses scores sont en moyenne plus bas. Un rappel calculé sur PC est donc optimiste.
+- D'après trois firmwares de diagnostic, l'écart vient surtout des SiLU du détecteur, pas de son bloc
+  d'attention. Détails et limites dans [la note du 2026-12-08](../notes/2026-12-08-detecteur-int8-sur-le-npu.md).
+- Le taux sur les images vides majore le vrai taux de fausses alarmes : une part de ces images montre un animal
+  que l'annotation n'a pas retenu.
 
 Pour essayer sans animal sous la main, on peut afficher des photos sur un écran face à la caméra. Les scores
 différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
@@ -522,6 +566,10 @@ différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
   2026-12-08 (mesures au §6). Reste à lui présenter des animaux : aucune détection n'a encore été vue par la
   caméra, seulement sur l'image d'essai de la chaîne.
 - **La chaîne complète** tourne sur le cœur HP depuis le 2026-12-08 (`cpp/pipeline_runner/`, mesures au §6) :
-  recadrage de `cpp/crop/`, puis classifieur. Restent à faire : la voir sur de vrais animaux devant la caméra, et
-  la reprise après une erreur d'inférence (REQ-035).
+  recadrage de `cpp/crop/`, puis classifieur. Elle est notée sur le NPU par rejeu d'images (§6). Restent à
+  faire : la voir sur de vrais animaux devant la caméra, la reprise après une erreur d'inférence (REQ-035), et
+  comprendre pourquoi le NPU s'écarte du modèle de référence TOSA dans les SiLU (Q8).
+- **Monter en résolution** : d'après Vela, le détecteur en 384 ou 416 tient dans les budgets (78 et 95 ms,
+  1,16 et 1,36 Mio de SRAM) et retrouve plus de petits animaux. Non essayé sur la carte : la caméra doit alors
+  livrer une image de cette taille.
 - **Le détecteur sur HP et le classifieur sur HE** : question Q4. Le SDK ne flashe qu'une image à la fois.

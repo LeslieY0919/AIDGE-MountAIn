@@ -30,7 +30,7 @@ import tosa_reference_model
 from mountain import chain
 from mountain.crop import crop
 from mountain.preprocess import board_view, classifier_crop_input
-from mountain.yolov10_decode import STRIDES, iou
+from mountain.yolov10_decode import STRIDES
 
 
 class ModeleTosa:
@@ -109,12 +109,8 @@ def main():
         # chaine : tout le firmware
         resultats, brutes = chain.run(vue, detecteur, lambda c: classifieur(c)[0], detecteur.io, classifieur.io,
                                       empreintes=args.selftest_dir is not None)
-        animaux = [r for r in resultats if r["classe"] == chain.ANIMAL]
-        meilleur = max(animaux, key=lambda r: iou(r["boite"], reference), default=None)
-        ligne["detections"] = len(resultats)
-        ligne["animaux"] = len(animaux)
-        ligne["iou"] = round(iou(meilleur["boite"], reference), 3) if meilleur else 0.0
-        ligne["chaine"] = meilleur["espece"] if meilleur and ligne["iou"] >= 0.5 else None
+        ligne["empreinte_vue"] = chain.empreinte_vue(vue)
+        ligne.update(chain.noter(resultats, reference))
         lignes.append(ligne)
         # Image d'essai : celle où le plus d'animaux sont classés, parmi les images réussies ; la première sinon
         note = (ligne["chaine"] == e["espece"], sum(r["espece"] is not None for r in resultats))
@@ -123,29 +119,11 @@ def main():
         if (i + 1) % 20 == 0:
             print(f"  {i + 1}/{len(images)}, {(time.time() - debut) / (i + 1):.1f} s par image", flush=True)
 
-    def part(condition, sous_ensemble):
-        return round(sum(condition(l) for l in sous_ensemble) / len(sous_ensemble), 4) if sous_ensemble else None
-
-    def bilan(sous_ensemble):
-        retrouves = [l for l in sous_ensemble if l["iou"] >= 0.5]
-        return {"images": len(sous_ensemble),
-                "classifieur_origine": part(lambda l: l["origine"] == l["espece"], sous_ensemble),
-                "classifieur_vue": part(lambda l: l["vue"] == l["espece"], sous_ensemble),
-                "animal_retrouve": part(lambda l: l["iou"] >= 0.5, sous_ensemble),
-                "espece_juste_si_retrouve": part(lambda l: l["chaine"] == l["espece"], retrouves),
-                "chaine_complete": part(lambda l: l["chaine"] == l["espece"], sous_ensemble)}
-
-    tranches = {"toutes": lignes, "cote < 96 px": [l for l in lignes if l["cote_px"] < 96],
-                "96 <= cote < 192 px": [l for l in lignes if 96 <= l["cote_px"] < 192],
-                "cote >= 192 px": [l for l in lignes if l["cote_px"] >= 192]}
     resultat = {
         "detecteur": args.detector.name, "classifieur": args.classifier.name, "taille": taille,
         "imagette": taille_imagette, "marge": marge, "conf": detecteur.io["params"]["conf_threshold"],
         "ecartees_hors_champ": len(images) - len(lignes),
-        "bilan": {nom: bilan(t) for nom, t in tranches.items()},
-        "par_espece": {espece: bilan([l for l in lignes if l["espece"] == espece]) for espece in especes},
-        "images_avec_plusieurs_animaux_detectes": sum(l["animaux"] > 1 for l in lignes),
-        "animaux_detectes_par_image": round(sum(l["animaux"] for l in lignes) / max(1, len(lignes)), 3),
+        **chain.bilans(lignes, especes),
         "secondes_par_image": round((time.time() - debut) / max(1, len(images)), 2),
         "lignes": lignes,
     }

@@ -31,6 +31,67 @@ class GrapheFlottant:
             sdk.run_float_onnx = lambda onnx_path, float_input, input_name=None: self(float_input)
 
 
+def ajuster_echelles(flottant, modele, arrays):
+    """Échelle de déquantification de chaque sortie, par moindres carrés sur plusieurs images, et code maximal.
+
+    Le SDK fait cet ajustement sur une seule image (``fit_output_scales``) : une sortie presque partout nulle y
+    reçoit une échelle qui ne vaut rien. Les codes saturés (-128 et 127) sont écartés : la valeur flottante
+    qu'ils remplacent peut être bien plus loin.
+    """
+    numerateur, denominateur, code_max = None, None, None
+    for x in arrays:
+        sorties = sdk.run_aidge(modele, sdk.quantize_input(x))
+        if numerateur is None:
+            numerateur, denominateur, code_max = [0.0] * len(sorties), [0.0] * len(sorties), [-128] * len(sorties)
+        for i, (ref, codes) in enumerate(zip(flottant(x), sorties)):
+            codes = np.asarray(codes, dtype=np.float64).ravel()
+            ref = np.asarray(ref, dtype=np.float64).ravel()
+            garde = (codes > -128) & (codes < 127)
+            numerateur[i] += float(np.dot(codes[garde], ref[garde]))
+            denominateur[i] += float(np.dot(codes[garde], codes[garde]))
+            code_max[i] = max(code_max[i], int(codes.max()))
+    return [n / d if d else 0.0 for n, d in zip(numerateur, denominateur)], code_max
+
+
+def quantizer_de_sortie(noeud):
+    """Le Quantizer qui fixe l'échelle d'une sortie : celui de la dernière convolution, en remontant le ReLU."""
+    while noeud is not None and "Quantizer" not in noeud.type():
+        parents = [p for p in noeud.get_parents() if p is not None and p.type() != "Producer"]
+        noeud = parents[0] if len(parents) == 1 else None
+    return noeud
+
+
+def resserrer_sorties(modele, flottant, arrays, indices, plage):
+    """Ramène la pleine échelle int8 des sorties ``indices`` à ``plage`` (en unités de la sortie flottante).
+
+    Aidge règle l'échelle d'une sortie sur la plage de la convolution qui la produit, avant le ReLU. Pour les
+    logits de classe du détecteur, cette plage est celle des ancres de fond (jusqu'à -300) : le pas de
+    quantification dépasse 2 logits et les scores proches du seuil s'écrasent (mesuré le 2026-12-08, pas de 16
+    et de 32). Les poids ne changent pas : seul le facteur d'échelle du Quantizer de sortie est multiplié, et
+    ce qui dépasse ``plage`` sature. À appeler sur le graphe quantifié, avant l'export.
+
+    Le facteur est appliqué en deux passes : la première part d'une échelle mal connue (les codes ne vont que de
+    0 à 5), la seconde corrige avec une échelle ajustée sur des codes bien répartis. Renvoie les facteurs
+    appliqués.
+    """
+    import aidge_quantization
+
+    sorties = modele.get_ordered_outputs()
+    facteurs = {i: 1.0 for i in indices}
+    for _ in range(2):
+        echelles, _ = ajuster_echelles(flottant, modele, arrays)
+        for i in indices:
+            if echelles[i] <= 0:
+                raise RuntimeError(f"sortie {i} : échelle impossible à ajuster sur {len(arrays)} images")
+            quantizer = quantizer_de_sortie(sorties[i][0])
+            if quantizer is None:
+                raise RuntimeError(f"sortie {i} : pas de Quantizer en amont de {sorties[i][0].name()}")
+            facteur = echelles[i] / (plage / 127.0)
+            aidge_quantization.multiply_scaling_factor(quantizer, facteur)
+            facteurs[i] *= facteur
+    return facteurs
+
+
 def operateurs_tflite(chemin):
     """Opérateurs du modèle compilé par Vela : « ethos-u » pour ce qui tourne sur le NPU, sinon le nom TFLite.
 

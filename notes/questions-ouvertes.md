@@ -95,10 +95,23 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
     sans réentraînement) ramène la perte à 6,8 points. Y a-t-il un moyen prévu de borner cette plage
     ou de quantifier ces sorties autrement ? Par ailleurs, l'export ajuste l'échelle de chaque sortie sur une
     seule image, ce qui donne 0 quand la sortie y est vide.
+
+    Complément du 2026-12-09 : contourné de notre côté. Aidge règle l'échelle sur la plage de la convolution,
+    avant le ReLU du plancher ; `--cls-range 16` multiplie après coup le facteur du `Quantizer` de ces sorties
+    (`aidge_quantization.multiply_scaling_factor`). La perte tombe à 1,6 point. Reste à savoir si le porteur a
+    une voie plus propre.
   - **NPU contre modèle de référence TOSA** (ajout du 2026-12-08). Sur une image, les sorties de boîtes du
     détecteur relues sur la carte s'écartent de celles du modèle de référence TOSA de 2 à 2,5 codes en moyenne
     (65 à 76 % des codes diffèrent, 1 % de plus de 16 codes) ; les sorties de classes et celles du classifieur
     coïncident. L'export ne compare qu'Aidge à TOSA. Cet écart est-il connu, et d'où vient-il ?
+
+    Complément du 2026-12-09 : l'écart est chiffré et localisé. Il coûte 3 à 4 points de rappel sur la carte
+    (82,6 % contre 86,8 % sur 288 images d'iNaturalist ; 72,4 % contre 75,6 % sur 685 animaux de pièges
+    photographiques). Il vient surtout des SiLU : en les remplaçant par des ReLU, l'écart moyen passe de 2 à 4
+    codes à 0,3 à 0,5 ; retirer le bloc d'attention ne change rien. Questions précises pour le porteur : comment
+    Vela compile-t-il le `MUL` int8 × int8 vers int32 suivi d'un `RESCALE` ? Un SiLU abaissé en une seule
+    `TABLE` de 256 entrées, comme la sigmoïde, est-il envisageable dans `aidge-tosa-fork` ?
+    [Note du 2026-12-08](2026-12-08-detecteur-int8-sur-le-npu.md), §3.
 
   — LeslieY0919, 2026-11-17
 
@@ -110,6 +123,14 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   **sans** animal, que notre jeu de test ne contient pas. L'autre voie est de mieux quantifier cette sortie (Q8).
   Détails dans [la note sur la chaîne](2026-12-08-chaine-detecteur-classifieur.md).
   — LeslieY0919, 2026-12-08
+
+  Complément du 2026-12-09 : la question ne se pose plus dans ces termes. Avec `--cls-range 16`, les scores int8
+  varient par pas d'environ 0,02 autour du seuil, et le rappel à 0,25 atteint 86,8 % sur les mêmes images
+  (modèle de référence TOSA). Les images sans animal existent maintenant (329, pièges photographiques) : passer
+  de 0,25 à 0,23 y fait monter la part d'images signalées de 19,1 à 21,0 % (TOSA). Je propose de garder 0,25 et
+  de clore la question, sauf avis contraire.
+  [Note du 2026-12-08](2026-12-08-detecteur-int8-sur-le-npu.md).
+  — LeslieY0919, 2026-12-09
 
 ## Réponses
 

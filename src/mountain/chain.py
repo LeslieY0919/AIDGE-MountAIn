@@ -10,12 +10,13 @@ Module en NumPy seul, importable dans l'image Aidge.
 
 from __future__ import annotations
 
+import hashlib
 from typing import Callable
 
 import numpy as np
 
 from .crop import crop
-from .yolov10_decode import REG_MAX, STRIDES, decode
+from .yolov10_decode import REG_MAX, STRIDES, decode, iou
 
 #: Candidats gardés avant la fusion des boîtes : kMaxCandidates du firmware.
 MAX_CANDIDATES = 64
@@ -23,6 +24,15 @@ MAX_CANDIDATES = 64
 MAX_DETECTIONS = 5
 #: Classe du détecteur dont les boîtes passent au classifieur.
 ANIMAL = "animal"
+#: IoU avec la boîte de référence à partir duquel un animal compte comme retrouvé.
+IOU_RETROUVE = 0.5
+#: Tranches du bilan des boîtes annotées à la main, par plus petit côté dans l'image vue par la carte (px) ;
+#: 24 px est la taille minimale visée (REQ-033).
+TRANCHES_BOITES = (("toutes", 0, float("inf")), ("cote < 24 px", 0, 24), ("24 <= cote < 48 px", 24, 48),
+                   ("48 <= cote < 96 px", 48, 96), ("cote >= 96 px", 96, float("inf")))
+#: Tranches du bilan, par plus grand côté de l'animal dans l'image vue par la carte (px).
+TRANCHES = (("toutes", 0, float("inf")), ("cote < 96 px", 0, 96), ("96 <= cote < 192 px", 96, 192),
+            ("cote >= 192 px", 192, float("inf")))
 
 
 def image_codes(image: np.ndarray, io: dict) -> np.ndarray:
@@ -117,3 +127,111 @@ def run(image: np.ndarray, detector: Callable, classifier: Callable, det_io: dic
     brutes = [np.asarray(s) for s in detector(image_codes(image, det_io))]
     detections = decode_detections(brutes, det_io, taille, max_det)
     return classify_detections(image, detections, classifier, det_io, cls_io, empreintes), brutes
+
+
+def empreinte_vue(image: np.ndarray) -> str:
+    """Empreinte d'une image vue par la carte : pour vérifier que deux évaluations portent sur les mêmes octets."""
+    return hashlib.sha1(np.ascontiguousarray(image, dtype=np.uint8).tobytes()).hexdigest()[:16]
+
+
+def _resultats_arrondis(resultats: list[dict]) -> list[dict]:
+    """Les détections telles qu'on les garde dans une note : boîte au dixième de pixel, score, classe, espèce."""
+    return [{"boite": [round(float(v), 1) for v in r["boite"]], "score": round(float(r["score"]), 4),
+             "classe": r["classe"], "espece": r.get("espece")} for r in resultats]
+
+
+def noter(resultats: list[dict], reference: list[float]) -> dict:
+    """Note d'une image dont on connaît la boîte de référence : nombre de détections, d'animaux, IoU de l'animal
+    qui recouvre le mieux la référence et son espèce s'il la recouvre assez (``chaine``, sinon ``None``).
+
+    ``resultats`` : les détections classées de ``classify_detections``, ou celles relues sur la carte, avec les
+    mêmes clés ``boite``, ``score``, ``classe`` et ``espece``. Elles sont gardées dans la note, arrondies.
+    """
+    animaux = [r for r in resultats if r["classe"] == ANIMAL]
+    meilleur = max(animaux, key=lambda r: iou(r["boite"], reference), default=None)
+    recouvrement = round(float(iou(meilleur["boite"], reference)), 3) if meilleur else 0.0
+    return {"detections": len(resultats), "animaux": len(animaux), "iou": recouvrement,
+            "chaine": meilleur["espece"] if meilleur and recouvrement >= IOU_RETROUVE else None,
+            "resultats": _resultats_arrondis(resultats)}
+
+
+def bilan(lignes: list[dict]) -> dict:
+    """Parts d'images réussies parmi ``lignes`` (une par image : ``espece`` attendue, ``iou``, ``chaine``, et, si
+    le classifieur a aussi été mesuré seul, ``origine`` et ``vue``)."""
+    def part(condition, sous_ensemble):
+        return round(sum(condition(l) for l in sous_ensemble) / len(sous_ensemble), 4) if sous_ensemble else None
+
+    retrouves = [l for l in lignes if l["iou"] >= IOU_RETROUVE]
+    resultat = {"images": len(lignes)}
+    for cle in ("origine", "vue"):
+        if lignes and all(cle in l for l in lignes):
+            resultat[f"classifieur_{cle}"] = part(lambda l: l[cle] == l["espece"], lignes)
+    resultat["animal_retrouve"] = part(lambda l: l["iou"] >= IOU_RETROUVE, lignes)
+    resultat["espece_juste_si_retrouve"] = part(lambda l: l["chaine"] == l["espece"], retrouves)
+    resultat["chaine_complete"] = part(lambda l: l["chaine"] == l["espece"], lignes)
+    return resultat
+
+
+def bilans(lignes: list[dict], especes: list[str]) -> dict:
+    """Le bilan par taille d'animal (``TRANCHES``, clé ``cote_px`` de chaque ligne) et par espèce."""
+    return {"bilan": {nom: bilan([l for l in lignes if bas <= l["cote_px"] < haut]) for nom, bas, haut in TRANCHES},
+            "par_espece": {espece: bilan([l for l in lignes if l["espece"] == espece]) for espece in especes},
+            "images_avec_plusieurs_animaux_detectes": sum(l["animaux"] > 1 for l in lignes),
+            "animaux_detectes_par_image": round(sum(l["animaux"] for l in lignes) / max(1, len(lignes)), 3)}
+
+
+def noter_boites(resultats: list[dict], references: list[list[float]]) -> dict:
+    """Note d'une image dont les animaux sont tracés à la main (``references``, liste vide pour une image sans
+    animal), contre les détections ``resultats`` (clés ``boite``, ``classe``, ``espece``).
+
+    ``retrouvees`` : pour chaque boîte de référence, l'espèce donnée par la détection « animal » qui la recouvre
+    le mieux si l'IoU atteint ``IOU_RETROUVE`` (``""`` si elle n'a pas été classée), sinon ``None``.
+    ``en_trop`` : détections « animal » qui ne recouvrent aucune référence — les fausses alarmes.
+    """
+    animaux = [r for r in resultats if r["classe"] == ANIMAL]
+    retrouvees = []
+    for reference in references:
+        meilleur = max(animaux, key=lambda r: iou(r["boite"], reference), default=None)
+        trouve = meilleur is not None and iou(meilleur["boite"], reference) >= IOU_RETROUVE
+        retrouvees.append((meilleur.get("espece") or "") if trouve else None)
+    en_trop = sum(all(iou(r["boite"], reference) < IOU_RETROUVE for reference in references) for r in animaux)
+    return {"detections": len(resultats), "animaux": len(animaux), "retrouvees": retrouvees, "en_trop": en_trop,
+            "cotes_px": [round(float(min(b[2] - b[0], b[3] - b[1])), 1) for b in references],
+            "resultats": _resultats_arrondis(resultats)}
+
+
+def bilan_boites(lignes: list[dict]) -> dict:
+    """Bilan d'images notées par ``noter_boites`` : rappel par boîte et par taille, fausses alarmes sur les images
+    sans animal (aucune référence) et sur les autres."""
+    def part(n, total):
+        return round(n / total, 4) if total else None
+
+    boites = [(cote, trouvee is not None) for l in lignes for cote, trouvee in zip(l["cotes_px"], l["retrouvees"])]
+    vides = [l for l in lignes if not l["cotes_px"]]
+    pleines = [l for l in lignes if l["cotes_px"]]
+    rappel = {}
+    for nom, bas, haut in TRANCHES_BOITES:
+        tranche = [trouvee for cote, trouvee in boites if bas <= cote < haut]
+        rappel[nom] = {"boites": len(tranche), "retrouvees": sum(tranche), "rappel": part(sum(tranche), len(tranche))}
+    return {"images_avec_animal": len(pleines), "rappel": rappel,
+            "animaux_en_trop_par_image_avec_animal": part(sum(l["en_trop"] for l in pleines), len(pleines)),
+            "images_sans_animal": {"images": len(vides),
+                                   "avec_une_detection": sum(l["detections"] > 0 for l in vides),
+                                   "avec_un_animal_detecte": sum(l["animaux"] > 0 for l in vides),
+                                   "part_avec_un_animal_detecte": part(sum(l["animaux"] > 0 for l in vides),
+                                                                       len(vides))}}
+
+
+def bilan_especes(lignes: list[dict], especes: list[str]) -> dict:
+    """Espèce donnée aux animaux retrouvés (``noter_boites``) des images dont le classifieur connaît l'espèce
+    (clé ``espece`` de la ligne, parmi ``especes``)."""
+    connues = [(l["espece"], trouvee) for l in lignes if l["espece"] in especes for trouvee in l["retrouvees"]]
+    retrouvees = [(espece, trouvee) for espece, trouvee in connues if trouvee is not None]
+    return {"boites": len(connues), "retrouvees": len(retrouvees),
+            "espece_juste": sum(espece == trouvee for espece, trouvee in retrouvees),
+            "par_espece": {espece: {"boites": sum(e == espece for e, _ in connues),
+                                    "retrouvees": sum(e == espece for e, _ in retrouvees),
+                                    "espece_juste": sum(e == espece == t for e, t in retrouvees),
+                                    "confondue_avec": {autre: sum(e == espece and t == autre for e, t in retrouvees)
+                                                       for autre in especes if autre != espece}}
+                           for espece in sorted({e for e, _ in connues})}}
