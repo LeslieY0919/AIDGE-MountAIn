@@ -136,6 +136,9 @@ CPP_PIPELINE_REFERENCE = CPP / "wildlife_pipeline"
 # Décodeur YOLOv10 du M55 (C++ pur) et son build hôte, comparé à mountain.yolov10_decode
 CPP_YOLOV10_DECODE = CPP / "yolov10_decode"
 HOST_YOLOV10_DECODE_BUILD = ROOT / "build" / "host_yolov10_decode"
+# Recadrage de l'imagette sur le M55 (C++ pur) et son build hôte, comparé à mountain.crop
+CPP_CROP = CPP / "crop"
+HOST_CROP_BUILD = ROOT / "build" / "host_crop"
 #: Décodeur JPEG en en-tête unique, source canonique.
 STB_HEADER = CPP / "third_party" / "stb" / "stb_image.h"
 

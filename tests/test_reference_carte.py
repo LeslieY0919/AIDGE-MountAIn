@@ -1,11 +1,13 @@
 """Tests unitaires des références Python de la chaîne de la carte (cf. REQ-008 à REQ-013).
 
 Sans modèle ni artefact : ``pytest tests/test_reference_carte.py``, ou ``python tests/test_reference_carte.py``.
-Le décodeur C++ du M55 et le module ``crop`` devront donner les mêmes résultats.
+Le décodeur C++ du M55 et le module ``crop`` sont comparés à ces références par ``check_yolov10_decode_cpp.py``
+et ``check_crop_cpp.py``.
 """
 
 import numpy as np
 
+from mountain.crop import crop, resize_bilinear, square_rect
 from mountain.preprocess import square_crop_box, unit_7bit
 from mountain.yolov10_decode import REG_MAX, STRIDES, decode, iou
 
@@ -113,6 +115,36 @@ def test_entree_sur_7_bits():
     codes = unit_7bit(pixels) * 127.0
     np.testing.assert_allclose(codes, np.round(codes), atol=1e-4)
     assert codes.min() == 0.0 and round(float(codes.max())) == 127 and len(np.unique(np.round(codes))) == 128
+
+
+def test_carre_de_la_carte():
+    """Le carré de la carte est celui de square_crop_box, arrondi au pixel ; une boîte vide est refusée."""
+    boite = (100.3, 80.9, 140.2, 100.4)
+    attendu = tuple(round(v) for v in square_crop_box(tuple(float(np.float32(v)) for v in boite), 320, 320,
+                                                      float(np.float32(0.10))))
+    assert square_rect(boite, 320, 320, 0.10) == attendu
+    assert square_rect((-30.0, 10.0, 20.0, 60.0), 320, 320, 0.10)[0] == 0     # ramené dans l'image
+    assert square_rect((50.0, 50.0, 50.0, 50.0), 320, 320, 0.10) is None      # vide
+    assert square_rect((60.0, 60.0, 50.0, 50.0), 320, 320, 0.10) is None      # à l'envers
+    assert square_rect((float("nan"), 0.0, 10.0, 10.0), 320, 320, 0.10) is None
+
+
+def test_reechantillonnage_bilineaire():
+    rng = np.random.default_rng(0)
+    image = rng.integers(0, 256, size=(64, 48, 3), dtype=np.uint8)
+    # À la même taille, l'imagette est le carré tel quel
+    np.testing.assert_array_equal(resize_bilinear(image, (8, 16, 40, 48), 32), image[16:48, 8:40])
+    # Réduction de moitié : chaque pixel est la moyenne de quatre, arrondie au plus proche
+    blocs = image[0:32, 0:32].astype(np.int64).reshape(16, 2, 16, 2, 3).sum(axis=(1, 3))
+    np.testing.assert_array_equal(resize_bilinear(image, (0, 0, 32, 32), 16), (blocs + 2) // 4)
+    # Agrandissement : une image unie le reste, et les valeurs ne sortent pas de celles de la source
+    unie = np.full((10, 10, 3), 137, dtype=np.uint8)
+    assert (resize_bilinear(unie, (2, 2, 7, 8), 96) == 137).all()
+    grande = resize_bilinear(image, (4, 4, 14, 14), 96)
+    assert grande.min() >= image[4:14, 4:14].min() and grande.max() <= image[4:14, 4:14].max()
+    # Coins : centres de pixels alignés, le pixel du bord est répété
+    np.testing.assert_array_equal(grande[0, 0], image[4, 4])
+    np.testing.assert_array_equal(grande[-1, -1], image[13, 13])
 
 
 if __name__ == "__main__":
