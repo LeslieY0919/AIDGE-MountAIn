@@ -61,6 +61,10 @@ WILDLIFE_DATASET = DATASETS / "wildlife"
 #: (``scripts/classifier/build_dataset_inat.py``) : un sous-dossier par liste d'espèces.
 INAT_DATASETS = DATASETS / "inat"
 
+#: Images de pièges photographiques annotées à la main, avec des images sans animal
+#: (``scripts/detector/fetch_camera_traps.py``) : un sous-dossier par jeu.
+CAMERA_TRAP_DATASETS = DATASETS / "camera_traps"
+
 #: Image de référence 1 Mpx utilisée par presque tous les scripts de contrôle.
 SAMPLE_IMAGE = SAMPLES / "test_wildlife_1mp.jpg"
 
