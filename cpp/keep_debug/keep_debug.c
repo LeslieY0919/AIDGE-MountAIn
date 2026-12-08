@@ -2,7 +2,7 @@
 //
 // platform_init() demande au Secure Enclave un profil d'exécution sans PD_DBSS : le domaine dbgtop est alors coupé
 // et la J-Link ne trouve plus les cœurs (notes/2026-11-20-sram6-9-et-jlink.md). L'éditeur de liens (option
-// --wrap=SERVICES_set_run_cfg, CMakeLists.txt) fait passer chaque demande de profil par la fonction ci-dessous, qui
+// --wrap=SERVICES_set_run_cfg, keep_debug.cmake) fait passer chaque demande de profil par la fonction ci-dessous, qui
 // ajoute le domaine avant de transmettre la demande telle quelle.
 #include <stdint.h>
 

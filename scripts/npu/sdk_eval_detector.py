@@ -82,6 +82,9 @@ def main():
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="hp")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<modèle>_<cible>_eval")
     ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
+    ap.add_argument("--dump-cases", type=int, default=0,
+                    help="écrit dans cases.npz les sorties int8 de ce nombre d'images d'évaluation, pour "
+                         "tests/check_yolov10_decode_cpp.py")
     args = ap.parse_args()
     aidge_core.Log.set_console_level(aidge_core.Level.Error)
     out = args.out or paths.EXPORT_NPU / f"sdk_{args.onnx.stem}_{args.target}_eval"
@@ -106,9 +109,12 @@ def main():
     dims = [1, 3, args.size, args.size]
     flottant = GrapheFlottant(args.onnx, dims)
     flottant.installer()
+    # Constantes du décodeur, que le firmware lit dans model_io.hpp (model::params) : cf. REQ-010 à REQ-012
+    params = {"classes": list(config.detector()["model"]["classes"]), "strides": list(post["strides"]),
+              "dfl_bins": post["dfl_bins"], "conf_threshold": float(args.conf),
+              "nms_iou": float(post["iou_threshold"]), "cls_logit_floor": plancher}
     modele, _, _, io = sdk.export_model(args.onnx, out, dims, arrays, nb_samples=len(arrays), clipping=args.clipping,
-                                        verify_tosa=args.verify, target=args.target,
-                                        params={"cls_logit_floor": plancher})
+                                        verify_tosa=args.verify, target=args.target, params=params)
 
     # Échelles de sortie. Le SDK les ajuste sur une seule image : une sortie de classe peut y être presque partout
     # au plancher (ou entièrement nulle), et l'échelle ajustée ne vaut alors rien — mesuré le 2026-12-08, échelle
@@ -126,7 +132,8 @@ def main():
         sortie["dequantize_scale"] = echelle
     sdk.write_model_io(out, io)
 
-    lignes, code_max = [], {}
+    lignes, code_max, cas = [], {}, {}
+    a_garder = set(range(0, len(evaluation), max(1, len(evaluation) // args.dump_cases))) if args.dump_cases else set()
     for i, e in enumerate(evaluation):
         x, reference = vue_carte(args.dataset / e["image_entiere"], e["boite_entiere"], args.size)
         if reference is None:
@@ -135,6 +142,8 @@ def main():
         codes = sdk.run_aidge(modele, sdk.quantize_input(x))
         for nom, t in sorties_nommees(codes, args.size).items():
             code_max[nom] = max(code_max.get(nom, -128), int(t.max()))
+            if i in a_garder and len(cas.get(nom, ())) < args.dump_cases:
+                cas.setdefault(nom, []).append(np.round(t).astype(np.int8))
         q = decode(sorties_nommees(codes, args.size, echelles), conf=args.conf, cls_floor=plancher)
         (iou_f, score_f), (iou_q, score_q) = meilleure(f, reference, args.conf), meilleure(q, reference, args.conf)
         lignes.append({"image": e["image_entiere"], "espece": e["espece"],
@@ -170,6 +179,13 @@ def main():
         resultat["verify"] = json.loads((out / "verify.json").read_text())
     (out / "result.json").write_text(json.dumps(resultat, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "evaluation.json").write_text(json.dumps(lignes, indent=1, ensure_ascii=False), encoding="utf-8")
+    if cas:
+        # Sorties int8 (NHWC) de quelques images et de quoi les décoder : cas réels pour le décodeur C++
+        noms = sorted(cas)
+        echelle_de = {nom: echelles[i] for i, nom in enumerate(sorties_nommees(codes, args.size))}
+        np.savez_compressed(out / "cases.npz", noms=np.array(noms), taille=args.size, plancher=plancher,
+                            conf=args.conf, echelles=np.array([echelle_de[nom] for nom in noms]),
+                            **{f"codes_{nom}": np.stack(cas[nom]) for nom in noms})
     print(json.dumps({k: v for k, v in resultat.items() if k != "verify"}, ensure_ascii=False), flush=True)
 
 

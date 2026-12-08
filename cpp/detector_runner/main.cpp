@@ -1,0 +1,254 @@
+// Détecteur d'animaux sur l'Alif Ensemble E7 : caméra -> RGB888 -> codes int8 -> Ethos-U (MDv6-YOLOv10-c réduit à
+// ses sorties brutes) -> décodage sur le M55 -> boîtes et classes sur le LCD, temps sur la console
+// (cf. REQ-007 à REQ-012, REQ-021, REQ-023, REQ-024).
+//
+// La plateforme, la caméra, le LCD et TFLM viennent du SDK du porteur (board::, image::, display::, ModelRunner).
+// model_io.hpp, généré depuis l'export, porte dans model::params les constantes du décodeur : classes, pas des
+// trois échelles, seuils, plancher des logits de classe. Le décodage est celui de cpp/yolov10_decode/.
+
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+
+#include "board.hpp"
+#include "display_draw.hpp"
+#include "image_convert.hpp"
+#include "model_io.hpp"
+#include "model_runner.hpp"
+#include "yolov10_decode.hpp"
+
+#ifndef DETECTION_MAX_DET
+#define DETECTION_MAX_DET 5
+#endif
+#ifndef LCD_IMAGE_SCALE
+#define LCD_IMAGE_SCALE 1
+#endif
+#ifndef LCD_MIRROR
+#define LCD_MIRROR 0
+#endif
+#ifndef CAMERA_FLIP_VERTICAL
+#define CAMERA_FLIP_VERTICAL 0
+#endif
+
+namespace {
+
+namespace P = model::params;
+
+constexpr int kImg = model::kInputWidth;
+constexpr int kScale = LCD_IMAGE_SCALE;
+constexpr int kLevels = P::kStridesCount;
+constexpr int kClasses = P::kClassesCount;
+constexpr int kMaxCandidates = 64;   // candidats gardés avant la fusion des boîtes
+static_assert(model::kInputHeight == kImg && model::kInputChannels == 3, "ce modèle prend une image RGB carrée");
+static_assert(model::kNumOutputs == 2 * kLevels, "une sortie de boîtes et une sortie de classes par échelle");
+static_assert(P::kDflBins == yolov10::kDflBins, "le décodeur est écrit pour 16 intervalles DFL");
+static_assert(kClasses != yolov10::kBoxChannels, "sorties de boîtes et de classes indiscernables par leur forme");
+
+ModelRunner g_runner;
+image::QuantLut g_lut;
+yolov10::Detection g_candidates[kMaxCandidates];
+
+}  // namespace
+
+// Mesures par image, lisibles avec un débogueur (J-Link : mem32 &g_stats ; docs/GUIDE_CARTE.md §6).
+struct Stats {
+    volatile uint32_t frame;
+    volatile uint32_t capture_ms;     // board::camera_wait : attente de l'image et conversion du HAL
+    volatile uint32_t preprocess_ms;  // RGB -> codes int8
+    volatile uint32_t npu_ms;         // Invoke()
+    volatile uint32_t decode_us;      // décodage sur le M55, en microsecondes
+    volatile uint32_t draw_ms;        // mise à jour de l'image affichée
+    volatile uint32_t loop_ms;        // tour complet
+    volatile uint32_t fps_x10;
+    volatile int32_t detections;      // nombre de détections, ou code d'erreur négatif de yolov10::decode
+    volatile uint32_t arena_used;     // octets de l'arène TFLM occupés
+};
+extern "C" Stats g_stats;
+extern "C" yolov10::Detection g_detections[DETECTION_MAX_DET];
+Stats g_stats;
+yolov10::Detection g_detections[DETECTION_MAX_DET];
+
+namespace {
+
+// Tenseur du runtime dont la forme est (1, grille, grille, canaux), et sa quantification d'après l'export.
+bool find_tensor(int grid, int channels, bool* used, const int8_t** data, float* scale, int* zero_point) {
+    const model::TensorInfo wanted{1, channels, grid, grid, 0.0f, 0};
+    const int index = g_runner.find_output(wanted, used);
+    if (index < 0) {
+        printf("aucune sortie de forme %d x %d x %d\n", grid, grid, channels);
+        return false;
+    }
+    used[index] = true;
+    *data = g_runner.output(index)->data.int8;
+    for (int o = 0; o < model::kNumOutputs; ++o) {
+        const model::TensorInfo& t = model::kOutputs[o];
+        if (t.c == channels && t.h == grid && t.w == grid) {
+            *scale = t.scale;
+            *zero_point = t.zero_point;
+            return true;
+        }
+    }
+    printf("model_io.hpp ne décrit aucune sortie de forme %d x %d x %d\n", grid, grid, channels);
+    return false;
+}
+
+// levels[i] pour le pas P::kStrides[i] : les sorties sont appariées par leur forme, pas par leur ordre.
+bool map_outputs(yolov10::Level* levels) {
+    bool used[16] = {};
+    for (int i = 0; i < kLevels; ++i) {
+        yolov10::Level& l = levels[i];
+        l.stride = P::kStrides[i];
+        l.height = l.width = kImg / l.stride;
+        if (!find_tensor(l.height, yolov10::kBoxChannels, used, &l.box, &l.box_scale, &l.box_zero_point) ||
+            !find_tensor(l.height, kClasses, used, &l.cls, &l.cls_scale, &l.cls_zero_point)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+// Images par seconde et temps de chaque étape, sur les deux premières lignes du LCD.
+void draw_stats(float fps) {
+    const display::Framebuffer fb = board::framebuffer();
+    // Texte opaque, sans effacer la bande d'abord : le tampon est celui que l'écran balaie, une bande effacée
+    // puis redessinée à chaque image scintille.
+    const display::Pixel bg = display::rgb565(16, 16, 16);
+    char text[48];
+    snprintf(text, sizeof text, "%5.1f FPS  NPU %3lu ms  %-4s", static_cast<double>(fps),
+             static_cast<unsigned long>(g_stats.npu_ms), ALIF_SUBSYSTEM_NAME);
+    display::draw_text(fb, 8, 4, text, 2, display::rgb565(255, 255, 255), bg);
+    snprintf(text, sizeof text, "CAM %3lu PRE %2lu DEC %lu.%lu ms  ", static_cast<unsigned long>(g_stats.capture_ms),
+             static_cast<unsigned long>(g_stats.preprocess_ms), static_cast<unsigned long>(g_stats.decode_us / 1000),
+             static_cast<unsigned long>(g_stats.decode_us / 100 % 10));
+    display::draw_text(fb, 8, 4 + display::text_height(2), text, 2, display::rgb565(180, 180, 180), bg);
+}
+
+// L'image vue par le modèle, puis une boîte et un libellé « classe score » par détection (REQ-021, REQ-022).
+void draw_frame(const uint8_t* rgb, const yolov10::Detection* dets, int count) {
+    static const display::Pixel kColours[] = {display::rgb565(0, 220, 0), display::rgb565(255, 160, 0),
+                                              display::rgb565(0, 160, 255)};
+    const display::Framebuffer fb = board::framebuffer();
+    const int x0 = (fb.width - kImg * kScale) / 2;
+    const int y0 = 4 + 2 * display::text_height(2) + 4;  // sous les deux lignes de mesures
+    display::blit_rgb888_scaled(fb, x0, y0, rgb, kImg, kImg, kScale, LCD_MIRROR);
+    for (int i = 0; i < count; ++i) {
+        const yolov10::Detection& d = dets[i];
+        // Le décodeur ne borne pas les boîtes à l'image : on le fait ici, pour l'affichage
+        const int bx1 = clampi(static_cast<int>(d.x1), 0, kImg), bx2 = clampi(static_cast<int>(d.x2), 0, kImg);
+        const int by1 = clampi(static_cast<int>(d.y1), 0, kImg), by2 = clampi(static_cast<int>(d.y2), 0, kImg);
+        // Avec l'image en miroir, les bords gauche et droit s'échangent
+        const int left = LCD_MIRROR ? display::mirror(bx2, kImg) : bx1;
+        const int right = LCD_MIRROR ? display::mirror(bx1, kImg) : bx2;
+        const int x1 = x0 + left * kScale, y1 = y0 + by1 * kScale;
+        const int x2 = x0 + right * kScale, y2 = y0 + by2 * kScale;
+        const display::Pixel colour = kColours[d.class_id % 3];
+        display::draw_rect(fb, x1, y1, x2, y2, 3, colour);
+        char label[40];
+        snprintf(label, sizeof label, "%s %d%%", P::kClasses[d.class_id], static_cast<int>(d.score * 100.0f + 0.5f));
+        // Libellé au-dessus de la boîte, ou juste dedans si elle touche le haut de l'image
+        const int ty = y1 - display::text_height(1) >= y0 ? y1 - display::text_height(1) : y1 + 3;
+        display::draw_text(fb, x1, ty, label, 1, display::rgb565(0, 0, 0), colour);
+    }
+}
+
+}  // namespace
+
+int main() {
+    if (!board::init()) {
+        printf("board init failed\n");
+        return 1;
+    }
+    printf("\nDétecteur YOLOv10 sur %s (coeur %s, %s), entrée %dx%dx3, modèle de %" PRIu32 " octets\n",
+           board::name(), ALIF_SUBSYSTEM_NAME, model::kAccelerator, kImg, kImg, g_model_data_len);
+
+    g_lut.init(model::kInputPixelScale, model::kInputZeroPoint);
+
+    if (!g_runner.init(g_model_data, board::arena(), board::arena_size())) {
+        printf("model init failed\n");
+        return 1;
+    }
+    g_stats.arena_used = static_cast<uint32_t>(g_runner.arena_used_bytes());
+    printf("Arène TFLM : %u / %u octets occupés\n", static_cast<unsigned>(g_stats.arena_used),
+           static_cast<unsigned>(board::arena_size()));
+
+    TfLiteTensor* input = g_runner.input();
+    if (input->type != kTfLiteInt8 || input->bytes != static_cast<size_t>(kImg * kImg * 3)) {
+        printf("entrée inattendue : type %d, %u octets\n", input->type, static_cast<unsigned>(input->bytes));
+        return 1;
+    }
+    yolov10::Level levels[kLevels];
+    if (!map_outputs(levels)) return 1;
+
+    display::fill(board::framebuffer(), display::rgb565(16, 16, 16));
+    if (!board::lcd_init()) printf("LCD init failed, continuing without display\n");
+    if (!board::camera_init(kImg, kImg)) return 1;
+
+    const yolov10::Config cfg{kClasses, P::kConfThreshold, P::kClsLogitFloor, P::kNmsIou, DETECTION_MAX_DET};
+    printf("Décodeur : seuil %.2f, fusion IoU %.2f, plancher %.1f, %d détections au plus\n",
+           static_cast<double>(cfg.conf_threshold), static_cast<double>(cfg.nms_iou),
+           static_cast<double>(cfg.cls_logit_floor), cfg.max_det);
+
+    uint64_t last_frame_cycles = board::cycles();
+    float fps = 0.0f;
+    if (!board::camera_start()) return 1;
+    for (uint32_t frame = 0;; ++frame) {
+        // Attendre l'image lancée au tour précédent, puis lancer aussitôt la suivante : le capteur expose pendant
+        // que celle-ci est traitée.
+        const uint64_t tc = board::cycles();
+        uint32_t frame_bytes = 0;
+        uint8_t* rgb = board::camera_wait(&frame_bytes);
+        const bool frame_ok = rgb && frame_bytes == static_cast<uint32_t>(kImg * kImg * 3);
+        if (!board::camera_start()) return 1;
+        if (!frame_ok) {
+            printf("capture en échec (%" PRIu32 " octets)\n", frame_bytes);
+            continue;
+        }
+
+        const uint64_t t0 = board::cycles();
+        if (CAMERA_FLIP_VERTICAL) image::flip_vertical(rgb, kImg, kImg, 3);
+        image::rgb888_to_codes(rgb, kImg * kImg, g_lut, input->data.int8);
+        const uint64_t t1 = board::cycles();
+        if (!g_runner.invoke()) {
+            printf("inférence en échec\n");
+            return 1;
+        }
+        const uint64_t t2 = board::cycles();
+        map_outputs(levels);  // les pointeurs de données peuvent changer d'une inférence à l'autre
+        const int count = yolov10::decode(levels, kLevels, cfg, g_candidates, kMaxCandidates, g_detections,
+                                          DETECTION_MAX_DET);
+        const uint64_t t3 = board::cycles();
+
+        draw_frame(rgb, g_detections, count > 0 ? count : 0);
+        const uint64_t t4 = board::cycles();
+
+        // Cadence du tour complet, capture comprise, lissée sur quelques images
+        const float instant_fps = static_cast<float>(board::core_clock_hz()) / static_cast<float>(t4 - last_frame_cycles);
+        g_stats.loop_ms = board::cycles_to_ms(t4 - last_frame_cycles);
+        last_frame_cycles = t4;
+        fps = fps > 0.0f ? 0.8f * fps + 0.2f * instant_fps : instant_fps;
+        g_stats.frame = frame;
+        g_stats.capture_ms = board::cycles_to_ms(t0 - tc);
+        g_stats.preprocess_ms = board::cycles_to_ms(t1 - t0);
+        g_stats.npu_ms = board::cycles_to_ms(t2 - t1);
+        g_stats.decode_us = static_cast<uint32_t>((t3 - t2) * 1000000u / board::core_clock_hz());
+        g_stats.draw_ms = board::cycles_to_ms(t4 - t3);
+        g_stats.fps_x10 = static_cast<uint32_t>(fps * 10.0f);
+        g_stats.detections = count;
+        draw_stats(fps);
+
+        // À 115 200 bauds, la console coûte environ 1 ms pour 12 caractères : une image sur 16 seulement
+        if (frame % 16 != 0) continue;
+        printf("image %" PRIu32 " : %.1f img/s, caméra %" PRIu32 " ms, prétraitement %" PRIu32 " ms, NPU %" PRIu32
+               " ms, décodage %" PRIu32 " us, affichage %" PRIu32 " ms, %d détection(s)\n",
+               frame, static_cast<double>(fps), g_stats.capture_ms, g_stats.preprocess_ms, g_stats.npu_ms,
+               g_stats.decode_us, g_stats.draw_ms, count);
+        for (int i = 0; i < count; ++i) {
+            const yolov10::Detection& d = g_detections[i];
+            printf("  %-8s %3d%%  [%4d, %4d, %4d, %4d]\n", P::kClasses[d.class_id],
+                   static_cast<int>(d.score * 100.0f + 0.5f), static_cast<int>(d.x1), static_cast<int>(d.y1),
+                   static_cast<int>(d.x2), static_cast<int>(d.y2));
+        }
+    }
+}
