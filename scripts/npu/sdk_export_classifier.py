@@ -11,7 +11,7 @@
 #   * contrôle que le modèle compilé par Vela n'a que l'opérateur Ethos-U, et compare MRAM et SRAM aux budgets.
 #
 # À lancer dans l'image docker/aidge/, dépôts du porteur en tête du PYTHONPATH (voir sdk_export_report.py) :
-#   python scripts/npu/sdk_export_classifier.py --run models/classifier_mobilenetv2/<nom> --target he --verify
+#   python scripts/npu/sdk_export_classifier.py --run <nom de l'entraînement> --target he --verify
 #
 # Sans onnxruntime (absent de l'image), les sorties flottantes sont calculées par Aidge sur le même ONNX.
 import argparse
@@ -31,7 +31,8 @@ from mountain.preprocess import classifier_crop_input
 
 def main():
     ap = argparse.ArgumentParser(description="Classifieur MobileNetV2 -> Ethos-U55 par le SDK, avec le top-1 int8")
-    ap.add_argument("--run", type=Path, required=True, help="dossier d'entraînement (model.onnx, classes.json)")
+    ap.add_argument("--run", type=Path, required=True,
+                    help="dossier d'entraînement (model.onnx, classes.json), ou son nom sous models/classifier_mobilenetv2/")
     ap.add_argument("--config", type=Path, default=paths.CLASSIFIER_MBV2_CONFIG)
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="he")
     ap.add_argument("--clipping", default="MSE", choices=["MAX", "MSE", "AA", "KL"])
@@ -43,6 +44,8 @@ def main():
     aidge_core.Log.set_console_level(aidge_core.Level.Error)
 
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    if not args.run.is_dir():
+        args.run = paths.CLASSIFIER_MBV2_DIR / args.run
     classes = json.loads((args.run / "classes.json").read_text(encoding="utf-8"))
     onnx_path = args.run / "model.onnx"
     taille = json.loads((args.run / "metrics.json").read_text(encoding="utf-8"))["taille"]

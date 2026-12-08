@@ -110,5 +110,5 @@ def exporter_onnx(modele: nn.Module, taille: int, chemin: Path, opset: int = 13)
     if ecart > 1e-4:
         raise SystemExit(f"{chemin} : écart PyTorch / ONNX Runtime de {ecart:.2e}")
     parametres = sum(int(np.prod(t.dims)) for t in onnx_modele.graph.initializer)
-    return {"onnx": str(chemin), "taille": taille, "opset": opset, "operateurs": operateurs, "sortie": forme,
+    return {"onnx": chemin.name, "taille": taille, "opset": opset, "operateurs": operateurs, "sortie": forme,
             "parametres": parametres, "ecart_pytorch_onnx": ecart}
