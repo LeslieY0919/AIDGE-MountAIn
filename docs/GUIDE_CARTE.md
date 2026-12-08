@@ -183,6 +183,26 @@ d'origine :
 | `datasets/coco8/images/train/000000000025.jpg` (girafes) | impala 36 % | pas de classe girafe dans ImageNet |
 | `datasets/coco8/images/val/000000000061.jpg` (éléphants) | American black bear 16 % | animaux trop petits dans l'image : c'est le rôle du détecteur |
 
+**Évaluation sur des images libres.** `scripts/board/fetch_test_images.py` télécharge depuis iNaturalist 4 photos
+sous licence libre (CC0, CC BY, CC BY-SA) pour 23 espèces, surtout alpines, avec l'auteur et la licence de chacune
+dans `sources.csv`. L'option `--eval` du script d'export les évalue sans les ajouter à la calibration : le modèle
+exporté reste celui de la carte.
+
+```sh
+python3 scripts/board/fetch_test_images.py --out data/datasets/test_animaux
+# puis, dans la commande d'export ci-dessus : --eval data/datasets/test_animaux/crops_224
+```
+
+Résultat sur PC (graphe Aidge), 92 images, dans `top3_eval.csv` :
+
+- le top-1 flottant et le top-1 int8 désignent la même classe sur 72 images sur 92 ;
+- sur les 76 images dont l'espèce a une classe ImageNet, le top-1 est juste 53 fois en flottant (70 %) et 46 fois
+  en int8 (61 %).
+
+La quantification coûte donc 9 points de top-1 sur ces images, avec une calibration de 19 images sans rapport
+avec la faune alpine. C'est un ordre de grandeur, pas une mesure de notre classifieur : chamois, cerf, chevreuil
+et aigle royal n'ont pas de classe dans ImageNet.
+
 ### Nos modèles
 
 Deux outils possibles :
