@@ -65,6 +65,11 @@ __pycache__/
 /scripts/board/env.local.sh
 CLAUDE.local.md
 /.venv-yolo/
+# Machine d'entraînement (scripts/classifier/env_gpu.sh) : outils, environnement et téléchargements
+/.venv-gpu/
+/.tools/
+/.cache/
+/logs/
 
 # Divers
 .DS_Store

@@ -43,6 +43,7 @@ require-python:
 PIP_FLAGS ?=
 
 .PHONY: help venv install detector-weights dataset train-classifier \
+        detector-onnx-npu dataset-inat train-classifier-mbv2 \
         export-detector export-classifier quantize build-cpp \
         install-board run-reference check test board-list board-check connect \
         board-firmware \
@@ -132,6 +133,17 @@ dataset:  ## Construit le dataset 5 espèces (nécessite le détecteur ONNX)
 
 train-classifier:  ## Entraîne le classifieur d'espèces et exporte son ONNX
 	$(PYTHON) scripts/classifier/train.py
+
+# --- 1 bis. modèles pour la carte (machine avec GPU, extra `train`) ------
+
+detector-onnx-npu:  ## Poids officiels MDv6 -> ONNX aux sorties brutes pour le NPU
+	$(PYTHON) scripts/detector/export_onnx_npu.py
+
+dataset-inat:  ## Jeu d'images iNaturalist sous licence libre, découpé par observateur
+	$(PYTHON) scripts/classifier/build_dataset_inat.py
+
+train-classifier-mbv2:  ## Entraîne le classifieur MobileNetV2 de la carte et exporte son ONNX
+	$(PYTHON) scripts/classifier/train_mobilenetv2.py
 
 # --- 2. export C++ fp32 (contrôle de faisabilité) ------------------------
 
