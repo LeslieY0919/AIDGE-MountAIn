@@ -180,6 +180,19 @@ reste à 5 espèces.
   classifieur n'est plus un point bloquant.
 - **REQ-018** n'est pas tenue par le détecteur en l'état (perte de rappel au-dessus de 5 points).
 
+**Complément, le même jour.** Le décodeur YOLOv10 est écrit en C++ (`cpp/yolov10_decode/`) et comparé sur hôte à
+la référence Python : 146 contrôles sur 146, dont les sorties int8 du modèle quantifié sur 12 images
+(`make check-decoder`). Sur ces 12 images, la fusion des boîtes (REQ-011) n'en écarte aucune : la branche
+one-to-one reste sans doublon en int8. Le firmware `cpp/detector_runner/` tourne sur le cœur HP :
+
+- [MESURÉ] 12,5 images par seconde, NPU 43 ms (Vela : 52,2 ms), décodage 0,22 ms sur une image sans détection,
+  arène occupée 824 272 octets (Vela : 804,2 Kio) ;
+- la scène était vide : **aucune détection n'a été observée sur la carte**. Le temps de décodage avec des
+  détections et la justesse des boîtes y restent à relever ;
+- le chemin critique devient le recadrage de l'imagette (module `crop`), puis l'enchaînement des deux modèles.
+
+— LeslieY0919, 2026-12-08
+
 ## À vérifier
 
 - Présenter des animaux à la caméra (photos sur un écran) et relever les réponses de la carte.
