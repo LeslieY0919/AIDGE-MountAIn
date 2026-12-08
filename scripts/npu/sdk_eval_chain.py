@@ -72,11 +72,14 @@ def main():
     ap.add_argument("--classifier", type=Path, required=True, help="dossier d'export du classifieur")
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de build_dataset_inat.py, avec frames_test.jsonl")
     ap.add_argument("--max-per-class", type=int, help="images par espèce, au plus (défaut : toutes)")
+    ap.add_argument("--conf", type=float, help="seuil de confiance du décodeur (défaut : celui de l'export)")
     ap.add_argument("--out", type=Path, help="défaut : <classifier>/chain.json")
     ap.add_argument("--selftest-dir", type=Path, help="écrit ici l'image d'essai du firmware et son résultat attendu")
     args = ap.parse_args()
 
     detecteur, classifieur = ModeleTosa(args.detector), ModeleTosa(args.classifier)
+    if args.conf is not None:
+        detecteur.io["params"]["conf_threshold"] = args.conf
     especes = classifieur.io["params"]["classes"]
     marge = classifieur.io["params"]["crop_margin"]
     taille = detecteur.io["input"]["shape_nchw"][2]
@@ -137,10 +140,12 @@ def main():
                 "cote >= 192 px": [l for l in lignes if l["cote_px"] >= 192]}
     resultat = {
         "detecteur": args.detector.name, "classifieur": args.classifier.name, "taille": taille,
-        "imagette": taille_imagette, "marge": marge, "ecartees_hors_champ": len(images) - len(lignes),
+        "imagette": taille_imagette, "marge": marge, "conf": detecteur.io["params"]["conf_threshold"],
+        "ecartees_hors_champ": len(images) - len(lignes),
         "bilan": {nom: bilan(t) for nom, t in tranches.items()},
         "par_espece": {espece: bilan([l for l in lignes if l["espece"] == espece]) for espece in especes},
         "images_avec_plusieurs_animaux_detectes": sum(l["animaux"] > 1 for l in lignes),
+        "animaux_detectes_par_image": round(sum(l["animaux"] for l in lignes) / max(1, len(lignes)), 3),
         "secondes_par_image": round((time.time() - debut) / max(1, len(images)), 2),
         "lignes": lignes,
     }
