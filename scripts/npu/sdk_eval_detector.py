@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sdk_commun import GrapheFlottant, aidge_core, resume_vela, sdk
+from sdk_commun import GrapheFlottant, aidge_core, ajuster_echelles, resserrer_sorties, resume_vela, sdk
 
 from mountain import config, paths
 from mountain.preprocess import board_view
@@ -66,9 +66,16 @@ def main():
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de build_dataset_inat.py (journal.jsonl, frames/)")
     ap.add_argument("--calib", type=int, default=64, help="images de calibration")
     ap.add_argument("--eval", type=int, default=200, help="images d'évaluation, au plus")
-    ap.add_argument("--scale-images", type=int, default=16, help="images de calibration servant à ajuster les échelles de sortie")
+    ap.add_argument("--eval-frames", type=Path,
+                    help="évalue sur les images de ce fichier (frames_test.jsonl de fetch_test_frames.py) plutôt que "
+                         "sur celles du jeu qui n'ont pas servi à la calibration")
+    ap.add_argument("--scale-images", type=int, default=16,
+                    help="images de calibration servant à ajuster les échelles de sortie")
     ap.add_argument("--conf", type=float, default=post["conf_threshold"])
     ap.add_argument("--clipping", default="MSE", choices=["MAX", "MSE", "AA", "KL"])
+    ap.add_argument("--cls-range", type=float, default=0.0,
+                    help="pleine échelle int8 des sorties de classe, en logits (0 : celle que calcule Aidge ; "
+                         "voir sdk_commun.resserrer_sorties)")
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="hp")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<modèle>_<cible>_eval")
     ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
@@ -84,7 +91,10 @@ def main():
     # Une image sur k pour la calibration, prises à intervalles réguliers : toutes les espèces y sont
     pas = max(2, len(images) // args.calib)
     calibration = images[::pas][:args.calib]
-    evaluation = [e for e in images if e not in calibration]
+    if args.eval_frames:
+        evaluation = [json.loads(l) for l in args.eval_frames.read_text(encoding="utf-8").splitlines()]
+    else:
+        evaluation = [e for e in images if e not in calibration]
     if len(evaluation) > args.eval:
         evaluation = [evaluation[i * len(evaluation) // args.eval] for i in range(args.eval)]
     arrays = [vue_carte(args.dataset / e["image_entiere"], e["boite_entiere"], args.size)[0] for e in calibration]
@@ -103,6 +113,20 @@ def main():
     params = {"classes": list(config.detector()["model"]["classes"]), "strides": list(post["strides"]),
               "dfl_bins": post["dfl_bins"], "conf_threshold": float(args.conf),
               "nms_iou": float(post["iou_threshold"]), "cls_logit_floor": plancher}
+    facteurs = {}
+    if args.cls_range:
+        # Entre la quantification et l'export du SDK : resserrer l'échelle des sorties de classe
+        # (cf. REQ-017, REQ-018)
+        quantifier = sdk.quantize
+
+        def quantifier_puis_resserrer(model, *a, **k):
+            nb = quantifier(model, *a, **k)
+            classes = [i for i, (noeud, j) in enumerate(model.get_ordered_outputs())
+                       if noeud.get_operator().get_output(j).dims[1] == len(params["classes"])]
+            facteurs.update(resserrer_sorties(model, flottant, arrays[:args.scale_images], classes, args.cls_range))
+            return nb
+
+        sdk.quantize = quantifier_puis_resserrer
     modele, _, _, io = sdk.export_model(args.onnx, out, dims, arrays, nb_samples=len(arrays), clipping=args.clipping,
                                         verify_tosa=args.verify, target=args.target, params=params)
 
@@ -110,14 +134,8 @@ def main():
     # au plancher (ou entièrement nulle), et l'échelle ajustée ne vaut alors rien — mesuré le 2026-12-08, échelle
     # 0 sur cls_p32 et rappel int8 de 40 %. Elles sont donc réajustées ici par moindres carrés sur plusieurs images
     # de calibration, et model_io.json est réécrit avec ces valeurs.
-    numerateur, denominateur = [0.0] * len(io["outputs"]), [0.0] * len(io["outputs"])
-    for x in arrays[:args.scale_images]:
-        for i, (ref, codes) in enumerate(zip(flottant(x), sdk.run_aidge(modele, sdk.quantize_input(x)))):
-            codes = np.asarray(codes, dtype=np.float64).ravel()
-            numerateur[i] += float(np.dot(codes, np.asarray(ref, dtype=np.float64).ravel()))
-            denominateur[i] += float(np.dot(codes, codes))
+    echelles, _ = ajuster_echelles(flottant, modele, arrays[:args.scale_images])
     echelles_sdk = [s["dequantize_scale"] for s in io["outputs"]]
-    echelles = [n / d if d else 0.0 for n, d in zip(numerateur, denominateur)]
     for sortie, echelle in zip(io["outputs"], echelles):
         sortie["dequantize_scale"] = echelle
     sdk.write_model_io(out, io)
@@ -152,7 +170,9 @@ def main():
                 f"cote >= {2 * petit} px": [l for l in lignes if l["cote_px"] >= 2 * petit]}
     resultat = {
         "onnx": str(args.onnx), "taille": args.size, "target": args.target, "clipping": args.clipping,
-        "conf": args.conf, "plancher_logits_classe": plancher, "calibration": len(arrays), "evaluation": len(lignes),
+        "conf": args.conf, "plancher_logits_classe": plancher, "plage_sorties_classe": args.cls_range,
+        "facteurs_sorties_classe": {str(i): round(f, 3) for i, f in facteurs.items()},
+        "calibration": len(arrays), "evaluation": len(lignes),
         "ecartees_hors_champ": len(evaluation) - len(lignes),
         "rappel": {nom: {"images": len(t), "flottant": rappel("iou_flottant", t), "int8": rappel("iou_int8", t)}
                    for nom, t in tranches.items()},
