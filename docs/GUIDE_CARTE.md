@@ -309,6 +309,33 @@ cmake --build build/detector_runner_hp -j8            # -> build/detector_runner
   `mountain.yolov10_decode`, sur des sorties int8 synthétiques et, s'il y a un `cases.npz` dans l'export
   (`sdk_eval_detector.py --dump-cases 12`), sur celles du vrai modèle.
 
+**La chaîne complète.** `cpp/pipeline_runner/` ajoute au détecteur le recadrage de `cpp/crop/` et le classifieur :
+chaque détection « animal » est recadrée, classée, et son espèce s'affiche au-dessus de sa boîte. Les deux
+modèles tournent sur le même cœur, l'un après l'autre ; les deux exports doivent viser ce cœur (`--target hp`).
+Le classifieur doit venir de `scripts/npu/sdk_export_classifier.py`, qui écrit la marge de recadrage
+(`crop_margin`) dans `model_io.json`.
+
+```sh
+D=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_hp_eval
+C=exports/npu/sdk_equipe5_mobilenetv2_050_128_g2_hp
+for E in $D $C; do
+  python3 external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py --export-dir $E --out $E/generated
+done
+cmake -S cpp/pipeline_runner -B build/pipeline_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
+    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/$D/generated -DCLASSIFIER_MODEL_DIR=$PWD/$C/generated \
+    -DPIPELINE_SELFTEST_IMAGE=$PWD/exports/npu/selftest_equipe5_128/selftest_320.rgb
+cmake --build build/pipeline_runner_hp -j8            # -> build/pipeline_runner_hp/pipeline_runner.mram.bin
+```
+
+- Le binaire pèse 2,94 Mo avec l'image d'essai, 2,64 Mo sans (détecteur 1,78 Mo, classifieur 0,68 Mo), pour
+  4,46 Mio de MRAM. Le recadrage prend environ 950 octets de code.
+- L'arène du SDK (2 Mio) est partagée : `CLASSIFIER_ARENA` (512 Kio par défaut) pour le classifieur, le reste
+  pour le détecteur.
+- `PIPELINE_SELFTEST_IMAGE` est facultative : c'est l'image d'essai du §6, écrite par
+  `scripts/npu/sdk_eval_chain.py --selftest-dir`.
+- Avant de toucher au recadrage : `make check-crop` le compile pour l'hôte et exige les mêmes octets que la
+  référence Python `mountain.crop`.
+
 ## 5. Flasher
 
 **Opération à faire valider** (voir la dernière section d'AGENTS.md) : elle écrit la MRAM et remplace
@@ -424,6 +451,51 @@ d'erreur négatif du décodeur), octets d'arène occupés. `g_detections` contie
 - L'image que voit le modèle se lit dans le tampon `rgb_image` du firmware (`savebin` de la J-Link, cœur arrêté
   par `halt` puis relancé par `go`) : utile pour vérifier le cadrage et l'orientation de la caméra.
 
+**Relevé du 2026-12-08, chaîne complète**, cœur HP, firmware `cpp/pipeline_runner/` : même détecteur, classifieur
+à 5 espèces en 128 × 128 (`equipe5_mobilenetv2_050_128_g2`). Le firmware affiche l'image, les boîtes avec le nom
+de l'espèce, la liste des détections et la dernière imagette passée au classifieur. Ses mesures sont dans
+`g_stats` (boucle caméra) et `g_chain` (résultat de la dernière image) ; `scripts/board/selftest_chain.py` les lit
+et les met en forme, sans rien écrire sur la carte :
+
+```sh
+source scripts/board/env.sh
+python scripts/board/selftest_chain.py --build build/pipeline_runner_hp --selftest exports/npu/selftest_equipe5_128 \
+    --detector $D --classifier $C --samples 10
+```
+
+| | Sur la carte |
+|---|---|
+| Images par seconde, scène sans animal | 12,5 (tour complet : 79 ms) |
+| Attente de la caméra | 21 ms |
+| Détecteur (`Invoke()`) | 43,3 ms |
+| Décodage sur le M55 | 0,22 ms sans détection, 0,41 ms avec 4 détections |
+| Recadrage, par imagette de 128 × 128 | 4,5 ms (image d'essai, lue en MRAM) |
+| Classifieur, par imagette | 2,9 ms |
+| Affichage | 9 ms |
+| Arènes TFLM occupées | détecteur 824 272 octets, classifieur 264 592 octets |
+
+- Dix relevés à une seconde d'intervalle donnent les mêmes valeurs, à 1 ms près.
+- Les temps de recadrage et de classification viennent de **l'image d'essai** : la scène devant la caméra ne
+  contenait pas d'animal. Avec quatre animaux, la chaîne prend 78 ms hors caméra et affichage, pour une cible de
+  1 000 ms (REQ-003).
+- L'image d'essai est lue dans la MRAM, plus lente que la SRAM où arrive l'image de la caméra : son recadrage et
+  son prétraitement (4,3 ms pour 3 ms depuis la caméra) sont donc un peu surestimés.
+
+**L'essai au démarrage** compare la carte à l'hôte sur une image embarquée, étape par étape. Résultat du
+2026-12-08, sur une photo de blaireaux de l'ensemble de test :
+
+- **décodeur** : `mountain.yolov10_decode`, appliqué aux sorties int8 relues sur la carte, redonne ses quatre
+  détections (écart de boîte de 1,4 × 10⁻⁵ px) ;
+- **recadrage** : `mountain.crop`, appliqué aux boîtes de la carte, redonne les mêmes carrés et les mêmes octets
+  pour les quatre imagettes ;
+- **classifieur** : quand l'imagette est la même que celle de la référence (deux cas sur quatre), ses codes de
+  sortie sont ceux du modèle de référence TOSA, sans aucun écart ;
+- **détecteur** : ses sorties **ne sont pas** celles du modèle de référence TOSA. Les codes de classes
+  coïncident à plus de 99 %, mais 65 à 76 % des codes de boîtes diffèrent, de 2 à 2,5 codes en moyenne (un code
+  vaut 0,08 logit DFL), et 1 % de plus de 16 codes. Les boîtes des détections bien notées bougent de 0,3 px au
+  plus ; en revanche la liste des détections proches du seuil change (quatre sur la carte, cinq pour la
+  référence). Une image ne suffit pas à dire ce que cela coûte en rappel : question pour le porteur (Q8).
+
 Pour essayer sans animal sous la main, on peut afficher des photos sur un écran face à la caméra. Les scores
 différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
 
@@ -447,7 +519,9 @@ différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
   faire : le présenter à de vrais animaux (photos devant la caméra), puis le porter sur le cœur HE.
 - **Le détecteur** : le décodeur YOLOv10 est écrit en C++ (`cpp/yolov10_decode/`) et validé sur hôte contre la
   référence Python ; le firmware `cpp/detector_runner/` compile. Il tourne sur le cœur HP depuis le
-  2026-12-08 (mesures au §6). Reste à lui présenter des animaux : aucune détection n'a encore été vue sur la carte.
-- **L'imagette** : recadrer la boîte du détecteur pour le classifieur (module `crop`, même géométrie que
-  `mountain.preprocess.square_crop_box`), puis enchaîner les deux modèles.
-- **Le détecteur sur HP et le classifieur sur HE** : question Q4.
+  2026-12-08 (mesures au §6). Reste à lui présenter des animaux : aucune détection n'a encore été vue par la
+  caméra, seulement sur l'image d'essai de la chaîne.
+- **La chaîne complète** tourne sur le cœur HP depuis le 2026-12-08 (`cpp/pipeline_runner/`, mesures au §6) :
+  recadrage de `cpp/crop/`, puis classifieur. Restent à faire : la voir sur de vrais animaux devant la caméra, et
+  la reprise après une erreur d'inférence (REQ-035).
+- **Le détecteur sur HP et le classifieur sur HE** : question Q4. Le SDK ne flashe qu'une image à la fois.

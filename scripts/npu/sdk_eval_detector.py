@@ -23,31 +23,21 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 from sdk_commun import GrapheFlottant, aidge_core, resume_vela, sdk
 
 from mountain import config, paths
+from mountain.preprocess import board_view
 from mountain.yolov10_decode import decode, iou
 
 ANIMAL = 0
 
 
 def vue_carte(chemin, boite, taille):
-    """Carré central réduit à la taille d'entrée, et la boîte de référence dans ce repère (None si l'animal en
-    sort pour plus de la moitié de sa surface)."""
-    img = Image.open(chemin).convert("RGB")
-    cote = min(img.size)
-    gauche, haut = (img.width - cote) // 2, (img.height - cote) // 2
-    echelle = taille / cote
-    x1, y1, x2, y2 = boite
-    visible = [min(max((x1 - gauche) * echelle, 0), taille), min(max((y1 - haut) * echelle, 0), taille),
-               min(max((x2 - gauche) * echelle, 0), taille), min(max((y2 - haut) * echelle, 0), taille)]
-    surface = (x2 - x1) * (y2 - y1) * echelle * echelle
-    if (visible[2] - visible[0]) * (visible[3] - visible[1]) < 0.5 * surface:
-        visible = None
-    carre = img.crop((gauche, haut, gauche + cote, haut + cote)).resize((taille, taille), Image.BILINEAR)
-    return (np.asarray(carre, dtype=np.float32) / 255.0).transpose(2, 0, 1)[None], visible
+    """Carré central réduit à la taille d'entrée (tenseur NCHW dans [0, 1]), et la boîte de référence dans ce
+    repère (None si l'animal en sort pour plus de la moitié de sa surface)."""
+    vue, visible = board_view(chemin, taille, boite)
+    return (vue.astype(np.float32) / 255.0).transpose(2, 0, 1)[None], visible
 
 
 def sorties_nommees(tableaux, taille, echelles=None):

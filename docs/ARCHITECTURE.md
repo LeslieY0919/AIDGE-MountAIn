@@ -67,6 +67,8 @@ répertoire courant.
 | `mobilenetv2.py` | le classifieur pour la carte : MobileNetV2 de `timm` en ReLU, normalisation repliée dans la première convolution (entrée dans [0, 1]), tête en convolution 1×1 ; export ONNX avec contrôle des opérateurs |
 | `yolov10.py` | le détecteur officiel réduit à ses six sorties brutes pour le NPU : téléchargement contrôlé des poids, plancher des logits de classe, export ONNX |
 | `yolov10_decode.py` | référence NumPy du décodage de ces six sorties (seuil, DFL, boîtes), sans `torch` |
+| `crop.py` | référence NumPy du recadrage de l'imagette sur la carte : carré de `preprocess.square_crop_box` arrondi au pixel, puis bilinéaire en arithmétique entière |
+| `chain.py` | référence de la chaîne de la carte, étape par étape : codes int8, décodage, recadrage, classification ; les deux modèles sont des fonctions passées par l'appelant |
 
 Le sous-paquet `aidge/` isole volontairement tout ce qui touche à l'API
 d'AIDGE. Cette API a bougé entre 0.9 et 0.10 (signature d'export à mots-clés
@@ -100,7 +102,10 @@ l'export C++ d'AIDGE (`fetch_megadetector.py`, `build_dataset.py`, `train.py`,
   et la licence de chaque image ;
 - `scripts/classifier/train_mobilenetv2.py` entraîne le MobileNetV2 de
   `mountain.mobilenetv2` et écrit son ONNX ; `env_gpu.sh` garde les caches des
-  outils dans le dépôt, pour une machine partagée.
+  outils dans le dépôt, pour une machine partagée ;
+- `scripts/classifier/fetch_test_frames.py` récupère des images entières de
+  l'ensemble de test, avec la boîte de l'animal, pour évaluer la chaîne de bout
+  en bout.
 
 Leurs réglages sont dans `configs/classifier_mobilenetv2.yaml` et
 `configs/detector.yaml`. La suite se fait dans `scripts/npu/`.
@@ -120,7 +125,9 @@ SETOOLS, de la toolchain Arm et du kit d'évaluation ML d'Alif (clone local
 dans `external/`, non versionné) ; `build_img_class.sh` compile l'exemple de
 classification de ce kit avec un modèle donné et prépare le paquet ATOC. Aucun
 des deux n'écrit sur la carte : le flash reste une étape manuelle, soumise à
-validation (voir [AGENTS.md](../AGENTS.md)).
+validation (voir [AGENTS.md](../AGENTS.md)). `selftest_chain.py` relit par la
+J-Link l'essai au démarrage du firmware `cpp/pipeline_runner/` et le compare à
+la référence de l'hôte ; il ne fait que lire la mémoire.
 
 `scripts/npu/` est le début du portage sur le NPU, qui suit le SDK du porteur
 (`alif_aidge_sdk`, CLAUDE.md §3) :
@@ -135,6 +142,9 @@ validation (voir [AGENTS.md](../AGENTS.md)).
   sur le jeu de test, à côté de celui de l'ONNX flottant ;
 - `sdk_eval_detector.py` fait de même pour le détecteur : rappel du graphe
   int8 à la résolution de la carte, par rapport au modèle officiel en 640 ;
+- `sdk_eval_chain.py` évalue les deux exports enchaînés (`mountain.chain`,
+  modèle de référence TOSA) sur des images entières de test, et prépare
+  l'image d'essai du firmware `cpp/pipeline_runner/` ;
 - `sdk_commun.py` porte ce que ces scripts partagent ;
 - `export_classifier.py`, antérieur, produit un `.tflite` pour le kit d'Alif
   (convention d'entrée `pixel − 128`). Il prend ses chemins dans
@@ -158,12 +168,14 @@ cpp/third_party/stb/      stb_image.h (décodage JPEG, en-tête unique)
 cpp/extended_sram/        module pour la carte : SRAM6 à SRAM9 (alimentation, MPU, script de link)
 cpp/sram_probe/           firmware de test de ce module, construit avec le SDK du porteur
 cpp/yolov10_decode/       décodeur YOLOv10 du M55 (C++ pur) et son build hôte
+cpp/crop/                 recadrage de l'imagette sur le M55 (C++ pur) et son build hôte
 cpp/detector_runner/      firmware du détecteur : caméra, NPU, décodeur, boîtes sur le LCD
+cpp/pipeline_runner/      firmware de la chaîne : détecteur, décodeur, recadrage, classifieur, espèces sur le LCD
 cpp/keep_debug/           garde le domaine de débogage sous tension, pour la J-Link
 cpp/classifier_runner/    firmware du classifieur : l'exemple du SDK, mesures lisibles par la J-Link
 ```
 
-Les six derniers dossiers visent la carte, par le SDK du porteur
+Les huit derniers dossiers visent la carte, par le SDK du porteur
 (`alif_add_runner()`), et non le build hôte. `extended_sram/` rend
 utilisables les 5,25 Mio de SRAM que le SDK laisse hors tension et hors de la
 MPU, sans modifier le SDK ; `sram_probe/` le vérifie et mesure les débits. Mode
@@ -179,6 +191,16 @@ se compile pour la carte et pour l'hôte. Sa référence est
 build hôte (`host_test/`) et compare les deux sur des sorties int8. Toute
 modification du décodeur se fait des deux côtés et se valide par ce contrôle.
 `detector_runner/` l'emploie sur la carte, derrière le MegaDetector officiel.
+
+`crop/` suit le même schéma pour l'imagette du classifieur (REQ-013) : référence
+`mountain.crop`, contrôle `tests/check_crop_cpp.py`, qui exige les mêmes octets
+des deux côtés. `pipeline_runner/` enchaîne les deux modèles sur un même cœur :
+le détecteur passe par `alif_add_runner()`, le classifieur est ajouté comme
+second modèle sous un autre espace de noms (voir son `CMakeLists.txt`), et
+`tflm_model.*` remplace le `ModelRunner` du SDK, qui ne tient qu'un modèle. Sa
+référence est `mountain.chain` ; avec une image d'essai embarquée,
+`scripts/board/selftest_chain.py` compare ce que la carte a calculé à cette
+référence, étape par étape ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
 
 La distinction entre les trois premiers dossiers est le point le plus subtil de la
 structure, et elle mérite d'être explicite.

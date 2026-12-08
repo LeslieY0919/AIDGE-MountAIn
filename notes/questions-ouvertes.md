@@ -37,6 +37,13 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   Détails dans [la note du 2026-12-08](2026-12-08-classifieur-mobilenetv2-npu.md).
   — LeslieY0919, 2026-12-08
 
+  Complément sur « 96 ou 128 » : une fois le classifieur placé derrière le détecteur, sur des images entières
+  de test, 96 fait aussi bien que 128 (72,2 % et 70,8 % d'images dont l'espèce est juste, écart non significatif
+  sur 288 images). Les imagettes viennent d'une image de 320 px : au-delà de 96, il n'y a guère de détail à
+  gagner. Je propose de garder 96, comme REQ-106. Détails dans
+  [la note sur la chaîne](2026-12-08-chaine-detecteur-classifieur.md).
+  — LeslieY0919, 2026-12-08
+
 - **Q4 — Première démonstration : tout sur le HP, ou HP + HE dès le début ?** CLAUDE.md place le classifieur sur
   le HE. D'après Vela, il y prendrait 4,8 ms au lieu de 1,6 ms : négligeable. Mais il faut deux binaires, un
   découpage de la mémoire et une synchronisation. Je propose de faire tourner d'abord les deux modèles l'un après
@@ -48,6 +55,13 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   SDK ne fait pas encore : répartir MRAM et SRAM, écrire deux entrées dans la TOC, synchroniser les cœurs.
   Détails dans [la note sur la carte](2026-11-17-contraintes-carte-et-kit.md#mémoire).
   — LeslieY0919, 2026-11-17
+
+  Complément : la première étape est faite. Les deux modèles tournent l'un après l'autre sur le HP
+  (`cpp/pipeline_runner/`) : 12,5 images par seconde, et 78 ms de calcul avec quatre animaux à classer. Le
+  classifieur n'y prend que 2,9 ms par imagette : le déplacer sur le HE ferait gagner au plus ces millisecondes. La
+  question devient : le fait-on quand même, pour suivre REQ-024 à REQ-026, ou demande-t-on au porteur si un seul
+  cœur lui convient ? Détails dans [la note sur la chaîne](2026-12-08-chaine-detecteur-classifieur.md).
+  — LeslieY0919, 2026-12-08
 
 - **Q5 — Jusqu'où peut-on modifier le détecteur ?** Le porteur demande de ne pas réentraîner MegaDetector. Or,
   sur l'Ethos-U55, SiLU prend environ la moitié du temps NPU (mesures sur YOLOv10n). Remplacer SiLU par ReLU
@@ -81,8 +95,21 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
     sans réentraînement) ramène la perte à 6,8 points. Y a-t-il un moyen prévu de borner cette plage
     ou de quantifier ces sorties autrement ? Par ailleurs, l'export ajuste l'échelle de chaque sortie sur une
     seule image, ce qui donne 0 quand la sortie y est vide.
+  - **NPU contre modèle de référence TOSA** (ajout du 2026-12-08). Sur une image, les sorties de boîtes du
+    détecteur relues sur la carte s'écartent de celles du modèle de référence TOSA de 2 à 2,5 codes en moyenne
+    (65 à 76 % des codes diffèrent, 1 % de plus de 16 codes) ; les sorties de classes et celles du classifieur
+    coïncident. L'export ne compare qu'Aidge à TOSA. Cet écart est-il connu, et d'où vient-il ?
 
   — LeslieY0919, 2026-11-17
+
+- **Q9 — Baisse-t-on le seuil de confiance du détecteur de 0,25 à 0,23 ?** (REQ-010) Au pas de 32, les scores
+  int8 ne prennent que quelques valeurs : 0,233 puis 0,746. Tout animal dont le score flottant est entre 0,09 et
+  0,49 reçoit 0,233 et tombe juste sous le seuil. Sur 288 images entières de test, passer à 0,23 fait monter le
+  rappel de 82,3 à 89,6 % (de 72 à 84 % pour les animaux de plus de 192 px) et la chaîne complète de 72,2 à
+  78,5 %, pour 12 % de détections en plus. Ce qui manque pour décider : le taux de fausses alarmes sur des images
+  **sans** animal, que notre jeu de test ne contient pas. L'autre voie est de mieux quantifier cette sortie (Q8).
+  Détails dans [la note sur la chaîne](2026-12-08-chaine-detecteur-classifieur.md).
+  — LeslieY0919, 2026-12-08
 
 ## Réponses
 

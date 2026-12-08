@@ -146,7 +146,17 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
 - **Mesuré sur la carte** le 2026-12-08, cœur HP, MDv6-YOLOv10-c officiel en 320 × 320 (`cpp/detector_runner/`) :
   12,5 images par seconde (tour complet 80 ms : caméra 24, prétraitement 3, NPU 43, affichage 6), décodage sur le
   M55 en 0,22 ms sur une image sans détection, arène occupée 824 272 octets pour 804,2 Kio estimés. Aucune
-  détection n'a encore été observée sur la carte : la scène était vide.
+  détection n'a encore été observée par la caméra : la scène était vide.
+- **Mesuré sur la carte** le 2026-12-08, cœur HP, chaîne complète (`cpp/pipeline_runner/` : même détecteur,
+  recadrage, classifieur à 5 espèces en 128 × 128) : 12,5 images par seconde sur une scène sans animal (tour
+  complet 79 ms : caméra 21, détecteur 43,3, affichage 9). Sur une image d'essai embarquée, avec quatre animaux :
+  décodage 0,41 ms, recadrage 4,5 ms et classifieur 2,9 ms par imagette. Arènes occupées : 824 272 et
+  264 592 octets, dans la même arène de 2 Mio.
+- **Carte contre hôte**, sur cette image d'essai (`scripts/board/selftest_chain.py`, lecture seule par la J-Link) :
+  le décodeur et le recadrage compilés pour le M55 redonnent les résultats de leurs références Python ; le
+  classifieur rend les codes du modèle de référence TOSA. Les sorties de boîtes du détecteur, elles, s'en
+  écartent de 2 à 2,5 codes en moyenne : les chiffres de rappel calculés sur PC ne sont qu'une approximation de
+  ce que fait le NPU.
 - **Flash** : `tools/flash_mram.sh --cpu HP|HE` appelle `app-write-mram -p -b 55000` (opération à faire valider,
   voir la dernière section). L'image HP et l'image HE vont à la même adresse : la seconde remplace la première.
   Sous macOS, le script marche si l'on donne `SE_PORT` et que ce port figure déjà dans `isp_config_data.cfg` de
