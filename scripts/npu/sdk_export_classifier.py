@@ -29,6 +29,7 @@ import yaml
 from sdk_commun import GrapheFlottant, aidge_core, resume_vela, sdk
 
 from mountain import paths
+from mountain.chain import codes_avec_miroir
 from mountain.preprocess import classifier_crop_input
 
 
@@ -41,8 +42,8 @@ def main():
     ap.add_argument("--clipping", default="MSE", choices=["MAX", "MSE", "AA", "KL"])
     ap.add_argument("--calib-per-class", type=int, help="défaut : calibration.per_class de la configuration")
     ap.add_argument("--flip", action="store_true",
-                    help="mesure aussi le graphe int8 en sommant les codes de l'imagette et de son miroir "
-                         "(deux inférences par imagette)")
+                    help="mesure aussi le graphe int8 sur la demi-somme des codes de l'imagette et de son miroir, "
+                         "comme le firmware -DPIPELINE_FLIP=ON (deux inférences par imagette)")
     ap.add_argument("--split", choices=["test", "val"], default="test", help="ensemble mesuré (défaut : test)")
     ap.add_argument("--max-test", type=int, help="nombre d'images mesurées, tirées au hasard (défaut : toutes)")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<nom>_<cible>")
@@ -109,8 +110,7 @@ def main():
         if args.flip:
             miroir = np.ascontiguousarray(np.asarray(x)[..., ::-1])
             codes_miroir = np.asarray(sdk.run_aidge(modele, sdk.quantize_input(miroir))[0]).reshape(-1)
-            somme = codes.astype(np.int64) + codes_miroir
-            confusion["int8_miroir"][vrai, int(somme.argmax())] += 1
+            confusion["int8_miroir"][vrai, int(codes_avec_miroir(codes, codes_miroir).argmax())] += 1
         accord += f == q
         tries = np.sort(codes.astype(np.int64))
         marges.append((int(tries[-1] - tries[-2]), q == vrai))
