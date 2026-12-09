@@ -19,6 +19,10 @@
 # Avec -DPIPELINE_SELFTEST_IMAGE=<fichier>, le firmware embarque une image d'essai (RGB888 brut, à la taille
 # d'entrée du détecteur) et lui applique la chaîne au démarrage : scripts/board/selftest_chain.py relit le
 # résultat par la J-Link et le compare à la référence de l'hôte. Suite : docs/GUIDE_CARTE.md.
+#
+# Avec -DPIPELINE_PROBE=ON en plus, le firmware s'arrête après cet essai et garde toutes les sorties du détecteur
+# dans l'arène : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps), scripts/board/probe_npu.py
+# compare chaque tenseur à celui du modèle de référence TOSA. Ce firmware ne sert qu'à ce diagnostic.
 cmake_minimum_required(VERSION 3.21)
 
 get_filename_component(ALIF_SDK_DEFAULT "${CMAKE_CURRENT_LIST_DIR}/../../external/organisateur/alif_aidge_sdk" ABSOLUTE)
@@ -39,6 +43,7 @@ set(PIPELINE_ARENA "0x00200000" CACHE STRING "Arène TFLM des deux modèles, en 
 set(CLASSIFIER_ARENA "0x00080000" CACHE STRING "Part de l'arène réservée au classifieur, en octets (multiple de 16)")
 set(PIPELINE_SELFTEST_IMAGE "" CACHE FILEPATH "Image d'essai embarquée (RGB888 brut), vide pour aucune")
 option(PIPELINE_KEEP_DEBUG "Garder PD_DBSS sous tension pour la J-Link" ON)
+option(PIPELINE_PROBE "S'arrêter après l'essai et garder toutes les sorties du détecteur (diagnostic du NPU)" OFF)
 if (NOT MODEL_DIR OR NOT CLASSIFIER_MODEL_DIR)
     message(FATAL_ERROR "Indiquer les deux modèles : -DMODEL_DIR=<détecteur>/generated "
                         "-DCLASSIFIER_MODEL_DIR=<classifieur>/generated")
@@ -97,6 +102,12 @@ const uint32_t g_selftest_image_len = ${SELFTEST_BYTES}u;
     set(SELFTEST_SOURCES ${GENERATED_DIR}/selftest_image.cc)
     set(SELFTEST_DEFINES PIPELINE_SELFTEST=1)
     message(STATUS "Image d'essai    : ${PIPELINE_SELFTEST_IMAGE} (${SELFTEST_BYTES} octets)")
+endif()
+if (PIPELINE_PROBE)
+    if (NOT PIPELINE_SELFTEST_IMAGE)
+        message(FATAL_ERROR "PIPELINE_PROBE demande une image d'essai : -DPIPELINE_SELFTEST_IMAGE=<fichier>")
+    endif()
+    list(APPEND SELFTEST_DEFINES PIPELINE_PROBE=1)
 endif()
 
 set(YOLOV10_DECODE_DIR ${CMAKE_CURRENT_LIST_DIR}/../yolov10_decode)

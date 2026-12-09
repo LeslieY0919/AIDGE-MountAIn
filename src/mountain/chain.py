@@ -135,9 +135,12 @@ def empreinte_vue(image: np.ndarray) -> str:
 
 
 def _resultats_arrondis(resultats: list[dict]) -> list[dict]:
-    """Les détections telles qu'on les garde dans une note : boîte au dixième de pixel, score, classe, espèce."""
+    """Les détections telles qu'on les garde dans une note : boîte au dixième de pixel, score, classe, espèce, et
+    les codes int8 du classifieur s'il y en a (pour rejouer un vote sur plusieurs images, ``mountain.vote``)."""
     return [{"boite": [round(float(v), 1) for v in r["boite"]], "score": round(float(r["score"]), 4),
-             "classe": r["classe"], "espece": r.get("espece")} for r in resultats]
+             "classe": r["classe"], "espece": r.get("espece"),
+             **({"logits": [int(c) for c in r["logits"]]} if r.get("logits") is not None else {})}
+            for r in resultats]
 
 
 def noter(resultats: list[dict], reference: list[float]) -> dict:
