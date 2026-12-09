@@ -184,13 +184,14 @@ cpp/extended_sram/        module pour la carte : SRAM6 à SRAM9 (alimentation, M
 cpp/sram_probe/           firmware de test de ce module, construit avec le SDK du porteur
 cpp/yolov10_decode/       décodeur YOLOv10 du M55 (C++ pur) et son build hôte
 cpp/crop/                 recadrage de l'imagette sur le M55 (C++ pur) et son build hôte
+cpp/vote/                 vote de l'espèce sur plusieurs images (C++ pur) et son build hôte
 cpp/detector_runner/      firmware du détecteur : caméra, NPU, décodeur, boîtes sur le LCD
 cpp/pipeline_runner/      firmware de la chaîne : détecteur, décodeur, recadrage, classifieur, espèces sur le LCD
 cpp/keep_debug/           garde le domaine de débogage sous tension, pour la J-Link
 cpp/classifier_runner/    firmware du classifieur : l'exemple du SDK, mesures lisibles par la J-Link
 ```
 
-Les huit derniers dossiers visent la carte, par le SDK du porteur
+Les neuf derniers dossiers visent la carte, par le SDK du porteur
 (`alif_add_runner()`), et non le build hôte. `extended_sram/` rend
 utilisables les 5,25 Mio de SRAM que le SDK laisse hors tension et hors de la
 MPU, sans modifier le SDK ; `sram_probe/` le vérifie et mesure les débits. Mode
@@ -219,6 +220,12 @@ référence, étape par étape, et `scripts/board/replay_chain.py` note la chaî
 de la carte sur un jeu d'images entier ([GUIDE_CARTE.md](GUIDE_CARTE.md) §6).
 `mountain.chain` porte aussi la note et le bilan d'une évaluation, communs à
 l'hôte et à la carte.
+
+`vote/` suit le même schéma pour le vote de l'espèce sur plusieurs images :
+référence `mountain.vote`, contrôle `tests/check_vote_cpp.py` (`make
+check-vote`). `pipeline_runner/` s'en sert avec `-DPIPELINE_VOTE=ON` ; avec
+`-DPIPELINE_FLIP=ON`, il classe aussi chaque imagette retournée gauche-droite
+(référence `mountain.chain.codes_avec_miroir`).
 
 La distinction entre les trois premiers dossiers est le point le plus subtil de la
 structure, et elle mérite d'être explicite.

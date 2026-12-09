@@ -29,6 +29,7 @@ import yaml
 from sdk_commun import GrapheFlottant, aidge_core, resume_vela, sdk
 
 from mountain import paths
+from mountain.chain import codes_avec_miroir
 from mountain.preprocess import classifier_crop_input
 
 
@@ -40,6 +41,9 @@ def main():
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="he")
     ap.add_argument("--clipping", default="MSE", choices=["MAX", "MSE", "AA", "KL"])
     ap.add_argument("--calib-per-class", type=int, help="défaut : calibration.per_class de la configuration")
+    ap.add_argument("--flip", action="store_true",
+                    help="mesure aussi le graphe int8 sur la demi-somme des codes de l'imagette et de son miroir, "
+                         "comme le firmware -DPIPELINE_FLIP=ON (deux inférences par imagette)")
     ap.add_argument("--split", choices=["test", "val"], default="test", help="ensemble mesuré (défaut : test)")
     ap.add_argument("--max-test", type=int, help="nombre d'images mesurées, tirées au hasard (défaut : toutes)")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<nom>_<cible>")
@@ -88,9 +92,12 @@ def main():
         test = random.Random(0).sample(test, args.max_test)
     n = len(classes)
     confusion = {"flottant": np.zeros((n, n), dtype=np.int64), "int8": np.zeros((n, n), dtype=np.int64)}
+    if args.flip:
+        confusion["int8_miroir"] = np.zeros((n, n), dtype=np.int64)
     accord = 0
     echelle = io["outputs"][0]["dequantize_scale"]
     ecarts = []   # logits int8 déquantifiés moins logits flottants, une ligne par image
+    marges = []   # (écart entre les deux plus grands codes int8, espèce juste), par image
     for i, l in enumerate(test):
         x = tenseur(l)
         logits = np.asarray(flottant(x)[0]).reshape(-1)
@@ -100,7 +107,13 @@ def main():
         vrai = classes.index(l["espece"])
         confusion["flottant"][vrai, f] += 1
         confusion["int8"][vrai, q] += 1
+        if args.flip:
+            miroir = np.ascontiguousarray(np.asarray(x)[..., ::-1])
+            codes_miroir = np.asarray(sdk.run_aidge(modele, sdk.quantize_input(miroir))[0]).reshape(-1)
+            confusion["int8_miroir"][vrai, int(codes_avec_miroir(codes, codes_miroir).argmax())] += 1
         accord += f == q
+        tries = np.sort(codes.astype(np.int64))
+        marges.append((int(tries[-1] - tries[-2]), q == vrai))
         if (i + 1) % 200 == 0:
             print(f"  {args.split} : {i + 1}/{len(test)}", flush=True)
 
@@ -120,7 +133,15 @@ def main():
                          "ecart_type_par_classe": dict(zip(classes, (round(float(v), 3) for v in ecarts.std(0)))),
                          "quadratique": round(float(np.sqrt((ecarts ** 2).mean())), 3)},
         "flottant": resume(confusion["flottant"]), "int8": resume(confusion["int8"]),
-        "accord_flottant_int8": round(accord / len(test), 4), **vela,
+        **({"int8_miroir": resume(confusion["int8_miroir"])} if args.flip else {}),
+        "accord_flottant_int8": round(accord / len(test), 4),
+        # Ne nommer l'espèce que si l'écart entre les deux premiers codes atteint un seuil : part d'images nommées
+        # et part de noms justes (de quoi régler VOTE_MIN_MARGIN du firmware, sur une image seule)
+        "seuil_inconnu": {str(seuil): {
+            "nommees": round(sum(m >= seuil for m, _ in marges) / len(marges), 4),
+            "justes": round(sum(j for m, j in marges if m >= seuil) / max(1, sum(m >= seuil for m, _ in marges)), 4)}
+            for seuil in (0, 4, 8, 12, 16, 24, 32, 48)},
+        **vela,
         "budgets": {"mram_kib": cfg["budgets"]["mram_kib"], "mram_ok": vela["mram_kib"] <= cfg["budgets"]["mram_kib"],
                     "sram_kib": cfg["budgets"]["sram_kib"], "sram_ok": vela["sram_kib"] <= cfg["budgets"]["sram_kib"]},
     }
@@ -128,9 +149,9 @@ def main():
         resultat["verify"] = json.loads((out / "verify.json").read_text())
     fichier = "result.json" if args.split == "test" else f"result_{args.split}.json"
     (out / fichier).write_text(json.dumps(resultat, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps({k: (v if k not in ("flottant", "int8") else {"top1": v["top1"], "moyenne_par_classe":
-                      v["moyenne_par_classe"], "par_classe": v["par_classe"]}) for k, v in resultat.items()
-                      if k != "verify"}, ensure_ascii=False), flush=True)
+    courts = ("flottant", "int8", "int8_miroir")   # sans la matrice de confusion à l'écran
+    print(json.dumps({k: (v if k not in courts else {c: v[c] for c in ("top1", "moyenne_par_classe", "par_classe")})
+                      for k, v in resultat.items() if k != "verify"}, ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":

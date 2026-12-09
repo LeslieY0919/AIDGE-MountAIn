@@ -52,6 +52,12 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   10 espèces.
   — LeslieY0919, 2026-12-09
 
+  Complément du 2026-12-09 (soir) : **la carte tourne avec ces 10 espèces**, MobileNetV2-0.5 en 128 px à 83,8 %
+  en int8 sur le test (85,2 % en classant aussi l'imagette en miroir), chaîne complète 79,9 % sur 586 images
+  rejouées. Sur les pièges photographiques (infrarouge, nuit), 72 % seulement : y ajouter de telles images à
+  l'entraînement est le prochain levier, si l'on trouve un jeu sous licence libre.
+  [Note du jour](2026-12-09-resolution-dix-especes-miroir-vote.md).
+
 - **Q4 — Première démonstration : tout sur le HP, ou HP + HE dès le début ?** CLAUDE.md place le classifieur sur
   le HE. D'après Vela, il y prendrait 4,8 ms au lieu de 1,6 ms : négligeable. Mais il faut deux binaires, un
   découpage de la mémoire et une synchronisation. Je propose de faire tourner d'abord les deux modèles l'un après
@@ -148,6 +154,12 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   de 0,25 à 0,23 y fait monter la part d'images signalées de 19,1 à 21,0 % (TOSA). Je propose de garder 0,25 et
   de clore la question, sauf avis contraire.
   [Note du 2026-12-08](2026-12-08-detecteur-int8-sur-le-npu.md).
+
+  Complément du 2026-12-09 (soir) : avec le détecteur en 416 px, la question se repose dans l'autre sens. À 0,25,
+  il retrouve 79,6 % des animaux des pièges photographiques mais signale 23,7 % des images vides ; à 0,30, 78,5 %
+  et 19,8 %, soit autant de fausses alarmes qu'en 320 px à 0,25 pour 2,9 points d'animaux en plus. Je garde 0,25
+  (REQ-010) ; monter à 0,30 se discute selon ce que coûte une fausse alarme sur le terrain. Courbe complète dans
+  la [note du jour](2026-12-09-resolution-dix-especes-miroir-vote.md), §1.
   — LeslieY0919, 2026-12-09
 
 ## Réponses

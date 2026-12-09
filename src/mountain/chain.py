@@ -66,6 +66,16 @@ def best_species(codes: np.ndarray, scale: float) -> tuple[int, float]:
     return meilleure, float(np.float32(1.0) / np.exp(ecarts, dtype=np.float32).sum(dtype=np.float32))
 
 
+def codes_avec_miroir(codes: np.ndarray, codes_miroir: np.ndarray) -> np.ndarray:
+    """Codes de l'imagette et de son miroir gauche-droite -> leur demi-somme arrondie vers le bas, en int8.
+
+    C'est ce que fait le firmware compilé avec ``-DPIPELINE_FLIP=ON`` : (a + b) >> 1, décalage arithmétique. La
+    demi-somme reste dans la plage d'un int8, donc dans la place prévue pour les codes du classifieur.
+    """
+    somme = np.asarray(codes).reshape(-1).astype(np.int16) + np.asarray(codes_miroir).reshape(-1).astype(np.int16)
+    return (somme >> 1).astype(np.int8)
+
+
 def fnv1a(octets: bytes) -> int:
     """Empreinte FNV-1a sur 32 bits, celle que le firmware calcule sur chaque imagette."""
     empreinte = 2166136261
@@ -84,12 +94,13 @@ def decode_detections(codes: list, io: dict, size: int, max_det: int = MAX_DETEC
 
 
 def classify_detections(image: np.ndarray, detections: np.ndarray, classifier: Callable, det_io: dict, cls_io: dict,
-                        empreintes: bool = False) -> list[dict]:
+                        empreintes: bool = False, miroir: bool = False) -> list[dict]:
     """Recadre et classe chaque détection « animal » ; une entrée par détection, dans l'ordre.
 
     Clés : ``boite``, ``score``, ``classe`` (nom du détecteur) ; et, pour un animal dont la boîte n'est pas
     vide : ``carre`` (recadrage), ``logits`` (codes int8), ``espece``, ``score_espece`` ; ``empreinte`` de
-    l'imagette si ``empreintes``.
+    l'imagette si ``empreintes``. Avec ``miroir``, l'imagette est classée aussi retournée gauche-droite et les
+    codes sont ceux de ``codes_avec_miroir`` (firmware compilé avec ``-DPIPELINE_FLIP=ON``).
     """
     classes, especes = det_io["params"]["classes"], cls_io["params"]["classes"]
     taille = cls_io["input"]["shape_nchw"][2]
@@ -105,6 +116,8 @@ def classify_detections(image: np.ndarray, detections: np.ndarray, classifier: C
             continue
         imagette, carre = recadrage
         logits = np.asarray(classifier(image_codes(imagette, cls_io))).reshape(-1)
+        if miroir:
+            logits = codes_avec_miroir(logits, classifier(image_codes(imagette[:, ::-1], cls_io)))
         indice, probabilite = best_species(logits, cls_io["outputs"][0]["dequantize_scale"])
         entree.update(carre=list(carre), logits=[int(c) for c in logits], espece=especes[indice],
                       score_espece=probabilite)
@@ -114,7 +127,7 @@ def classify_detections(image: np.ndarray, detections: np.ndarray, classifier: C
 
 
 def run(image: np.ndarray, detector: Callable, classifier: Callable, det_io: dict, cls_io: dict,
-        max_det: int = MAX_DETECTIONS, empreintes: bool = False) -> tuple[list[dict], list]:
+        max_det: int = MAX_DETECTIONS, empreintes: bool = False, miroir: bool = False) -> tuple[list[dict], list]:
     """Toute la chaîne sur une image ``[S, S, 3]`` uint8, à la taille d'entrée du détecteur.
 
     ``detector(codes int8 [1, S, S, 3])`` rend ses sorties int8 en NHWC, dans l'ordre de ``model_io.json`` ;
@@ -126,7 +139,7 @@ def run(image: np.ndarray, detector: Callable, classifier: Callable, det_io: dic
         raise ValueError(f"image {image.shape}, le détecteur attend {(taille, taille, 3)}")
     brutes = [np.asarray(s) for s in detector(image_codes(image, det_io))]
     detections = decode_detections(brutes, det_io, taille, max_det)
-    return classify_detections(image, detections, classifier, det_io, cls_io, empreintes), brutes
+    return classify_detections(image, detections, classifier, det_io, cls_io, empreintes, miroir), brutes
 
 
 def empreinte_vue(image: np.ndarray) -> str:

@@ -333,20 +333,29 @@ modèles tournent sur le même cœur, l'un après l'autre ; les deux exports doi
 Le classifieur doit venir de `scripts/npu/sdk_export_classifier.py`, qui écrit la marge de recadrage
 (`crop_margin`) dans `model_io.json`.
 
+Configuration retenue le 2026-12-09 (détecteur en 416 px, classifieur à 10 espèces, miroir et vote ; mesures
+dans la [note du jour](../notes/2026-12-09-resolution-dix-especes-miroir-vote.md)) :
+
 ```sh
-D=exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_plage16_hp_eval
-C=exports/npu/sdk_equipe5_mobilenetv2_050_128_g2_hp
+D=exports/npu/sdk_MDV6-yolov10-c_brut_416_plancher8_plage16_silu_rm_hp_eval   # --silu-table --rescale-maxpool
+C=exports/npu/sdk_alpes10_mobilenetv2_050_128_ema_mix_kd_g0_kl_hp             # --clipping KL
 for E in $D $C; do
   python3 external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py --export-dir $E --out $E/generated
 done
-cmake -S cpp/pipeline_runner -B build/pipeline_runner_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
+cmake -S cpp/pipeline_runner -B build/pipeline_runner_416_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
     -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/$D/generated -DCLASSIFIER_MODEL_DIR=$PWD/$C/generated \
-    -DPIPELINE_SELFTEST_IMAGE=$PWD/exports/npu/selftest_plage16_128/selftest_320.rgb
-cmake --build build/pipeline_runner_hp -j8            # -> build/pipeline_runner_hp/pipeline_runner.mram.bin
+    -DPIPELINE_FLIP=ON -DPIPELINE_VOTE=ON -DVOTE_MIN_MARGIN=8 \
+    -DPIPELINE_SELFTEST_IMAGE=$PWD/exports/npu/selftest_416_alpes10_emk_miroir/selftest_416.rgb
+cmake --build build/pipeline_runner_416_hp -j8    # -> build/pipeline_runner_416_hp/pipeline_runner.mram.bin
 ```
 
-- Le binaire pèse 2,94 Mo avec l'image d'essai, 2,64 Mo sans (détecteur 1,78 Mo, classifieur 0,68 Mo), pour
-  4,46 Mio de MRAM. Le recadrage prend environ 950 octets de code.
+- Le binaire pèse 3,21 Mo avec l'image d'essai de 416 px (2,94 Mo en 320 px), pour 4,46 Mio de MRAM. Le
+  recadrage prend environ 950 octets de code.
+- `-DPIPELINE_FLIP=ON` classe chaque imagette aussi retournée gauche-droite (deux inférences par animal) ; l'image
+  d'essai doit alors venir de `sdk_eval_chain.py --miroir`, ce que vérifie `selftest_chain.py`.
+- `-DPIPELINE_VOTE=ON` vote l'espèce affichée sur plusieurs images (`cpp/vote/`) ; sous `VOTE_MIN_MARGIN` codes
+  d'écart entre les deux premières espèces, l'animal s'affiche « animal ? ». `g_chain` reste le résultat de
+  l'image seule. Ces deux options sont éteintes par défaut.
 - L'arène du SDK (2 Mio) est partagée : `CLASSIFIER_ARENA` (512 Kio par défaut) pour le classifieur, le reste
   pour le détecteur.
 - `PIPELINE_SELFTEST_IMAGE` est facultative : c'est l'image d'essai du §6, écrite par
@@ -477,8 +486,8 @@ et les met en forme, sans rien écrire sur la carte :
 
 ```sh
 source scripts/board/env.sh
-python scripts/board/selftest_chain.py --build build/pipeline_runner_hp --selftest exports/npu/selftest_plage16_128 \
-    --detector $D --classifier $C --samples 10
+python scripts/board/selftest_chain.py --build build/pipeline_runner_416_hp \
+    --selftest exports/npu/selftest_416_alpes10_emk_miroir --detector $D --classifier $C --samples 10
 ```
 
 | | Sur la carte |
@@ -522,9 +531,10 @@ matériel à l'entrée de `run_chain`, écrit à chaque arrêt une image de test
 
 ```sh
 source scripts/board/env.sh
-python scripts/board/replay_chain.py --build build/pipeline_runner_hp --dataset data/datasets/inat/faune \
-    --detector $D --classifier $C --reference $D/chain_cls128.json           # images de test d'iNaturalist
-python scripts/board/replay_chain.py --build build/pipeline_runner_hp \
+python scripts/board/replay_chain.py --build build/pipeline_runner_416_hp --dataset data/datasets/inat/faune \
+    --detector $D --classifier $C \
+    --reference exports/npu/chain_416_alpes10_emk_miroir.json      # images de test d'iNaturalist (--miroir)
+python scripts/board/replay_chain.py --build build/pipeline_runner_416_hp \
     --dataset data/datasets/camera_traps/missouri --frames data/datasets/camera_traps/missouri/frames.jsonl \
     --detector $D --classifier $C --reference exports/camera_traps/missouri_int8.json   # boîtes tracées à la main
 ```
@@ -538,8 +548,10 @@ les mêmes à l'octet près, leur empreinte est vérifiée. Détecteur de `--cls
 |---|---|---|---|
 | 288 images de test d'iNaturalist : animal retrouvé | 86,8 % | 82,6 % | **86,8 %** |
 | … chaîne complète (animal retrouvé, bonne espèce) | 73,6 % | 71,2 % | **73,6 %** |
-| 685 animaux tracés à la main, pièges photographiques : retrouvés | 75,6 % | 72,4 % | à rejouer |
-| 329 images de pièges photographiques notées sans animal : « animal » signalé | 19,1 % | 10,9 % | à rejouer |
+| 685 animaux tracés à la main, pièges photographiques : retrouvés | 75,6 % | 72,4 % | identique en 384 px¹ |
+| 329 images de pièges photographiques notées sans animal : « animal » signalé | 19,1 % | 10,9 % | identique en 384 px¹ |
+
+¹ Rejoué en 384 px seulement : 74,5 % et 17,9 %, exactement les chiffres de la référence TOSA en 384 px.
 
 - **Jusqu'au 2026-12-08, le NPU retrouvait 3 à 4 points d'animaux de moins que le modèle de référence TOSA.** La
   cause est trouvée et contournée : Vela n'exécutait pas un changement d'échelle du SPPF. Depuis, la carte rend
