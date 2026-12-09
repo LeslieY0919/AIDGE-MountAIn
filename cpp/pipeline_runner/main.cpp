@@ -274,17 +274,16 @@ Species best_species(const int8_t* codes, float scale) {
 }
 
 #ifdef PIPELINE_FLIP
-// Retourne gauche-droite, sur place, les codes int8 d'une imagette de kPatch x kPatch pixels RGB. Les codes d'un
-// pixel ne dépendent que de lui : c'est exactement le codage de l'imagette retournée.
-void flip_patch_codes(int8_t* codes) {
+// Codes int8 de l'imagette RGB888 `rgb` (kPatch x kPatch) retournée gauche-droite : la même table que
+// image::rgb888_to_codes, lue en sens inverse sur chaque ligne. On repart de l'imagette et non de l'entrée du
+// classifieur : après Invoke(), TFLM a pu réutiliser la mémoire de l'entrée pour ses tenseurs intermédiaires.
+void mirrored_patch_codes(const uint8_t* rgb, const image::QuantLut& lut, int8_t* codes) {
     for (int y = 0; y < kPatch; ++y) {
-        int8_t* row = codes + y * kPatch * 3;
-        for (int a = 0, b = kPatch - 1; a < b; ++a, --b) {
-            for (int c = 0; c < 3; ++c) {
-                const int8_t t = row[3 * a + c];
-                row[3 * a + c] = row[3 * b + c];
-                row[3 * b + c] = t;
-            }
+        const uint8_t* row = rgb + y * kPatch * 3;
+        int8_t* out = codes + y * kPatch * 3;
+        for (int x = 0; x < kPatch; ++x) {
+            const uint8_t* pixel = row + 3 * (kPatch - 1 - x);
+            for (int c = 0; c < 3; ++c) out[3 * x + c] = lut.table[pixel[c]];
         }
     }
 }
@@ -336,7 +335,7 @@ bool run_chain(const uint8_t* rgb, const yolov10::Config& cfg, ChainResult* r) {
         // Puis l'imagette en miroir ; (a + b) >> 1 est un décalage arithmétique, comme dans la référence Python
         int8_t first[kSpecies], averaged[kSpecies];
         memcpy(first, codes, sizeof first);
-        flip_patch_codes(input->data.int8);
+        mirrored_patch_codes(g_patch, g_classifier_lut, input->data.int8);
         if (!g_classifier.invoke()) {
             printf("classifieur : inférence en échec (miroir)\n");
             return false;
