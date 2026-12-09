@@ -167,13 +167,23 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
   images de test, le NPU retrouvait 82,6 % des animaux quand le modèle de référence TOSA du même export en
   retrouve 86,8 % (77,1 % et 82,3 % avant `--cls-range`). **Depuis `--rescale-maxpool` (2026-12-09), la carte
   rend exactement les résultats du modèle de référence** : 86,8 % d'animaux retrouvés, 73,6 % pour la chaîne,
-  mêmes détections et mêmes espèces sur les 288 images. Les chiffres qui suivent datent d'avant cette correction
-  et sont à refaire. Sur 1 006 images de pièges photographiques annotées à la main (Missouri Camera Traps, `make
+  mêmes détections et mêmes espèces sur les 288 images. Les chiffres « carte » qui suivent datent d'avant cette
+  correction. Sur 1 006 images de pièges photographiques annotées à la main (Missouri Camera Traps, `make
   dataset-camera-traps`, `scripts/detector/eval_camera_traps.py`), en 320 × 320 : 72,4 % des 685 animaux
   retrouvés sur la carte, 75,6 % par la référence TOSA, 76,5 % en flottant ; un animal de 24 à 48 px de côté
   n'est retrouvé qu'une fois sur deux. Sur 329 images notées vides, la carte signale un animal sur 10,9 %, la
   référence TOSA sur 19,1 % (majorants : l'annotation oublie des animaux). Détails dans
-  [notes/2026-12-08-detecteur-int8-sur-le-npu.md](notes/2026-12-08-detecteur-int8-sur-le-npu.md).
+  [notes/2026-12-08-detecteur-int8-sur-le-npu.md](notes/2026-12-08-detecteur-int8-sur-le-npu.md). Refait sur la
+  carte le 2026-12-09 en 384 × 384 : exactement les chiffres de la référence TOSA (510 animaux retrouvés, 59
+  images vides signalées).
+- **Configuration retenue le 2026-12-09** : détecteur en 416 × 416, classifieur à **10 espèces**
+  (`alpes10_mobilenetv2_050_128_ema_mix_kd_g0`, exporté avec `--clipping KL` : 83,8 % en int8 sur le test),
+  imagette classée aussi en miroir (`-DPIPELINE_FLIP=ON`), espèce votée sur plusieurs images
+  (`-DPIPELINE_VOTE=ON -DVOTE_MIN_MARGIN=8`). Sur la carte : détecteur 59,0 ms, arène 1 217 184 octets, 7,8 à 8,3
+  images par seconde ; par animal, recadrage 4,7 ms et classifieur 7,1 ms (deux inférences). Sur 586 images de
+  test rejouées, mêmes résultats que la référence, image par image ; chaîne complète 79,9 % (79,2 % en 320 × 320).
+  Sur les pièges photographiques, en int8 : 79,6 % des animaux retrouvés en 416 contre 75,6 % en 320. Détails dans
+  [notes/2026-12-09-resolution-dix-especes-miroir-vote.md](notes/2026-12-09-resolution-dix-especes-miroir-vote.md).
 - **J-Link Commander** : `loadbin <fichier>, <adresse>` réinitialise le cœur avant d'écrire ; ajouter `noreset`
   pour écrire en SRAM sans redémarrer le firmware. Le code de la boucle est en ITCM (0x0100xxxx) : y poser un
   point d'arrêt matériel par `SetBP <adresse> H`.
