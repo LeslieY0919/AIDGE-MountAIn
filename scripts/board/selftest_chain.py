@@ -41,8 +41,18 @@ from mountain.yolov10_decode import STRIDES
 
 MAGIC = 0x5E1F7E57
 EN_TETE = 9          # mots avant les détections : magic, outputs_bytes, puis 7 mots de ChainResult
-PAR_DETECTION = 60   # octets par détection : Detection 24, Species 8, Rect 16, empreinte 4, logits 8
-LOGITS = 8
+FIXE = 52            # octets par détection, hors codes du classifieur : Detection 24, Species 8, Rect 16, empreinte 4
+# Codes du classifieur gardés par détection (kLogitsKept du firmware) : 8 jusqu'au 2026-12-08, 16 depuis, pour
+# les dix espèces. Les deux se relisent : la taille de la structure dit lequel c'est.
+LOGITS_POSSIBLES = (8, 16)
+
+
+def disposition(octets):
+    """(nombre de détections, codes gardés par détection), d'après la taille des tableaux par détection."""
+    for logits in LOGITS_POSSIBLES:
+        if octets > 0 and octets % (FIXE + logits) == 0:
+            return octets // (FIXE + logits), logits
+    sys.exit(f"structure de résultat de {octets} octets par détections : disposition inconnue de ce script")
 
 
 def symboles(axf):
@@ -81,7 +91,7 @@ def lire(device, zones, repetitions=1, pause_ms=0):
         return lectures
 
 
-def decoder_resultat(octets, decalage, nb):
+def decoder_resultat(octets, decalage, nb, logits):
     """ChainResult du firmware (cpp/pipeline_runner/main.cpp), à partir de ``decalage``."""
     detections, classees, pre, det, dec, rec, cla = struct.unpack_from("<2i5I", octets, decalage)
     position = decalage + 28
@@ -97,7 +107,7 @@ def decoder_resultat(octets, decalage, nb):
     position += nb * 16
     r["empreintes"] = np.frombuffer(octets, dtype="<u4", count=nb, offset=position).copy()
     position += nb * 4
-    r["logits"] = np.frombuffer(octets, dtype=np.int8, count=nb * LOGITS, offset=position).reshape(nb, LOGITS).copy()
+    r["logits"] = np.frombuffer(octets, dtype=np.int8, count=nb * logits, offset=position).reshape(nb, logits).copy()
     return r
 
 
@@ -137,7 +147,7 @@ def main():
     table = symboles(args.build / "pipeline_runner.axf")
     if "g_selftest" not in table:
         sys.exit("ce firmware n'a pas d'essai au démarrage : le compiler avec -DPIPELINE_SELFTEST_IMAGE=<image>")
-    nb = (table["g_selftest"][1] - 4 * EN_TETE) // PAR_DETECTION
+    nb, logits = disposition(table["g_selftest"][1] - 4 * EN_TETE)
     rejoue = bool(args.dumps) and all((args.dumps / f"{nom}.bin").exists() for nom in ("selftest", "sorties"))
     if rejoue:
         lu = {nom: (args.dumps / f"{nom}.bin").read_bytes() for nom in ("selftest", "sorties")}
@@ -150,7 +160,7 @@ def main():
     magic, octets_sorties = struct.unpack_from("<2I", lu["selftest"], 0)
     if magic != MAGIC:
         sys.exit(f"l'essai n'a pas été mené à son terme (repère 0x{magic:08X}) : le firmware a-t-il démarré ?")
-    carte = decoder_resultat(lu["selftest"], 8, nb)
+    carte = decoder_resultat(lu["selftest"], 8, nb, logits)
     print(f"Essai sur {attendu['image']} ({attendu['espece']}), {nb} détections au plus")
     correct = True
 
@@ -213,7 +223,7 @@ def main():
         if i < n and i < len(attendu["detections"]) and carte["especes"][i] >= 0 and attendu["detections"][i]["espece"]:
             a = attendu["detections"][i]
             meme_imagette = int(carte["empreintes"][i]) == a.get("empreinte")
-            codes = carte["logits"][i, :min(LOGITS, len(especes))]
+            codes = carte["logits"][i, :min(logits, len(especes))]
             ecart = int(np.abs(codes.astype(int) - np.array(a["logits"][:len(codes)])).max())
             meme_espece = especes[carte["especes"][i]] == a["espece"]
             print(f"       imagette {'identique' if meme_imagette else 'différente'} ; codes du classifieur "

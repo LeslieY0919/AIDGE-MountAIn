@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
-from selftest_chain import PAR_DETECTION, decoder_resultat, symboles
+from selftest_chain import decoder_resultat, disposition, symboles
 
 from mountain import chain
 from mountain.preprocess import board_box, board_view
@@ -192,7 +192,7 @@ def main():
         sys.exit("run_chain ou g_chain introuvable dans pipeline_runner.axf")
     arret = entrees[0] & ~1   # sans le bit Thumb
     adresse_resultat, taille_resultat = table["g_chain"]
-    nb = (taille_resultat - 28) // PAR_DETECTION
+    nb, logits = disposition(taille_resultat - 28)
 
     fichier = args.frames or args.dataset / "frames_test.jsonl"
     images = [json.loads(l) for l in fichier.read_text(encoding="utf-8").splitlines()]
@@ -226,12 +226,13 @@ def main():
             lus = rejouer(args.device, arret, adresse_resultat, taille_resultat, vues[debut:debut + args.batch],
                           Path(tmp))
         for ligne, octets in zip(lignes[debut:], lus):
-            carte = decoder_resultat(octets, 0, nb)
+            carte = decoder_resultat(octets, 0, nb, logits)
             if carte["detections"] < 0:
                 sys.exit(f"{ligne['image']} : le décodeur de la carte a renvoyé {carte['detections']}")
             resultats = [{"boite": carte["boites"][i, :4].tolist(), "score": float(carte["boites"][i, 4]),
                           "classe": classes[carte["classes"][i]],
-                          "espece": especes[carte["especes"][i]] if carte["especes"][i] >= 0 else None}
+                          "espece": especes[carte["especes"][i]] if carte["especes"][i] >= 0 else None,
+                          "logits": carte["logits"][i, :len(especes)].tolist() if carte["especes"][i] >= 0 else None}
                          for i in range(carte["detections"])]
             if annotees:
                 ligne.update(chain.noter_boites(resultats, ligne.pop("references")))
@@ -241,7 +242,8 @@ def main():
         print(f"  {min(debut + args.batch, len(vues))}/{len(vues)}", flush=True)
 
     resultat = {"detecteur": args.detector.name, "classifieur": args.classifier.name, "taille": taille,
-                "conf": det_io["params"]["conf_threshold"], "ecartees_hors_champ": len(images) - len(lignes)}
+                "conf": det_io["params"]["conf_threshold"], "ecartees_hors_champ": len(images) - len(lignes),
+                "classes_du_classifieur": list(especes)}
     if annotees:
         resultat.update({**chain.bilan_boites(lignes), "especes": chain.bilan_especes(lignes, especes)})
     else:

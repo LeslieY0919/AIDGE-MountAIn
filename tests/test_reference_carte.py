@@ -1,15 +1,15 @@
 """Tests unitaires des références Python de la chaîne de la carte (cf. REQ-008 à REQ-015).
 
 Sans modèle ni artefact : ``pytest tests/test_reference_carte.py``, ou ``python tests/test_reference_carte.py``.
-Le décodeur C++ du M55 et le module ``crop`` sont comparés à ces références par ``check_yolov10_decode_cpp.py``
-et ``check_crop_cpp.py``.
+Le décodeur C++ du M55 et les modules ``crop`` et ``vote`` sont comparés à ces références par
+``check_yolov10_decode_cpp.py``, ``check_crop_cpp.py`` et ``check_vote_cpp.py``.
 """
 
 import numpy as np
 
-from mountain import chain
+from mountain import chain, vote
 from mountain.crop import crop, resize_bilinear, square_rect
-from mountain.preprocess import board_box, square_crop_box, unit_7bit
+from mountain.preprocess import board_box, board_view, camera_resize, square_crop_box, unit_7bit
 from mountain.yolov10_decode import REG_MAX, STRIDES, decode, iou
 
 TAILLE = 320
@@ -262,6 +262,48 @@ def test_boite_dans_la_vue_de_la_carte():
     assert board_box((0, 0, 350, 300), 1600, 1200, 300) is None                        # moins de la moitié
 
 
+def _reduction_du_pilote(source, cote):
+    """resize_image_RGB565 du SDK (image_processing.c), transcrite pixel par pixel sur des entiers."""
+    hauteur, largeur, _ = source.shape
+    pas_x, pas_y, sortie = (largeur << 14) // cote, (hauteur << 14) // cote, np.zeros((cote, cote, 3), dtype=np.uint8)
+    for y in range(cote):
+        cumul_y = (1 << 13) + pas_y * y
+        y0, fy = cumul_y >> 14, cumul_y & 0x3FFF
+        y1 = min(y0 + 1, hauteur - 1)
+        for x in range(cote):
+            cumul_x = (1 << 13) + pas_x * x
+            x0, fx = cumul_x >> 14, cumul_x & 0x3FFF
+            x1 = min(x0 + 1, largeur - 1)
+            for c in range(3):
+                haut = (int(source[y0, x0, c]) * (16384 - fx) + int(source[y0, x1, c]) * fx + 8192) >> 14
+                bas = (int(source[y1, x0, c]) * (16384 - fx) + int(source[y1, x1, c]) * fx + 8192) >> 14
+                sortie[y, x, c] = (haut * (16384 - fy) + bas * fy + 8192) >> 14
+    return sortie
+
+
+def test_reduction_de_la_camera():
+    """camera_resize suit le pilote du SDK : RGB565 ramené à 8 bits, puis bilinéaire en virgule fixe, sans filtre."""
+    tirage = np.random.default_rng(3)
+    carre = tirage.integers(0, 256, size=(90, 90, 3), dtype=np.uint8)
+    r, g, b = carre[..., 0] >> 3, carre[..., 1] >> 2, carre[..., 2] >> 3
+    rgb565 = np.stack([(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)], axis=-1).astype(np.uint8)
+    assert np.array_equal(camera_resize(carre, 40), _reduction_du_pilote(rgb565, 40))
+    # Une image unie reste unie, à la valeur que rend le RGB565 (bits de poids fort recopiés)
+    uni = np.full((72, 72, 3), (200, 100, 50), dtype=np.uint8)
+    assert np.array_equal(camera_resize(uni, 32), np.broadcast_to(np.uint8([206, 101, 49]), (32, 32, 3)))
+    # Départ à un demi-pixel : d'un facteur 2, chaque pixel est la moyenne de ses quatre sources (damier -> gris) ;
+    # d'un facteur 4, seules quatre sources sur seize comptent (pas de filtre) : des bandes de 2 px se replient
+    damier = (np.indices((64, 64)).sum(axis=0) % 2 * 255).astype(np.uint8)[..., None].repeat(3, axis=2)
+    assert camera_resize(damier, 32).std() < 1.0 and 120 < camera_resize(damier, 32).mean() < 136
+    bandes = np.zeros((64, 64, 3), dtype=np.uint8)
+    bandes[:, 0::4] = bandes[:, 1::4] = 255                      # moyenne 127,5 ; le pilote ne lit que les blanches
+    assert camera_resize(bandes, 16).min() == 255
+    from PIL import Image
+
+    vue, _ = board_view(Image.fromarray(carre), 48, camera=True)
+    assert vue.shape == (48, 48, 3) and vue.dtype == np.uint8
+
+
 def test_empreinte_de_vue():
     """L'empreinte ne dépend que des octets de l'image."""
     image = np.arange(TAILLE * TAILLE * 3, dtype=np.uint32).astype(np.uint8).reshape(TAILLE, TAILLE, 3)
@@ -269,6 +311,111 @@ def test_empreinte_de_vue():
     autre = image.copy()
     autre[0, 0, 0] ^= 1
     assert chain.empreinte_vue(image) != chain.empreinte_vue(autre)
+
+
+def _codes(*lignes):
+    return np.array(lignes, dtype=np.int8)
+
+
+def test_vote_cumul_tronque_vers_zero():
+    """Une piste appariée cumule sum x keep / 256 + codes, divisions tronquées vers zéro (cf. REQ-014)."""
+    etat, reglage, boite = vote.State(), vote.Config(), [[10, 10, 60, 90]]
+    assert vote.update(etat, reglage, boite, _codes([-7, 100, 5])) == [vote.Vote(0, 1, 95, 256)]
+    assert etat.active.tolist() == [True] + [False] * 7 and etat.hits[0] == 1 and etat.age[0] == 0
+    assert vote.update(etat, reglage, boite, _codes([-7, 100, 5])) == [vote.Vote(0, 1, 95, 448)]
+    # -7 x 192 / 256 = -5,25 : -5 une fois tronqué (-6 avec le // de Python) ; 5 x 192 / 256 = 3,75 : 3
+    assert etat.sum[0, :4].tolist() == [-12, 175, 8, 0] and etat.weight[0] == 448 and etat.hits[0] == 2
+    # Marge : (175 - 8) x 256 / 448 = 95,4 : 95. La piste suit la boîte de la dernière détection appariée
+    assert vote.update(etat, reglage, [[12, 11, 61, 92]], _codes([0, 0, 0])) == [vote.Vote(0, 1, 54, 592)]
+    assert etat.sum[0, :3].tolist() == [-9, 131, 6] and etat.box[0].tolist() == [12, 11, 61, 92]
+    # keep = 0 : aucune mémoire ; keep = 256 : aucun oubli
+    for keep, attendu in ((0, [1, 2]), (256, [3, 6])):
+        etat = vote.State()
+        for _ in range(3):
+            vote.update(etat, vote.Config(keep=keep), boite, _codes([1, 2]))
+        assert etat.sum[0, :2].tolist() == attendu and etat.weight[0] == (256 if keep == 0 else 768)
+
+
+def test_vote_lisse_une_erreur_isolee():
+    """Une image où le classifieur se trompe ne change pas l'espèce votée, et la marge le montre (cf. REQ-015)."""
+    etat, reglage, boite = vote.State(), vote.Config(), [[100, 100, 180, 160]]
+    for _ in range(4):
+        (resultat,) = vote.update(etat, reglage, boite, _codes([-50, 90, -60]))
+        assert resultat.species == 1 and 139 <= resultat.margin <= 140   # 90 - (-50), aux troncatures près
+    (resultat,) = vote.update(etat, reglage, boite, _codes([110, -20, -60]))      # seule, cette image dirait 0
+    assert resultat.species == 1 and 0 < resultat.margin < 140
+    # L'erreur répétée finit par l'emporter : le vote suit un vrai changement
+    especes = [vote.update(etat, reglage, boite, _codes([110, -20, -60]))[0].species for _ in range(4)]
+    assert especes[-1] == 0
+    # À égalité de cumul, la première classe ; une seule classe : marge nulle
+    assert vote.update(vote.State(), reglage, boite, _codes([5, 9, 9]))[0][1:3] == (1, 0)
+    assert vote.update(vote.State(), reglage, boite, _codes([-128]))[0] == vote.Vote(0, 0, 0, 256)
+
+
+def test_vote_iou_en_simple_precision():
+    """IoU en float32, nul pour une boîte vide ou à l'envers ; l'appariement se fait à IoU >= iou_min."""
+    assert vote.iou([0, 0, 30, 10], [10, 0, 40, 10]) == np.float32(0.5)
+    assert isinstance(vote.iou([0, 0, 30, 10], [10, 0, 40, 10]), np.float32)
+    assert vote.iou([0, 0, 10, 10], [10, 0, 20, 10]) == 0 and vote.iou([0, 0, 10, 10], [5, 5, 5, 5]) == 0
+    assert vote.iou([0, 0, 10, 10], [8, 8, 2, 2]) == 0 and vote.iou([3, 3, 3, 3], [3, 3, 3, 3]) == 0
+    # Un tiers en simple précision n'est pas le tiers en double : le calcul suit bien la carte
+    tiers = vote.iou([0, 0, 20, 10], [10, 0, 30, 10])
+    assert tiers == np.float32(1) / np.float32(3) and float(tiers) != 1 / 3
+    # Au seuil exactement : appariée ; juste en dessous : nouvelle piste
+    for decalage, piste in ((10, 0), (10.001, 1)):
+        etat = vote.State()
+        vote.update(etat, vote.Config(iou_min=0.5), [[0, 0, 30, 10]], _codes([1, 2]))
+        (resultat,) = vote.update(etat, vote.Config(iou_min=0.5), [[decalage, 0, 30 + decalage, 10]], _codes([1, 2]))
+        assert resultat.track == piste
+    # Deux pistes : chacune reprend sa détection quel que soit l'ordre ; deux détections sur la même boîte ne
+    # s'apparient pas à la même piste
+    etat, reglage = vote.State(), vote.Config()
+    vote.update(etat, reglage, [[0, 0, 50, 50], [200, 200, 260, 280]], _codes([1, 0], [0, 1]))
+    votes = vote.update(etat, reglage, [[202, 199, 261, 280], [1, 1, 50, 51]], _codes([0, 1], [1, 0]))
+    assert [v.track for v in votes] == [1, 0] and etat.hits[:2].tolist() == [2, 2]
+    votes = vote.update(etat, reglage, [[0, 0, 50, 50], [0, 0, 50, 50]], _codes([1, 0], [1, 0]))
+    assert [v.track for v in votes] == [0, 2] and etat.hits[:3].tolist() == [3, 2, 1] and etat.age[1] == 1
+
+
+def test_vote_piste_perdue_puis_retrouvee():
+    """Une piste attend max_age images sans détection, puis est abandonnée et remise à zéro."""
+    reglage, boite, codes = vote.Config(max_age=2), [[40, 40, 100, 120]], _codes([30, -10])
+    etat = vote.State()
+    vote.update(etat, reglage, boite, codes)
+    for age in (1, 2):                                       # images sans animal : la piste vieillit
+        assert vote.update(etat, reglage, np.zeros((0, 4)), np.zeros((0, 2))) == []
+        assert etat.active[0] and etat.age[0] == age and etat.sum[0, 0] == 30
+    (resultat,) = vote.update(etat, reglage, boite, codes)   # revient à temps : même piste, cumul repris
+    assert resultat == vote.Vote(0, 0, 39, 448) and etat.age[0] == 0 and etat.hits[0] == 2
+    for _ in range(3):                                       # une image de trop : abandonnée
+        vote.update(etat, reglage, [], [])
+    vide = vote.State()
+    assert all(np.array_equal(getattr(etat, champ), getattr(vide, champ))
+               for champ in ("active", "box", "sum", "weight", "age", "hits"))
+    (resultat,) = vote.update(etat, reglage, boite, codes)   # revient trop tard : le cumul repart de ses seuls codes
+    assert resultat == vote.Vote(0, 0, 40, 256) and etat.hits[0] == 1
+
+
+def test_vote_plus_de_detections_que_de_pistes():
+    """Pistes toutes prises : la détection de trop vote avec ses seuls codes ; sinon la plus ancienne cède."""
+    reglage = vote.Config()
+    boites = np.array([[30 * i, 0, 30 * i + 20, 20] for i in range(vote.MAX_TRACKS + 2)], dtype=np.float32)
+    codes = np.tile(_codes([10, -10, 0]), (len(boites), 1))
+    codes[-1] = [-128, 127, 100]
+    etat = vote.State()
+    votes = vote.update(etat, reglage, boites, codes)
+    assert [v.track for v in votes] == list(range(vote.MAX_TRACKS)) + [-1, -1]
+    assert votes[-1] == vote.Vote(-1, 1, 27, 256) and etat.active.all() and (etat.hits == 1).all()
+    # Image suivante : les pistes 2 et 5 sont revues, puis une boîte nouvelle. Les six autres ont le même âge ;
+    # elle remplace celle de plus petit hits, et à égalité de plus petit indice
+    etat.hits[[0, 1]] = 4
+    votes = vote.update(etat, reglage, [boites[2], boites[5], [0, 200, 50, 260]], codes[:3])
+    assert [v.track for v in votes] == [2, 5, 3] and votes[2].weight == 256
+    assert etat.hits.tolist() == [4, 4, 2, 1, 1, 2, 1, 1] and etat.age.tolist() == [1, 1, 0, 0, 1, 0, 1, 1]
+    # L'âge passe avant hits : la piste 1, la plus ancienne, est remplacée malgré ses 4 appariements
+    etat.age[1] = 3
+    (resultat,) = vote.update(etat, reglage, [[100, 200, 150, 260]], codes[:1])
+    assert resultat.track == 1 and etat.age[1] == 0 and etat.hits[1] == 1
 
 
 if __name__ == "__main__":

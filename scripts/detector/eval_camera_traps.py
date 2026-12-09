@@ -21,6 +21,7 @@
 #   python scripts/detector/eval_camera_traps.py --onnx models/detector/<modèle>.onnx --dataset ... --conf 0.25 0.23
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -70,7 +71,11 @@ def detecteur_flottant(onnx_path):
 
     modele = onnx.load(str(onnx_path), load_external_data=False)
     plancher = float({p.key: p.value for p in modele.metadata_props}.get("cls_logit_floor", 0.0))
-    session = onnxruntime.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    # Sur une machine partagée : OMP_NUM_THREADS borne aussi onnxruntime, dont les fils n'attendent pas en boucle
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = int(os.environ.get("OMP_NUM_THREADS", "0"))
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    session = onnxruntime.InferenceSession(str(onnx_path), options, providers=["CPUExecutionProvider"])
     entree = session.get_inputs()[0]
     noms = [s.name for s in session.get_outputs()]
     post = config.detector()["postprocess"]
@@ -91,6 +96,9 @@ def main():
     ap.add_argument("--classifier", type=Path, help="dossier d'export du classifieur (avec --detector)")
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de fetch_camera_traps.py (frames.jsonl)")
     ap.add_argument("--conf", type=float, nargs="+", help="seuils de confiance (défaut : celui du modèle)")
+    ap.add_argument("--camera", action="store_true",
+                    help="réduit l'image comme le pilote de caméra du SDK (bilinéaire sans filtre, depuis 720 px, "
+                         "RGB565) au lieu de la réduction filtrée de Pillow : mountain.preprocess.camera_resize")
     ap.add_argument("--max-images", type=int, help="pour un essai : nombre d'images, au plus")
     ap.add_argument("--out", type=Path, help="fichier JSON du résultat")
     args = ap.parse_args()
@@ -110,7 +118,7 @@ def main():
         if any(r is None for r in references):
             ecartees += 1   # un animal sort du carré central
             continue
-        vue, _ = board_view(args.dataset / e["image_entiere"], taille)
+        vue, _ = board_view(args.dataset / e["image_entiere"], taille, camera=args.camera)
         nommees, empreinte = sorties(vue), chain.empreinte_vue(vue)
         for seuil in seuils:
             detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
@@ -127,10 +135,12 @@ def main():
             print(f"  {i + 1}/{len(images)}, {(time.time() - debut) / (i + 1):.2f} s par image", flush=True)
 
     resultat = {"modele": str(args.detector or args.onnx), "flottant": export is None, "taille": taille,
+                "reduction": "camera" if args.camera else "pillow",
                 "jeu": str(args.dataset), "images": len(images) - ecartees, "ecartees_hors_champ": ecartees,
                 "par_seuil": {str(seuil): chain.bilan_boites(lignes[seuil]) for seuil in seuils}}
     if classifieur:
         # Espèce donnée aux animaux retrouvés dont le classifieur connaît l'espèce, au premier seuil
+        resultat["classes_du_classifieur"] = list(classifieur.io["params"]["classes"])
         resultat["especes"] = {"classifieur": args.classifier.name, "seuil": seuils[0],
                                **chain.bilan_especes(lignes[seuils[0]], classifieur.io["params"]["classes"])}
     print(json.dumps(resultat, ensure_ascii=False), flush=True)

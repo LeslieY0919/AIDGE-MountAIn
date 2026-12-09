@@ -31,6 +31,34 @@ class GrapheFlottant:
             sdk.run_float_onnx = lambda onnx_path, float_input, input_name=None: self(float_input)
 
 
+def apparier(flottantes, codes):
+    """Les sorties flottantes remises dans l'ordre des sorties quantifiées, d'après leur forme.
+
+    Les deux graphes ne rangent pas toujours leurs sorties dans le même ordre, et n'ont pas toujours les mêmes
+    (constaté avec les sondes de sdk_eval_detector.py --taps) : ``None`` là où le graphe flottant n'a pas de
+    sortie de cette forme. À formes égales, l'ordre relatif est gardé.
+    """
+    formes = [tuple(np.asarray(c).shape) for c in codes]
+    if [tuple(np.asarray(f).shape) for f in flottantes] == formes:
+        return list(flottantes)
+    restantes, rangees = list(flottantes), []
+    for forme in formes:
+        trouvee = next((i for i, f in enumerate(restantes) if tuple(np.asarray(f).shape) == forme), None)
+        rangees.append(None if trouvee is None else restantes.pop(trouvee))
+    return rangees
+
+
+# Le SDK ajuste ses échelles de sortie en supposant les mêmes sorties, dans le même ordre, des deux côtés
+_ajuster_du_sdk = sdk.fit_output_scales
+
+
+def _ajuster_par_forme(flottantes, codes):
+    return [0.0 if f is None else _ajuster_du_sdk([f], [c])[0] for f, c in zip(apparier(flottantes, codes), codes)]
+
+
+sdk.fit_output_scales = _ajuster_par_forme
+
+
 def ajuster_echelles(flottant, modele, arrays):
     """Échelle de déquantification de chaque sortie, par moindres carrés sur plusieurs images, et code maximal.
 
@@ -43,7 +71,9 @@ def ajuster_echelles(flottant, modele, arrays):
         sorties = sdk.run_aidge(modele, sdk.quantize_input(x))
         if numerateur is None:
             numerateur, denominateur, code_max = [0.0] * len(sorties), [0.0] * len(sorties), [-128] * len(sorties)
-        for i, (ref, codes) in enumerate(zip(flottant(x), sorties)):
+        for i, (ref, codes) in enumerate(zip(apparier(flottant(x), sorties), sorties)):
+            if ref is None:
+                continue   # sonde sans équivalent flottant : échelle 0
             codes = np.asarray(codes, dtype=np.float64).ravel()
             ref = np.asarray(ref, dtype=np.float64).ravel()
             garde = (codes > -128) & (codes < 127)

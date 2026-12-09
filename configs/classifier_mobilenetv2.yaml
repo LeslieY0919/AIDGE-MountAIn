@@ -8,7 +8,8 @@
 # Les valeurs marquées [POSÉ] sont des hypothèses de dimensionnement, pas des mesures.
 
 model:
-  architecture: mobilenetv2_050   # nom timm ; 0.75 et 1.0 dépassent 1 Mo de MRAM (artifacts/u55_profile)
+  architecture: mobilenetv2_050   # nom timm ; 0.75 et 1.0 dépassent 1 Mo de MRAM (artifacts/u55_profile),
+                                  # et timm n'a pas de poids pré-entraînés en 0.75
   pretrained: true                # poids ImageNet, licence Apache 2.0 (timm)
   dropout: 0.2
 
@@ -20,7 +21,7 @@ dataset:
   name: faune                     # dossier data/datasets/inat/<name>/, commun à toutes les listes d'espèces
   # Liste entraînée par défaut ; --especes NOM en choisit une autre. Une espèce n'est téléchargée qu'une fois :
   # les listes se partagent les images, et un observateur garde le même ensemble (train, val, test) partout.
-  species_list: equipe5
+  species_list: alpes10           # depuis le 2026-12-09 (notes/questions-ouvertes.md, Q3) ; avant : equipe5
   species_lists:                  # nom de classe -> nom scientifique exact (iNaturalist)
     equipe5:                      # les 5 espèces de configs/classes.json
       blaireau: Meles meles
@@ -28,7 +29,7 @@ dataset:
       ecureuil: Sciurus vulgaris
       renard: Vulpes vulpes
       sanglier: Sus scrofa
-    alpes10:                      # proposition : faune de montagne, les 5 espèces de l'équipe comprises
+    alpes10:                      # faune de montagne, les 5 espèces de l'équipe comprises
       blaireau: Meles meles
       bouquetin: Capra ibex
       cerf: Cervus elaphus

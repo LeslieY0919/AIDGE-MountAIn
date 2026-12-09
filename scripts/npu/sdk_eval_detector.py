@@ -31,6 +31,8 @@ from mountain.preprocess import board_view
 from mountain.yolov10_decode import decode, iou
 
 ANIMAL = 0
+CANAUX_BOITES = 64                                              # 4 côtés x 16 cases de la DFL
+CANAUX_CLASSES = len(config.detector()["model"]["classes"])
 
 
 def vue_carte(chemin, boite, taille):
@@ -45,11 +47,60 @@ def sorties_nommees(tableaux, taille, echelles=None):
     nommees = {}
     for i, t in enumerate(tableaux):
         t = np.asarray(t, dtype=np.float32)
+        if t.shape[1] not in (CANAUX_BOITES, CANAUX_CLASSES):
+            continue   # sonde de --taps
         if echelles is not None:
             t = t * echelles[i]
-        genre = "box" if t.shape[1] == 64 else "cls"
+        genre = "box" if t.shape[1] == CANAUX_BOITES else "cls"
         nommees[f"{genre}_p{taille // t.shape[2]}"] = t[0].transpose(1, 2, 0)
     return nommees
+
+
+def ajouter_sondes(onnx_path, sondes, destination):
+    """Copie de l'ONNX où les tenseurs ``sondes`` sont aussi des sorties, pour les relire sur la carte
+    (scripts/board/probe_npu.py).
+
+    Aidge ne garde pour sorties que les tenseurs que rien ne consomme : chaque sonde passe donc par un MaxPool
+    de noyau 1, nommé « sonde<tenseur> », qui recopie les codes int8 sans les changer. Une sonde ne peut pas
+    avoir la forme d'une sortie du détecteur : le firmware et le décodeur reconnaissent les sorties à leur forme.
+    """
+    import onnx
+    from onnx import helper
+
+    modele = onnx.shape_inference.infer_shapes(onnx.load(str(onnx_path)))
+    connus = {v.name: v for v in modele.graph.value_info}
+    for nom in sondes:
+        if nom not in connus:
+            raise SystemExit(f"--taps : pas de tenseur « {nom} » dans {onnx_path}")
+        forme = [d.dim_value for d in connus[nom].type.tensor_type.shape.dim]
+        if forme[1] in (CANAUX_BOITES, CANAUX_CLASSES):
+            raise SystemExit(f"--taps : « {nom} » a autant de canaux qu'une sortie du détecteur")
+        sortie = f"sonde{nom}"
+        modele.graph.node.append(helper.make_node("MaxPool", [nom], [sortie], name=sortie, kernel_shape=[1, 1],
+                                                  strides=[1, 1]))
+        modele.graph.output.append(helper.make_tensor_value_info(sortie, onnx.TensorProto.FLOAT, forme))
+    onnx.checker.check_model(modele)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    onnx.save(modele, str(destination))
+    return destination
+
+
+def reference_des_sondes(out, io, image, taille, noms):
+    """Écrit probe_reference.npz : les codes int8 (NHWC) que rend le modèle de référence TOSA sur ``image``
+    (RGB888 brut, à la taille d'entrée) pour chaque sortie du modèle, sondes comprises, dans l'ordre de l'export."""
+    import tosa_reference_model
+
+    from mountain.chain import image_codes
+
+    vue = np.frombuffer(Path(image).read_bytes(), dtype=np.uint8).reshape(taille, taille, 3)
+    sorties, statut = tosa_reference_model.run((out / "model.tosa").read_bytes(),
+                                               [np.ascontiguousarray(image_codes(vue, io))], verbosity="LOW")
+    if statut.name != "TOSA_VALID":
+        raise RuntimeError(f"modèle de référence TOSA : {statut.name}")
+    np.savez_compressed(out / "probe_reference.npz", noms=np.array(noms), nombre=len(sorties),
+                        **{f"sortie_{i}": np.asarray(s).astype(np.int8) for i, s in enumerate(sorties)})
+    print(f"probe_reference.npz : {len(sorties)} sorties, {[tuple(np.asarray(s).shape[1:]) for s in sorties]}",
+          flush=True)
 
 
 def meilleure(detections, reference, conf):
@@ -76,6 +127,18 @@ def main():
     ap.add_argument("--cls-range", type=float, default=0.0,
                     help="pleine échelle int8 des sorties de classe, en logits (0 : celle que calcule Aidge ; "
                          "voir sdk_commun.resserrer_sorties)")
+    ap.add_argument("--silu-table", action="store_true",
+                    help="exporte chaque SiLU en une seule table TOSA au lieu de TABLE, MUL et RESCALE "
+                         "(scripts/npu/silu_table.py)")
+    ap.add_argument("--rescale-maxpool", action="store_true",
+                    help="ramène devant les max-pools le changement d'échelle qui les suit : Vela 5.1.0 ne "
+                         "l'exécute pas sur le NPU (scripts/npu/rescale_maxpool.py)")
+    ap.add_argument("--taps", nargs="+", default=[], metavar="TENSEUR",
+                    help="tenseurs internes de l'ONNX ajoutés aux sorties, pour comparer couche par couche le NPU "
+                         "au modèle de référence TOSA (scripts/board/probe_npu.py)")
+    ap.add_argument("--probe-image", type=Path,
+                    help="image RGB888 brute à la taille d'entrée (selftest_<taille>.rgb de sdk_eval_chain.py) : "
+                         "écrit dans probe_reference.npz toutes les sorties du modèle de référence TOSA")
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="hp")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<modèle>_<cible>_eval")
     ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
@@ -85,6 +148,9 @@ def main():
     args = ap.parse_args()
     aidge_core.Log.set_console_level(aidge_core.Level.Error)
     out = args.out or paths.EXPORT_NPU / f"sdk_{args.onnx.stem}_{args.target}_eval"
+    source = args.onnx
+    if args.taps:
+        args.onnx = ajouter_sondes(source, args.taps, out / "sondes.onnx")
 
     journal = [json.loads(l) for l in (args.dataset / "journal.jsonl").read_text(encoding="utf-8").splitlines()]
     images = sorted((e for e in journal if e.get("image_entiere")), key=lambda e: e["image_entiere"])
@@ -103,7 +169,7 @@ def main():
     # Plancher des logits de classe, noté dans l'ONNX par mountain.yolov10.export_onnx (0 : aucun)
     import onnx
 
-    proprietes = {p.key: p.value for p in onnx.load(str(args.onnx), load_external_data=False).metadata_props}
+    proprietes = {p.key: p.value for p in onnx.load(str(source), load_external_data=False).metadata_props}
     plancher = float(proprietes.get("cls_logit_floor", 0.0))
 
     dims = [1, 3, args.size, args.size]
@@ -127,6 +193,17 @@ def main():
             return nb
 
         sdk.quantize = quantifier_puis_resserrer
+    silu = {}
+    if args.silu_table:
+        # Mêmes codes pour le modèle de référence TOSA, une table au lieu de quatre opérateurs pour le NPU
+        import silu_table
+
+        silu = silu_table.installer()
+    rescale = {}
+    if args.rescale_maxpool:
+        import rescale_maxpool
+
+        rescale = rescale_maxpool.installer()
     modele, _, _, io = sdk.export_model(args.onnx, out, dims, arrays, nb_samples=len(arrays), clipping=args.clipping,
                                         verify_tosa=args.verify, target=args.target, params=params)
 
@@ -139,6 +216,9 @@ def main():
     for sortie, echelle in zip(io["outputs"], echelles):
         sortie["dequantize_scale"] = echelle
     sdk.write_model_io(out, io)
+    if args.probe_image:
+        reference_des_sondes(out, io, args.probe_image, args.size, [str(n.name()) for n, _ in
+                                                                    modele.get_ordered_outputs()])
 
     lignes, code_max, cas = [], {}, {}
     a_garder = set(range(0, len(evaluation), max(1, len(evaluation) // args.dump_cases))) if args.dump_cases else set()
@@ -172,6 +252,8 @@ def main():
         "onnx": str(args.onnx), "taille": args.size, "target": args.target, "clipping": args.clipping,
         "conf": args.conf, "plancher_logits_classe": plancher, "plage_sorties_classe": args.cls_range,
         "facteurs_sorties_classe": {str(i): round(f, 3) for i, f in facteurs.items()},
+        "silu_en_table": silu.get("silu", 0), "rescale_devant_maxpool": rescale.get("rescale", 0),
+        "sondes": list(args.taps),
         "calibration": len(arrays), "evaluation": len(lignes),
         "ecartees_hors_champ": len(evaluation) - len(lignes),
         "rappel": {nom: {"images": len(t), "flottant": rappel("iou_flottant", t), "int8": rappel("iou_int8", t)}
@@ -192,7 +274,8 @@ def main():
     if cas:
         # Sorties int8 (NHWC) de quelques images et de quoi les décoder : cas réels pour le décodeur C++
         noms = sorted(cas)
-        echelle_de = {nom: echelles[i] for i, nom in enumerate(sorties_nommees(codes, args.size))}
+        principales = [i for i, t in enumerate(codes) if np.asarray(t).shape[1] in (CANAUX_BOITES, CANAUX_CLASSES)]
+        echelle_de = {nom: echelles[i] for i, nom in zip(principales, sorties_nommees(codes, args.size))}
         np.savez_compressed(out / "cases.npz", noms=np.array(noms), taille=args.size, plancher=plancher,
                             conf=args.conf, echelles=np.array([echelle_de[nom] for nom in noms]),
                             **{f"codes_{nom}": np.stack(cas[nom]) for nom in noms})

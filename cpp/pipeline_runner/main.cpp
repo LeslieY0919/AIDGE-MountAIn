@@ -15,6 +15,10 @@
 //
 // Avec PIPELINE_SELFTEST, la chaîne traite d'abord une image embarquée dans le firmware, et garde le résultat dans
 // g_selftest : scripts/board/selftest_chain.py le relit par la J-Link et le compare à la référence de l'hôte.
+//
+// Avec PIPELINE_PROBE en plus, le firmware s'arrête après cet essai et laisse dans l'arène toutes les sorties du
+// détecteur, décrites par g_probe : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps),
+// scripts/board/probe_npu.py les compare une à une au modèle de référence TOSA.
 
 #include <cinttypes>
 #include <cmath>
@@ -55,17 +59,24 @@ constexpr int kLevels = D::kStridesCount;
 constexpr int kClasses = D::kClassesCount;
 constexpr int kSpecies = C::kClassesCount;
 constexpr int kMaxCandidates = 64;   // candidats gardés avant la fusion des boîtes
-constexpr int kLogitsKept = 8;       // codes de sortie du classifieur gardés par imagette, pour le contrôle
+// Codes de sortie du classifieur gardés par imagette, pour le contrôle : un par espèce, dix aujourd'hui.
+// scripts/board/selftest_chain.py reconnaît 8 et 16 (LOGITS_POSSIBLES) : y ajouter toute autre valeur.
+constexpr int kLogitsKept = 16;
 constexpr size_t kClassifierArena = CLASSIFIER_ARENA;
 static_assert(model::kInputHeight == kImg && model::kInputChannels == 3, "le détecteur prend une image RGB carrée");
 static_assert(classifier_model::kInputHeight == kPatch && classifier_model::kInputChannels == 3,
               "le classifieur prend une imagette RGB carrée");
+#ifdef PIPELINE_PROBE
+static_assert(model::kNumOutputs >= 2 * kLevels, "une sortie de boîtes et une sortie de classes par échelle");
+#else
 static_assert(model::kNumOutputs == 2 * kLevels, "une sortie de boîtes et une sortie de classes par échelle");
+#endif
 static_assert(D::kDflBins == yolov10::kDflBins, "le décodeur est écrit pour 16 intervalles DFL");
 static_assert(kClasses != yolov10::kBoxChannels, "sorties de boîtes et de classes indiscernables par leur forme");
 static_assert(classifier_model::kNumOutputs == 1 && classifier_model::kOutputs[0].c == kSpecies,
               "le classifieur a une sortie d'un logit par espèce");
 static_assert(kClassifierArena % 16 == 0, "l'arène du classifieur doit rester alignée sur 16 octets");
+static_assert(kSpecies <= kLogitsKept, "plus d'espèces que de codes gardés par détection : agrandir kLogitsKept");
 
 TflmModel g_detector, g_classifier;
 image::QuantLut g_detector_lut, g_classifier_lut;
@@ -138,6 +149,27 @@ SelfTest g_selftest;
 int8_t g_selftest_outputs[outputs_bytes()];
 #endif
 
+#ifdef PIPELINE_PROBE
+#ifndef PIPELINE_SELFTEST
+#error "PIPELINE_PROBE demande une image d'essai (PIPELINE_SELFTEST_IMAGE)"
+#endif
+// Toutes les sorties du détecteur après l'essai, là où TFLM les a laissées. Lue telle quelle par la J-Link
+// (scripts/board/probe_npu.py en suit l'ordre).
+constexpr int kProbeMax = 32;
+constexpr uint32_t kProbeDone = 0x50B0BE5Du;
+struct ProbeTensor {
+    const int8_t* data;
+    int32_t height, width, channels;
+};
+struct Probe {
+    uint32_t magic;   // kProbeDone une fois la table remplie
+    int32_t count;
+    ProbeTensor tensors[kProbeMax];
+};
+extern "C" Probe g_probe;
+Probe g_probe;
+#endif
+
 namespace {
 
 uint32_t to_us(uint64_t cycles) { return static_cast<uint32_t>(cycles * 1000000u / board::core_clock_hz()); }
@@ -168,9 +200,15 @@ bool find_tensor(int grid, int channels, bool* used, const int8_t** data, float*
     return false;
 }
 
+constexpr int kMaxOutputs = 32;   // sorties du détecteur, sondes comprises
+
 // levels[i] pour le pas D::kStrides[i] : les sorties sont appariées par leur forme, pas par leur ordre.
 bool map_outputs(yolov10::Level* levels) {
-    bool used[16] = {};
+    bool used[kMaxOutputs] = {};
+    if (g_detector.output_count() > kMaxOutputs) {
+        printf("%d sorties, %d au plus\n", g_detector.output_count(), kMaxOutputs);
+        return false;
+    }
     for (int i = 0; i < kLevels; ++i) {
         yolov10::Level& l = levels[i];
         l.stride = D::kStrides[i];
@@ -418,6 +456,19 @@ int main() {
            " us, recadrage %" PRIu32 " us, classifieur %" PRIu32 " us\n", static_cast<long>(s.detections),
            static_cast<long>(s.classified), s.detect_us, s.decode_us, s.crop_us, s.classify_us);
     print_result(s);
+#endif
+#ifdef PIPELINE_PROBE
+    g_probe.count = 0;
+    for (int i = 0; i < g_detector.output_count() && g_probe.count < kProbeMax; ++i) {
+        const TfLiteTensor* t = g_detector.output(i);
+        if (t->type != kTfLiteInt8 || t->dims->size != 4) continue;
+        g_probe.tensors[g_probe.count++] = {t->data.int8, t->dims->data[1], t->dims->data[2], t->dims->data[3]};
+    }
+    g_probe.magic = kProbeDone;
+    printf("Sondes : %ld sorties du détecteur laissées dans l'arène, arrêt (scripts/board/probe_npu.py)\n",
+           static_cast<long>(g_probe.count));
+    for (;;) {
+    }
 #endif
 
     display::fill(board::framebuffer(), kBackground);

@@ -72,6 +72,26 @@ class Classifieur(nn.Module):
         return self.tete(self.dropout(x))
 
 
+class Professeur(nn.Module):
+    """Grand modèle de ``timm`` servant de professeur pour la distillation : jamais exporté, jamais sur la carte.
+
+    Même convention que :class:`Classifieur` (entrée dans [0, 1], sortie ``[B, N, 1, 1]``) ; la normalisation
+    attendue par les poids pré-entraînés est appliquée ici.
+    """
+
+    def __init__(self, nb_classes: int, architecture: str, pretrained: bool = True):
+        super().__init__()
+        import timm
+
+        self.corps = timm.create_model(architecture, pretrained=pretrained, num_classes=nb_classes)
+        reglages = getattr(self.corps, "pretrained_cfg", None) or {}
+        self.register_buffer("moyenne", torch.tensor(reglages.get("mean", IMAGENET_MEAN)).view(1, 3, 1, 1))
+        self.register_buffer("ecart", torch.tensor(reglages.get("std", IMAGENET_STD)).view(1, 3, 1, 1))
+
+    def forward(self, x):
+        return self.corps((x - self.moyenne) / self.ecart)[:, :, None, None]
+
+
 def exporter_onnx(modele: nn.Module, taille: int, chemin: Path, opset: int = 13) -> dict:
     """Écrit l'ONNX (une entrée ``input`` NCHW dans [0, 1], une sortie ``logits``) et le contrôle.
 

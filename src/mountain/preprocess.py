@@ -110,20 +110,57 @@ def board_box(box: tuple[float, float, float, float], width: int, height: int, s
     return visible
 
 
-def board_view(img: str | Path | Image.Image, size: int,
-               box: tuple[float, float, float, float] | None = None) -> tuple[np.ndarray, list[float] | None]:
+#: Côté du carré que le pilote de caméra du SDK découpe dans l'image du capteur (MT9M114 en 1280 × 720, RGB565).
+CAMERA_SIDE = 720
+
+
+def camera_resize(carre: np.ndarray, size: int) -> np.ndarray:
+    """Réduction que fait le pilote de caméra du SDK, à partir du carré du capteur ; ``[size, size, 3]`` uint8.
+
+    Reprend ``resize_image_RGB565`` (``image_processing.c`` du SDK) : pixels en RGB565 ramenés à 8 bits par
+    recopie des bits de poids fort, puis interpolation bilinéaire en virgule fixe (14 bits) entre les quatre
+    voisins, en partant d'un demi-pixel — sans filtre anti-repliement. Le passage du carré 8 bits au RGB565 par
+    troncature est une hypothèse : c'est le capteur qui le fait, pas le pilote.
+    """
+    bits = 14
+    hauteur, largeur, _ = carre.shape
+    r, g, b = carre[..., 0] >> 3, carre[..., 1] >> 2, carre[..., 2] >> 3
+    source = np.stack([(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)], axis=-1).astype(np.int64)
+
+    def indices(cote):
+        cumul = (1 << (bits - 1)) + ((cote << bits) // size) * np.arange(size, dtype=np.int64)
+        bas = cumul >> bits
+        return bas, np.minimum(bas + 1, cote - 1), cumul & ((1 << bits) - 1)
+
+    x0, x1, fx = indices(largeur)
+    y0, y1, fy = indices(hauteur)
+    fx, fy, demi = fx[None, :, None], fy[:, None, None], 1 << (bits - 1)
+    lignes = [((source[y][:, x0] * ((1 << bits) - fx) + source[y][:, x1] * fx + demi) >> bits) for y in (y0, y1)]
+    return ((lignes[0] * ((1 << bits) - fy) + lignes[1] * fy + demi) >> bits).astype(np.uint8)
+
+
+def board_view(img: str | Path | Image.Image, size: int, box: tuple[float, float, float, float] | None = None,
+               camera: bool = False) -> tuple[np.ndarray, list[float] | None]:
     """Image telle que la carte la voit : carré central, réduit à ``size`` ; ``[size, size, 3]`` en uint8.
 
     La caméra de la carte livre directement une image carrée à la taille d'entrée du détecteur (cf. REQ-007).
     Avec ``box``, renvoie aussi cette boîte dans le repère de la vue (``board_box``), ou ``None`` si elle en sort
     pour plus de la moitié de sa surface.
+
+    Par défaut la réduction est celle de Pillow, qui filtre : c'est la vue des évaluations et du rejeu d'images.
+    Avec ``camera``, le carré est d'abord amené à la définition du capteur (``CAMERA_SIDE``), puis réduit comme le
+    fait le pilote de caméra (``camera_resize``) : pour mesurer ce que coûte cette réduction sans filtre.
     """
     if not isinstance(img, Image.Image):
         img = Image.open(img)
     img = img.convert("RGB")
     cote = min(img.size)
     gauche, haut = (img.width - cote) // 2, (img.height - cote) // 2
-    vue = np.asarray(img.crop((gauche, haut, gauche + cote, haut + cote)).resize((size, size), Image.BILINEAR))
+    carre = img.crop((gauche, haut, gauche + cote, haut + cote))
+    if camera:
+        vue = camera_resize(np.asarray(carre.resize((CAMERA_SIDE, CAMERA_SIDE), Image.BILINEAR)), size)
+    else:
+        vue = np.asarray(carre.resize((size, size), Image.BILINEAR))
     return vue, (None if box is None else board_box(box, img.width, img.height, size))
 
 

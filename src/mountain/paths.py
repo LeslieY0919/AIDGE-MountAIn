@@ -143,6 +143,9 @@ HOST_YOLOV10_DECODE_BUILD = ROOT / "build" / "host_yolov10_decode"
 # Recadrage de l'imagette sur le M55 (C++ pur) et son build hôte, comparé à mountain.crop
 CPP_CROP = CPP / "crop"
 HOST_CROP_BUILD = ROOT / "build" / "host_crop"
+# Vote de l'espèce sur plusieurs images (C++ pur) et son build hôte, comparé à mountain.vote
+CPP_VOTE = CPP / "vote"
+HOST_VOTE_BUILD = ROOT / "build" / "host_vote"
 #: Décodeur JPEG en en-tête unique, source canonique.
 STB_HEADER = CPP / "third_party" / "stb" / "stb_image.h"
 

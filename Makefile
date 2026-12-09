@@ -45,7 +45,7 @@ PIP_FLAGS ?=
 .PHONY: help venv install detector-weights dataset train-classifier \
         detector-onnx-npu dataset-inat dataset-camera-traps train-classifier-mbv2 \
         export-detector export-classifier quantize build-cpp \
-        install-board run-reference check check-decoder check-crop test board-list board-check connect \
+        install-board run-reference check check-decoder check-crop check-vote test board-list board-check connect \
         board-firmware \
         clean-exports clean-artifacts
 
@@ -210,6 +210,9 @@ check-decoder:  ## Compare le décodeur YOLOv10 C++ du M55 à la référence Pyt
 
 check-crop:  ## Compare le recadrage C++ du M55 à la référence Python (build hôte, sans modèle)
 	$(PYTHON) tests/check_crop_cpp.py
+
+check-vote:  ## Compare le vote sur plusieurs images C++ du M55 à la référence Python (build hôte, sans modèle)
+	$(PYTHON) tests/check_vote_cpp.py
 
 test:  ## Lance les tests unitaires pytest (test_*.py, sans modèle ni artefact)
 	$(PYTHON) -m pytest
