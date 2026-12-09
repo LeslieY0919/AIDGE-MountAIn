@@ -109,6 +109,11 @@ retrouvés par les deux.
 
 ## 3. D'où vient l'écart entre le NPU et la référence
 
+> **Correction du 2026-12-09.** La conclusion de cette section est fausse : l'écart ne vient pas des SiLU. Il
+> vient d'un changement d'échelle du SPPF que Vela n'exécute pas sur le NPU, et il est supprimé depuis. Les
+> mesures ci-dessous restent justes, leur interprétation non. Voir
+> [la note du 2026-12-09](2026-12-09-ecart-npu-tosa-sppf.md). — LeslieY0919
+
 L'essai au démarrage compare, sur une image, les six sorties du détecteur calculées par le NPU à celles du
 modèle de référence TOSA, pour le même `model.tosa`. Pour savoir quels opérateurs portent l'écart, trois variantes
 du détecteur ont suivi la même chaîne (export, Vela, firmware, flash, essai au démarrage) :

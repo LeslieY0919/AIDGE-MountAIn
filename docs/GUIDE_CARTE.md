@@ -239,15 +239,23 @@ Trois contraintes rencontrées, à respecter pour tout nouveau modèle :
 
 **Le détecteur officiel** se prépare par `make detector-onnx-npu` (poids téléchargés et contrôlés, sorties brutes,
 Slice remplacés par des Split). `scripts/npu/sdk_eval_detector.py` l'exporte et mesure le rappel du graphe int8.
-L'export à flasher se fait avec un plancher de 8 sur les logits de classe et `--cls-range 16`, qui resserre
-l'échelle int8 des sorties de classe : sans cela, le rappel int8 perd 5 points
-([note du 2026-12-08](../notes/2026-12-08-detecteur-int8-sur-le-npu.md)).
+L'export à flasher se fait avec un plancher de 8 sur les logits de classe et trois options :
+
+- `--cls-range 16` resserre l'échelle int8 des sorties de classe : sans cela, le rappel int8 perd 5 points
+  ([note du 2026-12-08](../notes/2026-12-08-detecteur-int8-sur-le-npu.md)) ;
+- `--rescale-maxpool` contourne un défaut de Vela 5.1.0, qui n'exécute pas sur le NPU le changement d'échelle
+  placé derrière le dernier max-pool du SPPF : sans cela, la carte perd 4 points de rappel sur ce que calcule le
+  modèle de référence TOSA ([note du 2026-12-09](../notes/2026-12-09-ecart-npu-tosa-sppf.md)) ;
+- `--silu-table` exporte chaque SiLU en une seule table : 31 ms au lieu de 43 sur la carte.
+
+Les deux dernières ne changent aucun code du modèle de référence TOSA (`scripts/npu/check_reecritures_tosa.py`).
 
 ```sh
 python scripts/detector/export_onnx_npu.py --size 320 --cls-floor 8          # machine avec torch
 python scripts/npu/sdk_eval_detector.py --onnx models/detector/MDV6-yolov10-c_brut_320_plancher8.onnx \
-    --size 320 --dataset data/datasets/inat/faune --eval 300 --cls-range 16 --verify --dump-cases 12 \
-    --out exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_plage16_hp_eval  # image docker/aidge/
+    --size 320 --dataset data/datasets/inat/faune --eval 300 --cls-range 16 --silu-table --rescale-maxpool \
+    --verify --dump-cases 12 \
+    --out exports/npu/sdk_MDV6-yolov10-c_brut_320_plancher8_plage16_silu_rm_hp_eval  # image docker/aidge/
 ```
 
 ## 3. Générer les sources C++
@@ -523,20 +531,23 @@ python scripts/board/replay_chain.py --build build/pipeline_runner_hp \
 
 `--reference` compare, image par image, à la même évaluation faite sur PC par le modèle de référence TOSA
 (`scripts/npu/sdk_eval_chain.py`, `scripts/detector/eval_camera_traps.py`) ; les images vues des deux côtés sont
-les mêmes à l'octet près, leur empreinte est vérifiée. Relevé du 2026-12-08, détecteur de `--cls-range 16`,
-classifieur 128 × 128, seuil 0,25 :
+les mêmes à l'octet près, leur empreinte est vérifiée. Détecteur de `--cls-range 16`, classifieur 5 espèces en
+128 × 128, seuil 0,25 :
 
-| | Modèle de référence TOSA (PC) | NPU (carte) |
-|---|---|---|
-| 288 images de test d'iNaturalist : animal retrouvé | 86,8 % | 82,6 % |
-| … chaîne complète (animal retrouvé, bonne espèce) | 73,6 % | 71,2 % |
-| 685 animaux tracés à la main, pièges photographiques : retrouvés | 75,6 % | 72,4 % |
-| 329 images de pièges photographiques notées sans animal : « animal » signalé | 19,1 % | 10,9 % |
+| | Modèle de référence TOSA (PC) | NPU, 2026-12-08 | NPU, 2026-12-09 (`--rescale-maxpool`) |
+|---|---|---|---|
+| 288 images de test d'iNaturalist : animal retrouvé | 86,8 % | 82,6 % | **86,8 %** |
+| … chaîne complète (animal retrouvé, bonne espèce) | 73,6 % | 71,2 % | **73,6 %** |
+| 685 animaux tracés à la main, pièges photographiques : retrouvés | 75,6 % | 72,4 % | à rejouer |
+| 329 images de pièges photographiques notées sans animal : « animal » signalé | 19,1 % | 10,9 % | à rejouer |
 
-- **Le NPU retrouve 3 à 4 points d'animaux de moins que le modèle de référence TOSA**, et signale aussi moins
-  d'images vides : ses scores sont en moyenne plus bas. Un rappel calculé sur PC est donc optimiste.
-- D'après trois firmwares de diagnostic, l'écart vient surtout des SiLU du détecteur, pas de son bloc
-  d'attention. Détails et limites dans [la note du 2026-12-08](../notes/2026-12-08-detecteur-int8-sur-le-npu.md).
+- **Jusqu'au 2026-12-08, le NPU retrouvait 3 à 4 points d'animaux de moins que le modèle de référence TOSA.** La
+  cause est trouvée et contournée : Vela n'exécutait pas un changement d'échelle du SPPF. Depuis, la carte rend
+  les mêmes détections et les mêmes espèces que la référence sur les 288 images
+  ([note du 2026-12-09](../notes/2026-12-09-ecart-npu-tosa-sppf.md)).
+- **Si l'essai au démarrage ne dit pas « identiques au code près »**, chercher la couche fautive avec des sondes :
+  `sdk_eval_detector.py --taps <tenseurs> --probe-image <image d'essai>`, firmware compilé avec
+  `-DPIPELINE_PROBE=ON`, puis `scripts/board/probe_npu.py` compare chaque tenseur à la référence.
 - Le taux sur les images vides majore le vrai taux de fausses alarmes : une part de ces images montre un animal
   que l'annotation n'a pas retenu.
 

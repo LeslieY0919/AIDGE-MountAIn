@@ -151,7 +151,12 @@ n'est écrit en MRAM.
 - `sdk_eval_detector.py` fait de même pour le détecteur : rappel du graphe
   int8 à la résolution de la carte, par rapport au modèle officiel en 640.
   Avec `--cls-range`, il resserre l'échelle int8 des sorties de classe entre
-  la quantification et l'export (`sdk_commun.resserrer_sorties`) ;
+  la quantification et l'export (`sdk_commun.resserrer_sorties`) ; avec
+  `--silu-table` et `--rescale-maxpool`, il réécrit le graphe quantifié sans
+  changer un code (`silu_table.py` : un SiLU en une table ;
+  `rescale_maxpool.py` : contournement d'un défaut de Vela), ce que contrôle
+  `check_reecritures_tosa.py` ; avec `--taps`, il ajoute des tenseurs
+  internes aux sorties, pour `scripts/board/probe_npu.py` ;
 - `sdk_eval_chain.py` évalue les deux exports enchaînés (`mountain.chain`,
   modèle de référence TOSA) sur des images entières de test, et prépare
   l'image d'essai du firmware `cpp/pipeline_runner/` ;

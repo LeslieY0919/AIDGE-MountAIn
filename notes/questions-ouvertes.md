@@ -44,6 +44,14 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
   [la note sur la chaîne](2026-12-08-chaine-detecteur-classifieur.md).
   — LeslieY0919, 2026-12-08
 
+  Complément sur la liste d'espèces : je vise maintenant **10 espèces** pour la carte (blaireau, bouquetin, cerf,
+  chamois, chevreuil, écureuil, lièvre, marmotte, renard, sanglier). La liste par défaut de
+  `configs/classifier_mobilenetv2.yaml` devient `alpes10` ; `equipe5` reste disponible (`--especes equipe5`).
+  **`configs/classes.json` et le classifieur ResNet-34 du pipeline hôte ne sont pas touchés** : à décider
+  ensemble s'ils suivent. Le firmware garde maintenant 16 codes du classifieur par détection, de quoi loger
+  10 espèces.
+  — LeslieY0919, 2026-12-09
+
 - **Q4 — Première démonstration : tout sur le HP, ou HP + HE dès le début ?** CLAUDE.md place le classifieur sur
   le HE. D'après Vela, il y prendrait 4,8 ms au lieu de 1,6 ms : négligeable. Mais il faut deux binaires, un
   découpage de la mémoire et une synchronisation. Je propose de faire tourner d'abord les deux modèles l'un après
@@ -112,6 +120,16 @@ Liste tenue à jour. Répondre directement sous la question en signant, puis dé
     Vela compile-t-il le `MUL` int8 × int8 vers int32 suivi d'un `RESCALE` ? Un SiLU abaissé en une seule
     `TABLE` de 256 entrées, comme la sigmoïde, est-il envisageable dans `aidge-tosa-fork` ?
     [Note du 2026-12-08](2026-12-08-detecteur-int8-sur-le-npu.md), §3.
+
+    Correction du 2026-12-09 : **l'écart ne venait pas des SiLU, et il est supprimé.** Des sondes posées dans le
+    modèle montrent que tout est exact jusqu'au SPPF, où Vela 5.1.0 n'exécute pas sur le NPU le `RESCALE`
+    int8 → int8 placé derrière le dernier max-pool (celui dont le max-pool n'a pas d'autre consommateur). En
+    déplaçant ce changement d'échelle avant les max-pools (`sdk_eval_detector.py --rescale-maxpool`, aucun code
+    TOSA ne change), les sorties de la carte sont identiques à celles du modèle de référence, et le rappel sur
+    la carte passe de 82,6 % à 86,8 %. Le SiLU en une seule `TABLE` est fait de notre côté (`--silu-table`) :
+    il ne change pas les codes mais fait passer le détecteur de 43 à 31 ms. Deux choses à remonter au porteur :
+    le défaut de Vela (cas minimal dans `scripts/npu/check_reecritures_tosa.py`) et le SiLU en une table, qui
+    aurait sa place dans `aidge-tosa-fork`. [Note du 2026-12-09](2026-12-09-ecart-npu-tosa-sppf.md).
 
   — LeslieY0919, 2026-11-17
 

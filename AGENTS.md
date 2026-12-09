@@ -154,15 +154,21 @@ Lu dans le code (`eb35a81`). Son exemple MobileNetV2 a été exporté, compilé 
   264 592 octets, dans la même arène de 2 Mio.
 - **Carte contre hôte**, sur cette image d'essai (`scripts/board/selftest_chain.py`, lecture seule par la J-Link) :
   le décodeur et le recadrage compilés pour le M55 redonnent les résultats de leurs références Python ; le
-  classifieur rend les codes du modèle de référence TOSA. Les sorties de boîtes du détecteur, elles, s'en
-  écartent de 2 à 4 codes en moyenne. D'après trois firmwares de diagnostic (2026-12-09), l'écart vient surtout
-  des SiLU (TOSA `TABLE` + `MUL` + `RESCALE`) : remplacés par des ReLU, il tombe à 0,3 à 0,5 code ; le bloc
-  d'attention n'y change rien.
+  classifieur rend les codes du modèle de référence TOSA. Les sorties de boîtes du détecteur s'en écartaient de
+  2 à 4 codes en moyenne : **Vela 5.1.0 n'exécute pas sur le NPU un `RESCALE` int8 → int8 placé derrière un
+  max-pool sans autre consommateur** (SPPF du détecteur, localisé le 2026-12-09 par des sondes,
+  `scripts/board/probe_npu.py`). Exporter le détecteur avec `sdk_eval_detector.py --rescale-maxpool`, qui
+  déplace ce changement d'échelle avant les max-pools sans changer un code : les six sorties sont alors
+  identiques à celles du modèle de référence. Avec `--silu-table` (chaque SiLU en une seule `TABLE`), le
+  détecteur passe de 43,3 à 31,2 ms et son arène de 824 272 à 722 592 octets. Détails dans
+  [notes/2026-12-09-ecart-npu-tosa-sppf.md](notes/2026-12-09-ecart-npu-tosa-sppf.md).
 - **La chaîne notée sur le NPU** (`scripts/board/replay_chain.py`, 2026-12-08) : la J-Link arrête le cœur à
   l'entrée de `run_chain`, écrit une image de test à la place de celle de la caméra et relit `g_chain`. Sur 288
-  images de test, le NPU retrouve 82,6 % des animaux quand le modèle de référence TOSA du même export en
-  retrouve 86,8 % (77,1 % et 82,3 % avant `--cls-range`) : **les rappels calculés sur PC sont optimistes de 3 à
-  5 points**. Sur 1 006 images de pièges photographiques annotées à la main (Missouri Camera Traps, `make
+  images de test, le NPU retrouvait 82,6 % des animaux quand le modèle de référence TOSA du même export en
+  retrouve 86,8 % (77,1 % et 82,3 % avant `--cls-range`). **Depuis `--rescale-maxpool` (2026-12-09), la carte
+  rend exactement les résultats du modèle de référence** : 86,8 % d'animaux retrouvés, 73,6 % pour la chaîne,
+  mêmes détections et mêmes espèces sur les 288 images. Les chiffres qui suivent datent d'avant cette correction
+  et sont à refaire. Sur 1 006 images de pièges photographiques annotées à la main (Missouri Camera Traps, `make
   dataset-camera-traps`, `scripts/detector/eval_camera_traps.py`), en 320 × 320 : 72,4 % des 685 animaux
   retrouvés sur la carte, 75,6 % par la référence TOSA, 76,5 % en flottant ; un animal de 24 à 48 px de côté
   n'est retrouvé qu'une fois sur deux. Sur 329 images notées vides, la carte signale un animal sur 10,9 %, la
