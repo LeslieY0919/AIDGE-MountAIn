@@ -190,6 +190,34 @@ def test_chaine_detecteur_puis_classifieur():
     np.testing.assert_array_equal(imagettes[0][0], np.round(imagette / 255.0 * 127.0).astype(np.int8))
 
 
+def test_codes_avec_miroir():
+    """Demi-somme arrondie vers le bas, comme le décalage arithmétique du firmware (-DPIPELINE_FLIP=ON)."""
+    a = np.array([127, -128, 3, -3, 0, 5], dtype=np.int8)
+    b = np.array([127, -127, -4, 2, 1, 6], dtype=np.int8)
+    np.testing.assert_array_equal(chain.codes_avec_miroir(a, b), [127, -128, -1, -1, 0, 5])
+
+
+def test_chaine_avec_miroir():
+    """Avec miroir, le classifieur reçoit l'imagette puis son retournement gauche-droite, et l'espèce vient de
+    la demi-somme des deux sorties."""
+    det_io, cls_io = _exports_factices()
+    sorties = _sorties_vides()
+    _poser(sorties, 16, x=5, y=7, ltrb=(2, 1, 3, 4), classe=0, logit=3.0)
+    codes = [np.clip(np.round(sorties[f"{genre}_p{s}"] / 0.25), -128, 127).astype(np.int8)[None]
+             for s in STRIDES for genre in ("box", "cls")]
+    image = np.random.default_rng(2).integers(0, 256, size=(TAILLE, TAILLE, 3), dtype=np.uint8)
+    imagettes, reponses = [], [np.array([30, 20, -5], dtype=np.int8), np.array([-10, 21, 0], dtype=np.int8)]
+
+    def classifieur(entree):
+        imagettes.append(entree)
+        return reponses[len(imagettes) - 1]
+
+    resultats, _ = chain.run(image, lambda entree: codes, classifieur, det_io, cls_io, miroir=True)
+    assert len(imagettes) == 2
+    np.testing.assert_array_equal(imagettes[1][0], imagettes[0][0][:, ::-1])
+    assert resultats[0]["logits"] == [10, 20, -3] and resultats[0]["espece"] == "renard"
+
+
 def test_chaine_sans_detection():
     """Image vide, le cas le plus fréquent sur le terrain : le classifieur n'est pas appelé."""
     det_io, cls_io = _exports_factices()

@@ -147,6 +147,9 @@ def main():
     table = symboles(args.build / "pipeline_runner.axf")
     if "g_selftest" not in table:
         sys.exit("ce firmware n'a pas d'essai au démarrage : le compiler avec -DPIPELINE_SELFTEST_IMAGE=<image>")
+    if ("g_classifier_flip" in table) != bool(attendu.get("miroir", False)):
+        sys.exit("le firmware et la référence ne classent pas l'imagette de la même façon : -DPIPELINE_FLIP=ON va "
+                 "avec sdk_eval_chain.py --miroir")
     nb, logits = disposition(table["g_selftest"][1] - 4 * EN_TETE)
     rejoue = bool(args.dumps) and all((args.dumps / f"{nom}.bin").exists() for nom in ("selftest", "sorties"))
     if rejoue:

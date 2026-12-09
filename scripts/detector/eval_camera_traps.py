@@ -99,6 +99,8 @@ def main():
     ap.add_argument("--camera", action="store_true",
                     help="réduit l'image comme le pilote de caméra du SDK (bilinéaire sans filtre, depuis 720 px, "
                          "RGB565) au lieu de la réduction filtrée de Pillow : mountain.preprocess.camera_resize")
+    ap.add_argument("--miroir", action="store_true",
+                    help="classe aussi l'imagette retournée gauche-droite (firmware -DPIPELINE_FLIP=ON)")
     ap.add_argument("--max-images", type=int, help="pour un essai : nombre d'images, au plus")
     ap.add_argument("--out", type=Path, help="fichier JSON du résultat")
     args = ap.parse_args()
@@ -128,7 +130,7 @@ def main():
                                 nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
             if classifieur and seuil == seuil_especes:
                 resultats = chain.classify_detections(vue, detections, lambda c: classifieur(c)[0], export.io,
-                                                      classifieur.io)
+                                                      classifieur.io, miroir=args.miroir)
             else:
                 resultats = [{"boite": d[:4].tolist(), "score": float(d[4]), "classe": reglages["classes"][int(d[5])],
                               "espece": None} for d in detections]
@@ -144,7 +146,7 @@ def main():
     if classifieur:
         # Espèce donnée aux animaux retrouvés dont le classifieur connaît l'espèce, au seuil seuil_especes
         resultat["classes_du_classifieur"] = list(classifieur.io["params"]["classes"])
-        resultat["especes"] = {"classifieur": args.classifier.name, "seuil": seuil_especes,
+        resultat["especes"] = {"classifieur": args.classifier.name, "seuil": seuil_especes, "miroir": args.miroir,
                                **chain.bilan_especes(lignes[seuil_especes], classifieur.io["params"]["classes"])}
     print(json.dumps(resultat, ensure_ascii=False), flush=True)
     if args.out:

@@ -20,6 +20,10 @@
 // sont appariées en pistes, chaque piste cumule les codes du classifieur. Le vote est gardé dans g_vote, à part :
 // g_chain reste le résultat de l'image seule, celui que relisent l'essai au démarrage et le rejeu d'images.
 //
+// Avec PIPELINE_FLIP, chaque imagette est classée deux fois, telle quelle puis retournée gauche-droite, et ses codes
+// sont la demi-somme des deux sorties (mountain.chain.codes_avec_miroir) : le classifieur se trompe moins, pour
+// deux inférences par animal.
+//
 // Avec PIPELINE_PROBE en plus, le firmware s'arrête après cet essai et laisse dans l'arène toutes les sorties du
 // détecteur, décrites par g_probe : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps),
 // scripts/board/probe_npu.py les compare une à une au modèle de référence TOSA.
@@ -99,6 +103,14 @@ struct Species {
     int32_t class_id;
     float score;
 };
+
+#ifdef PIPELINE_FLIP
+// Repère du mode miroir : scripts/board/selftest_chain.py cherche ce symbole pour comparer le firmware à une
+// référence calculée de la même façon (sdk_eval_chain.py --miroir). Volatile : lu au démarrage, il reste dans
+// le binaire.
+extern "C" volatile int32_t g_classifier_flip;
+volatile int32_t g_classifier_flip = 1;
+#endif
 
 // Résultat de la chaîne sur une image. Tous les champs font 4 octets, ou un multiple : la structure se relit
 // telle quelle par la J-Link (scripts/board/selftest_chain.py en suit l'ordre).
@@ -261,6 +273,23 @@ Species best_species(const int8_t* codes, float scale) {
     return {best, 1.0f / sum};
 }
 
+#ifdef PIPELINE_FLIP
+// Retourne gauche-droite, sur place, les codes int8 d'une imagette de kPatch x kPatch pixels RGB. Les codes d'un
+// pixel ne dépendent que de lui : c'est exactement le codage de l'imagette retournée.
+void flip_patch_codes(int8_t* codes) {
+    for (int y = 0; y < kPatch; ++y) {
+        int8_t* row = codes + y * kPatch * 3;
+        for (int a = 0, b = kPatch - 1; a < b; ++a, --b) {
+            for (int c = 0; c < 3; ++c) {
+                const int8_t t = row[3 * a + c];
+                row[3 * a + c] = row[3 * b + c];
+                row[3 * b + c] = t;
+            }
+        }
+    }
+}
+#endif
+
 // Toute la chaîne sur une image RGB888 de kImg x kImg pixels. Renvoie false si une inférence échoue.
 bool run_chain(const uint8_t* rgb, const yolov10::Config& cfg, ChainResult* r) {
     const uint64_t t0 = board::cycles();
@@ -303,6 +332,19 @@ bool run_chain(const uint8_t* rgb, const yolov10::Config& cfg, ChainResult* r) {
             return false;
         }
         const int8_t* codes = g_classifier.output(0)->data.int8;
+#ifdef PIPELINE_FLIP
+        // Puis l'imagette en miroir ; (a + b) >> 1 est un décalage arithmétique, comme dans la référence Python
+        int8_t first[kSpecies], averaged[kSpecies];
+        memcpy(first, codes, sizeof first);
+        flip_patch_codes(input->data.int8);
+        if (!g_classifier.invoke()) {
+            printf("classifieur : inférence en échec (miroir)\n");
+            return false;
+        }
+        codes = g_classifier.output(0)->data.int8;
+        for (int k = 0; k < kSpecies; ++k) averaged[k] = static_cast<int8_t>((first[k] + codes[k]) >> 1);
+        codes = averaged;
+#endif
         r->species[i] = best_species(codes, classifier_model::kOutputs[0].scale);
         const uint64_t c2 = board::cycles();
         crop_cycles += c1 - c0;
@@ -452,6 +494,10 @@ int main() {
            model::kAccelerator);
     printf("Détecteur : entrée %dx%dx3, %" PRIu32 " octets ; classifieur : entrée %dx%dx3, %d espèces, %" PRIu32
            " octets\n", kImg, kImg, g_model_data_len, kPatch, kPatch, kSpecies, g_classifier_model_data_len);
+#ifdef PIPELINE_FLIP
+    printf("Classifieur : chaque imagette aussi en miroir (PIPELINE_FLIP, repère %ld)\n",
+           static_cast<long>(g_classifier_flip));
+#endif
 
     for (int i = 0; i < kClasses; ++i) {
         if (strcmp(D::kClasses[i], "animal") == 0) g_animal_class = i;

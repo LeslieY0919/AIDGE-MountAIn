@@ -23,6 +23,9 @@
 # Avec -DPIPELINE_VOTE=ON, l'espèce affichée est votée sur plusieurs images (cpp/vote/, -DVOTE_KEEP,
 # -DVOTE_MIN_MARGIN) ; le vote est gardé dans g_vote, g_chain reste le résultat de l'image seule.
 #
+# Avec -DPIPELINE_FLIP=ON, le classifieur voit chaque imagette telle quelle puis retournée gauche-droite (deux
+# inférences par animal) ; la référence se calcule alors avec sdk_eval_chain.py --miroir.
+#
 # Avec -DPIPELINE_PROBE=ON en plus, le firmware s'arrête après cet essai et garde toutes les sorties du détecteur
 # dans l'arène : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps), scripts/board/probe_npu.py
 # compare chaque tenseur à celui du modèle de référence TOSA. Ce firmware ne sert qu'à ce diagnostic.
@@ -49,6 +52,7 @@ option(PIPELINE_KEEP_DEBUG "Garder PD_DBSS sous tension pour la J-Link" ON)
 option(PIPELINE_VOTE "Voter l'espèce affichée sur plusieurs images (cpp/vote)" OFF)
 set(VOTE_KEEP "192" CACHE STRING "Vote : facteur d'oubli du cumul, en 1/256")
 set(VOTE_MIN_MARGIN "0" CACHE STRING "Vote : écart moyen (codes int8) sous lequel l'espèce n'est pas affichée")
+option(PIPELINE_FLIP "Classer aussi chaque imagette retournée gauche-droite" OFF)
 option(PIPELINE_PROBE "S'arrêter après l'essai et garder toutes les sorties du détecteur (diagnostic du NPU)" OFF)
 if (NOT MODEL_DIR OR NOT CLASSIFIER_MODEL_DIR)
     message(FATAL_ERROR "Indiquer les deux modèles : -DMODEL_DIR=<détecteur>/generated "
@@ -124,6 +128,9 @@ set(VOTE_DEFINES "")
 if (PIPELINE_VOTE)
     set(VOTE_SOURCES ${VOTE_DIR}/vote.cpp)
     set(VOTE_DEFINES PIPELINE_VOTE=1 VOTE_KEEP=${VOTE_KEEP} VOTE_MIN_MARGIN=${VOTE_MIN_MARGIN})
+endif()
+if (PIPELINE_FLIP)
+    list(APPEND VOTE_DEFINES PIPELINE_FLIP=1)
 endif()
 alif_add_runner(pipeline_runner
     SOURCES main.cpp tflm_model.cpp ${YOLOV10_DECODE_DIR}/yolov10_decode.cpp ${CROP_DIR}/crop.cpp

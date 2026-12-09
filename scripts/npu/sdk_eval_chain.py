@@ -15,6 +15,10 @@
 #   chaine     même image, boîte du détecteur int8 : la chaîne complète. Une image compte comme réussie si
 #              l'animal est retrouvé et que son espèce est la bonne.
 #
+# Avec --miroir, la chaîne classe aussi chaque imagette retournée gauche-droite (firmware compilé avec
+# -DPIPELINE_FLIP=ON, mountain.chain.codes_avec_miroir) ; le bilan sans le miroir est donné à côté, sur les mêmes
+# détections.
+#
 # Ce script n'importe pas Aidge : le modèle de référence TOSA se bloque dans un processus qui s'en est servi.
 # À lancer dans l'image docker/aidge/ :
 #   python scripts/npu/sdk_eval_chain.py --detector exports/npu/<détecteur> --classifier exports/npu/<classifieur> \
@@ -48,7 +52,7 @@ class ModeleTosa:
         return [np.asarray(s) for s in sorties]
 
 
-def ecrire_essai(dossier, entree, vue, brutes, resultats, detecteur, classifieur):
+def ecrire_essai(dossier, entree, vue, brutes, resultats, detecteur, classifieur, miroir):
     """Image d'essai du firmware : la vue en RGB888 brut, les sorties int8 du détecteur dans l'ordre du firmware
     (par échelle, boîtes puis classes, NHWC), et le résultat attendu de la chaîne."""
     dossier.mkdir(parents=True, exist_ok=True)
@@ -62,7 +66,7 @@ def ecrire_essai(dossier, entree, vue, brutes, resultats, detecteur, classifieur
                 f.write(np.ascontiguousarray(par_forme[(cote, cote, canaux)], dtype=np.int8).tobytes())
     attendu = {"image": entree["image_entiere"], "espece": entree["espece"], "attribution": entree["attribution"],
                "licence": entree["licence"], "taille": taille, "detecteur": detecteur.dossier.name,
-               "classifieur": classifieur.dossier.name, "detections": resultats}
+               "classifieur": classifieur.dossier.name, "miroir": miroir, "detections": resultats}
     (dossier / "selftest.json").write_text(json.dumps(attendu, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
@@ -75,6 +79,8 @@ def main():
     ap.add_argument("--conf", type=float, help="seuil de confiance du décodeur (défaut : celui de l'export)")
     ap.add_argument("--out", type=Path, help="défaut : <classifier>/chain.json")
     ap.add_argument("--selftest-dir", type=Path, help="écrit ici l'image d'essai du firmware et son résultat attendu")
+    ap.add_argument("--miroir", action="store_true",
+                    help="classe aussi l'imagette retournée gauche-droite, comme le firmware -DPIPELINE_FLIP=ON")
     args = ap.parse_args()
 
     detecteur, classifieur = ModeleTosa(args.detector), ModeleTosa(args.classifier)
@@ -108,9 +114,13 @@ def main():
         ligne["vue"] = espece_de(chain.image_codes(crop(vue, reference, taille_imagette, marge)[0], classifieur.io))
         # chaine : tout le firmware
         resultats, brutes = chain.run(vue, detecteur, lambda c: classifieur(c)[0], detecteur.io, classifieur.io,
-                                      empreintes=args.selftest_dir is not None)
+                                      empreintes=args.selftest_dir is not None, miroir=args.miroir)
         ligne["empreinte_vue"] = chain.empreinte_vue(vue)
         ligne.update(chain.noter(resultats, reference))
+        if args.miroir:   # la même chaîne sans le miroir, sur les mêmes détections
+            simples = chain.classify_detections(vue, chain.decode_detections(brutes, detecteur.io, taille),
+                                                lambda c: classifieur(c)[0], detecteur.io, classifieur.io)
+            ligne["chaine_sans_miroir"] = chain.noter(simples, reference)["chaine"]
         lignes.append(ligne)
         # Image d'essai : celle où le plus d'animaux sont classés, parmi les images réussies ; la première sinon
         note = (ligne["chaine"] == e["espece"], sum(r["espece"] is not None for r in resultats))
@@ -122,15 +132,17 @@ def main():
     resultat = {
         "detecteur": args.detector.name, "classifieur": args.classifier.name, "taille": taille,
         "imagette": taille_imagette, "marge": marge, "conf": detecteur.io["params"]["conf_threshold"],
-        "ecartees_hors_champ": len(images) - len(lignes),
+        "ecartees_hors_champ": len(images) - len(lignes), "miroir": args.miroir,
         **chain.bilans(lignes, especes),
+        **({"sans_miroir": chain.bilan([{**l, "chaine": l["chaine_sans_miroir"]} for l in lignes])}
+           if args.miroir else {}),
         "secondes_par_image": round((time.time() - debut) / max(1, len(images)), 2),
         "lignes": lignes,
     }
     sortie = args.out or args.classifier / "chain.json"
     sortie.write_text(json.dumps(resultat, indent=1, ensure_ascii=False), encoding="utf-8")
     if essai:
-        ecrire_essai(args.selftest_dir, *essai[1:], detecteur, classifieur)
+        ecrire_essai(args.selftest_dir, *essai[1:], detecteur, classifieur, args.miroir)
         print(f"image d'essai : {essai[1]['image_entiere']}, {len(essai[4])} détection(s)", flush=True)
     print(json.dumps({k: v for k, v in resultat.items() if k != "lignes"}, ensure_ascii=False), flush=True)
 
