@@ -20,8 +20,8 @@
 # d'entrée du détecteur) et lui applique la chaîne au démarrage : scripts/board/selftest_chain.py relit le
 # résultat par la J-Link et le compare à la référence de l'hôte. Suite : docs/GUIDE_CARTE.md.
 #
-# Avec -DPIPELINE_VOTE=ON, l'espèce affichée est votée sur plusieurs images (cpp/vote/, -DVOTE_KEEP, -DVOTE_MIN_MARGIN) ;
-# le vote est gardé dans g_vote, g_chain reste le résultat de l'image seule.
+# Avec -DPIPELINE_VOTE=ON, l'espèce affichée est votée sur plusieurs images (cpp/vote/, -DVOTE_KEEP,
+# -DVOTE_MIN_MARGIN) ; le vote est gardé dans g_vote, g_chain reste le résultat de l'image seule.
 #
 # Avec -DPIPELINE_PROBE=ON en plus, le firmware s'arrête après cet essai et garde toutes les sorties du détecteur
 # dans l'arène : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps), scripts/board/probe_npu.py
