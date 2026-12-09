@@ -16,6 +16,10 @@
 // Avec PIPELINE_SELFTEST, la chaîne traite d'abord une image embarquée dans le firmware, et garde le résultat dans
 // g_selftest : scripts/board/selftest_chain.py le relit par la J-Link et le compare à la référence de l'hôte.
 //
+// Avec PIPELINE_VOTE, l'espèce affichée est votée sur plusieurs images (cpp/vote/) : les boîtes d'images successives
+// sont appariées en pistes, chaque piste cumule les codes du classifieur. Le vote est gardé dans g_vote, à part :
+// g_chain reste le résultat de l'image seule, celui que relisent l'essai au démarrage et le rejeu d'images.
+//
 // Avec PIPELINE_PROBE en plus, le firmware s'arrête après cet essai et laisse dans l'arène toutes les sorties du
 // détecteur, décrites par g_probe : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps),
 // scripts/board/probe_npu.py les compare une à une au modèle de référence TOSA.
@@ -33,6 +37,9 @@
 #include "image_convert.hpp"
 #include "model_io.hpp"
 #include "tflm_model.hpp"
+#ifdef PIPELINE_VOTE
+#include "vote.hpp"
+#endif
 #include "yolov10_decode.hpp"
 
 #ifndef DETECTION_MAX_DET
@@ -124,6 +131,27 @@ extern "C" Stats g_stats;
 extern "C" ChainResult g_chain;   // la dernière image de la caméra
 Stats g_stats;
 ChainResult g_chain;
+
+#ifdef PIPELINE_VOTE
+#ifndef VOTE_KEEP
+#define VOTE_KEEP 192   // facteur d'oubli du cumul, en 1/256
+#endif
+#ifndef VOTE_MIN_MARGIN
+#define VOTE_MIN_MARGIN 0   // écart moyen (codes int8) sous lequel l'espèce n'est pas affichée ; 0 : toujours
+#endif
+static_assert(kSpecies <= vote::kMaxClasses, "plus d'espèces que le vote n'en cumule");
+// Vote de la dernière image, par détection de g_chain. Tous les champs font 4 octets (lecture par la J-Link).
+struct VoteResult {
+    int32_t frames;                        // images passées par le vote
+    int32_t species[DETECTION_MAX_DET];    // espèce votée, -1 si la détection n'a pas été classée
+    int32_t margin[DETECTION_MAX_DET];     // écart moyen entre les deux premières espèces, en codes int8
+    int32_t weight[DETECTION_MAX_DET];     // poids de la piste, 256 par image avant oubli
+    int32_t track[DETECTION_MAX_DET];      // piste de la détection, -1 sans piste
+};
+extern "C" VoteResult g_vote;
+VoteResult g_vote;
+vote::State g_tracks;
+#endif
 
 #ifdef PIPELINE_SELFTEST
 namespace {
@@ -289,6 +317,35 @@ bool run_chain(const uint8_t* rgb, const yolov10::Config& cfg, ChainResult* r) {
     return true;
 }
 
+#ifdef PIPELINE_VOTE
+// Fait voter les détections classées de l'image `r` avec celles des images précédentes. Une image sans animal
+// passe aussi par ici : les pistes vieillissent.
+void cast_votes(const ChainResult& r, VoteResult* v) {
+    vote::Detection detections[DETECTION_MAX_DET];
+    vote::Vote votes[DETECTION_MAX_DET];
+    int index[DETECTION_MAX_DET];
+    int count = 0;
+    for (int i = 0; i < DETECTION_MAX_DET; ++i) {
+        v->species[i] = v->track[i] = -1;
+        v->margin[i] = v->weight[i] = 0;
+        if (i >= r.detections || r.species[i].class_id < 0) continue;
+        const yolov10::Detection& d = r.dets[i];
+        detections[count] = {{d.x1, d.y1, d.x2, d.y2}, r.logits[i]};
+        index[count++] = i;
+    }
+    vote::Config config;
+    config.keep = VOTE_KEEP;
+    vote::update(&g_tracks, config, detections, count, kSpecies, votes);
+    for (int k = 0; k < count; ++k) {
+        v->species[index[k]] = votes[k].species;
+        v->margin[index[k]] = votes[k].margin;
+        v->weight[index[k]] = votes[k].weight;
+        v->track[index[k]] = votes[k].track;
+    }
+    ++v->frames;
+}
+#endif
+
 void print_result(const ChainResult& r) {
     for (int i = 0; i < r.detections; ++i) {
         const yolov10::Detection& d = r.dets[i];
@@ -351,7 +408,19 @@ void draw_frame(const uint8_t* rgb, const ChainResult& r) {
         const yolov10::Detection& d = r.dets[i];
         const bool known = r.species[i].class_id >= 0;
         const char* name = known ? C::kClasses[r.species[i].class_id] : D::kClasses[d.class_id];
-        const float score = known ? r.species[i].score : d.score;
+        float score = known ? r.species[i].score : d.score;
+#ifdef PIPELINE_VOTE
+        // L'espèce votée sur les dernières images remplace celle de l'image seule (REQ-022) ; si le vote est trop
+        // serré, l'animal reste sans nom
+        if (known && g_vote.species[i] >= 0) {
+            if (g_vote.margin[i] >= VOTE_MIN_MARGIN) {
+                name = C::kClasses[g_vote.species[i]];
+            } else {
+                name = "animal ?";
+                score = d.score;
+            }
+        }
+#endif
         // Le décodeur ne borne pas les boîtes à l'image : on le fait ici, pour l'affichage
         const int bx1 = clampi(static_cast<int>(d.x1), 0, kImg), bx2 = clampi(static_cast<int>(d.x2), 0, kImg);
         const int by1 = clampi(static_cast<int>(d.y1), 0, kImg), by2 = clampi(static_cast<int>(d.y2), 0, kImg);
@@ -493,6 +562,9 @@ int main() {
         const uint64_t t0 = board::cycles();
         if (CAMERA_FLIP_VERTICAL) image::flip_vertical(rgb, kImg, kImg, 3);
         if (!run_chain(rgb, cfg, &g_chain)) return 1;
+#ifdef PIPELINE_VOTE
+        cast_votes(g_chain, &g_vote);
+#endif
         const uint64_t t1 = board::cycles();
         draw_frame(rgb, g_chain);
         const uint64_t t2 = board::cycles();

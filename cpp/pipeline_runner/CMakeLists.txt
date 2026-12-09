@@ -20,6 +20,9 @@
 # d'entrée du détecteur) et lui applique la chaîne au démarrage : scripts/board/selftest_chain.py relit le
 # résultat par la J-Link et le compare à la référence de l'hôte. Suite : docs/GUIDE_CARTE.md.
 #
+# Avec -DPIPELINE_VOTE=ON, l'espèce affichée est votée sur plusieurs images (cpp/vote/, -DVOTE_KEEP, -DVOTE_MIN_MARGIN) ;
+# le vote est gardé dans g_vote, g_chain reste le résultat de l'image seule.
+#
 # Avec -DPIPELINE_PROBE=ON en plus, le firmware s'arrête après cet essai et garde toutes les sorties du détecteur
 # dans l'arène : pour un détecteur exporté avec des sondes (sdk_eval_detector.py --taps), scripts/board/probe_npu.py
 # compare chaque tenseur à celui du modèle de référence TOSA. Ce firmware ne sert qu'à ce diagnostic.
@@ -43,6 +46,9 @@ set(PIPELINE_ARENA "0x00200000" CACHE STRING "Arène TFLM des deux modèles, en 
 set(CLASSIFIER_ARENA "0x00080000" CACHE STRING "Part de l'arène réservée au classifieur, en octets (multiple de 16)")
 set(PIPELINE_SELFTEST_IMAGE "" CACHE FILEPATH "Image d'essai embarquée (RGB888 brut), vide pour aucune")
 option(PIPELINE_KEEP_DEBUG "Garder PD_DBSS sous tension pour la J-Link" ON)
+option(PIPELINE_VOTE "Voter l'espèce affichée sur plusieurs images (cpp/vote)" OFF)
+set(VOTE_KEEP "192" CACHE STRING "Vote : facteur d'oubli du cumul, en 1/256")
+set(VOTE_MIN_MARGIN "0" CACHE STRING "Vote : écart moyen (codes int8) sous lequel l'espèce n'est pas affichée")
 option(PIPELINE_PROBE "S'arrêter après l'essai et garder toutes les sorties du détecteur (diagnostic du NPU)" OFF)
 if (NOT MODEL_DIR OR NOT CLASSIFIER_MODEL_DIR)
     message(FATAL_ERROR "Indiquer les deux modèles : -DMODEL_DIR=<détecteur>/generated "
@@ -112,15 +118,22 @@ endif()
 
 set(YOLOV10_DECODE_DIR ${CMAKE_CURRENT_LIST_DIR}/../yolov10_decode)
 set(CROP_DIR ${CMAKE_CURRENT_LIST_DIR}/../crop)
+set(VOTE_DIR ${CMAKE_CURRENT_LIST_DIR}/../vote)
+set(VOTE_SOURCES "")
+set(VOTE_DEFINES "")
+if (PIPELINE_VOTE)
+    set(VOTE_SOURCES ${VOTE_DIR}/vote.cpp)
+    set(VOTE_DEFINES PIPELINE_VOTE=1 VOTE_KEEP=${VOTE_KEEP} VOTE_MIN_MARGIN=${VOTE_MIN_MARGIN})
+endif()
 alif_add_runner(pipeline_runner
     SOURCES main.cpp tflm_model.cpp ${YOLOV10_DECODE_DIR}/yolov10_decode.cpp ${CROP_DIR}/crop.cpp
-            ${CLASSIFIER_MODEL_DIR}/model_data.cc ${SELFTEST_SOURCES}
+            ${CLASSIFIER_MODEL_DIR}/model_data.cc ${SELFTEST_SOURCES} ${VOTE_SOURCES}
     MODEL_DIR ${MODEL_DIR}
     ACTIVATION_BUF_SZ ${PIPELINE_ARENA}
-    INCLUDE_DIRS ${YOLOV10_DECODE_DIR} ${CROP_DIR} ${GENERATED_DIR}
+    INCLUDE_DIRS ${YOLOV10_DECODE_DIR} ${CROP_DIR} ${VOTE_DIR} ${GENERATED_DIR}
     DEFINES DETECTION_MAX_DET=${DETECTION_MAX_DET}
             CLASSIFIER_ARENA=${CLASSIFIER_ARENA}
-            ${SELFTEST_DEFINES})
+            ${SELFTEST_DEFINES} ${VOTE_DEFINES})
 # Les données du classifieur sous un autre nom que celles du détecteur
 set_source_files_properties(${CLASSIFIER_MODEL_DIR}/model_data.cc PROPERTIES
     COMPILE_DEFINITIONS "g_model_data=g_classifier_model_data;g_model_data_len=g_classifier_model_data_len")
