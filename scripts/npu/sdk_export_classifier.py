@@ -8,7 +8,9 @@
 #   * passe au SDK le nom des classes, top_k et la marge de recadrage, que les firmwares lisent dans
 #     model_io.hpp (model::params) ;
 #   * mesure le top-1 du graphe flottant et du graphe int8 sur l'ensemble de test, avec le pré-traitement de
-#     l'entraînement (mountain.preprocess.classifier_crop_input) ;
+#     l'entraînement (mountain.preprocess.classifier_crop_input), et l'écart entre leurs logits, par classe ;
+#     avec --split val, la mesure se fait sur la validation (result_val.json) : c'est elle qui sert à choisir
+#     entre plusieurs entraînements, le test n'étant lu que pour le modèle retenu ;
 #   * contrôle que le modèle compilé par Vela n'a que l'opérateur Ethos-U, et compare MRAM et SRAM aux budgets.
 #
 # À lancer dans l'image docker/aidge/, dépôts du porteur en tête du PYTHONPATH (voir sdk_export_report.py) :
@@ -38,7 +40,8 @@ def main():
     ap.add_argument("--target", choices=sorted(sdk.TARGETS), default="he")
     ap.add_argument("--clipping", default="MSE", choices=["MAX", "MSE", "AA", "KL"])
     ap.add_argument("--calib-per-class", type=int, help="défaut : calibration.per_class de la configuration")
-    ap.add_argument("--max-test", type=int, help="nombre d'images de test, tirées au hasard (défaut : toutes)")
+    ap.add_argument("--split", choices=["test", "val"], default="test", help="ensemble mesuré (défaut : test)")
+    ap.add_argument("--max-test", type=int, help="nombre d'images mesurées, tirées au hasard (défaut : toutes)")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<nom>_<cible>")
     ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
     args = ap.parse_args()
@@ -79,23 +82,27 @@ def main():
         # crop_margin : marge du recadrage de l'imagette (cpp/crop/), celle de l'entraînement (cf. REQ-013)
         params={"classes": classes, "top_k": min(3, len(classes)), "crop_margin": float(cfg["crop_margin"])})
 
-    # Top-1 flottant et int8 sur l'ensemble de test
-    test = sorted((l for l in lignes if l["ensemble"] == "test"), key=lambda l: l["fichier"])
+    # Top-1 flottant et int8 sur l'ensemble de test (ou de validation)
+    test = sorted((l for l in lignes if l["ensemble"] == args.split), key=lambda l: l["fichier"])
     if args.max_test and args.max_test < len(test):
         test = random.Random(0).sample(test, args.max_test)
     n = len(classes)
     confusion = {"flottant": np.zeros((n, n), dtype=np.int64), "int8": np.zeros((n, n), dtype=np.int64)}
     accord = 0
+    echelle = io["outputs"][0]["dequantize_scale"]
+    ecarts = []   # logits int8 déquantifiés moins logits flottants, une ligne par image
     for i, l in enumerate(test):
         x = tenseur(l)
-        f = int(np.asarray(flottant(x)[0]).reshape(-1).argmax())
-        q = int(np.asarray(sdk.run_aidge(modele, sdk.quantize_input(x))[0]).reshape(-1).argmax())
+        logits = np.asarray(flottant(x)[0]).reshape(-1)
+        codes = np.asarray(sdk.run_aidge(modele, sdk.quantize_input(x))[0]).reshape(-1)
+        ecarts.append(codes.astype(np.float64) * echelle - logits)
+        f, q = int(logits.argmax()), int(codes.argmax())
         vrai = classes.index(l["espece"])
         confusion["flottant"][vrai, f] += 1
         confusion["int8"][vrai, q] += 1
         accord += f == q
         if (i + 1) % 200 == 0:
-            print(f"  test : {i + 1}/{len(test)}", flush=True)
+            print(f"  {args.split} : {i + 1}/{len(test)}", flush=True)
 
     def resume(c):
         rappels = np.diag(c) / np.maximum(c.sum(1), 1)
@@ -103,9 +110,15 @@ def main():
                 "par_classe": dict(zip(classes, (round(float(r), 4) for r in rappels))), "confusion": c.tolist()}
 
     vela = resume_vela(out)
+    ecarts = np.array(ecarts)
     resultat = {
         "run": args.run.name, "taille": taille, "target": args.target, "clipping": args.clipping,
-        "calibration": len(arrays), "test_images": len(test),
+        "calibration": len(arrays), "ensemble": args.split, "test_images": len(test),
+        # Écart des logits int8 aux logits flottants : un biais par classe se corrige, un bruit par image non
+        "ecart_logits": {"echelle_de_sortie": round(echelle, 5),
+                         "biais_par_classe": dict(zip(classes, (round(float(v), 3) for v in ecarts.mean(0)))),
+                         "ecart_type_par_classe": dict(zip(classes, (round(float(v), 3) for v in ecarts.std(0)))),
+                         "quadratique": round(float(np.sqrt((ecarts ** 2).mean())), 3)},
         "flottant": resume(confusion["flottant"]), "int8": resume(confusion["int8"]),
         "accord_flottant_int8": round(accord / len(test), 4), **vela,
         "budgets": {"mram_kib": cfg["budgets"]["mram_kib"], "mram_ok": vela["mram_kib"] <= cfg["budgets"]["mram_kib"],
@@ -113,7 +126,8 @@ def main():
     }
     if (out / "verify.json").exists():
         resultat["verify"] = json.loads((out / "verify.json").read_text())
-    (out / "result.json").write_text(json.dumps(resultat, indent=1, ensure_ascii=False), encoding="utf-8")
+    fichier = "result.json" if args.split == "test" else f"result_{args.split}.json"
+    (out / fichier).write_text(json.dumps(resultat, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: (v if k not in ("flottant", "int8") else {"top1": v["top1"], "moyenne_par_classe":
                       v["moyenne_par_classe"], "par_classe": v["par_classe"]}) for k, v in resultat.items()
                       if k != "verify"}, ensure_ascii=False), flush=True)

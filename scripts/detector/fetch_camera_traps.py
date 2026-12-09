@@ -41,9 +41,11 @@ BASE = "https://storage.googleapis.com/public-datasets-lila/missouricameratraps"
 METADONNEES = f"{BASE}/missouri_camera_traps_set1_1.21.json.zip"
 AGENT = "mountain-detector/0.1"
 LICENCE = "CDLA-Permissive-1.0"
-# Catégories du jeu qui sont des espèces du classifieur de l'équipe. L'écureuil du jeu (« red_squirrel ») n'y est
-# pas : son dossier est rangé avec les espèces du Panama, ce n'est sans doute pas l'écureuil roux d'Europe.
-ESPECES = {"roe_deer": "chevreuil", "wild_boar": "sanglier", "red_fox": "renard"}
+# Catégories du jeu qui sont des espèces de nos classifieurs (listes equipe5 et alpes10 de
+# configs/classifier_mobilenetv2.yaml). L'écureuil du jeu (« red_squirrel ») n'y est pas : son dossier est rangé
+# avec les espèces du Panama, ce n'est sans doute pas l'écureuil roux d'Europe. Le mouflon n'est dans aucune liste.
+ESPECES = {"roe_deer": "chevreuil", "wild_boar": "sanglier", "red_fox": "renard", "red_deer": "cerf",
+           "european_hare": "lievre"}
 
 
 def lire(adresse):
