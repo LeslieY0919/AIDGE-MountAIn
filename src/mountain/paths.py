@@ -37,13 +37,45 @@ def _find_root() -> Path:
 
 ROOT = _find_root()
 
+
+def _find_shared_root(root: Path) -> Path:
+    """Racine des dossiers lourds non versionnés (modèles, exports, artefacts, datasets, dépôts tiers).
+
+    ``$MOUNTAIN_SHARED_ROOT`` sinon, dans un worktree git (``.git`` est alors un fichier
+    ``gitdir: <dépôt principal>/.git/worktrees/<nom>``), le dépôt principal ; sinon ``root``.
+
+    Ainsi un worktree (un agent, une expérience) a son propre code et ses propres ``configs/``, mais
+    partage les modèles entraînés et les exports avec le dépôt principal au lieu de tout régénérer.
+    """
+    env = os.environ.get("MOUNTAIN_SHARED_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    git = root / ".git"
+    if git.is_file():
+        try:
+            ligne = git.read_text(encoding="utf-8").strip()
+        except OSError:
+            return root
+        if ligne.startswith("gitdir:"):
+            gitdir = Path(ligne[len("gitdir:"):].strip())
+            if not gitdir.is_absolute():
+                gitdir = (root / gitdir).resolve()
+            # <principal>/.git/worktrees/<nom> → <principal>
+            if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+                return gitdir.parent.parent.parent
+    return root
+
+
+#: Racine des dossiers lourds, partagée entre le dépôt principal et ses worktrees (voir ci-dessus).
+SHARED_ROOT = _find_shared_root(ROOT)
+
 # ------------------------------------------------------- dossiers globaux
 
 CONFIGS = ROOT / "configs"
 DATA = ROOT / "data"
-MODELS = ROOT / "models"
-EXPORTS = ROOT / "exports"
-ARTIFACTS = ROOT / "artifacts"
+MODELS = SHARED_ROOT / "models"
+EXPORTS = SHARED_ROOT / "exports"
+ARTIFACTS = SHARED_ROOT / "artifacts"
 CPP = ROOT / "cpp"
 SCRIPTS = ROOT / "scripts"
 DOCS = ROOT / "docs"
@@ -53,7 +85,7 @@ DOCS = ROOT / "docs"
 #: Images d'exemple versionnées, utilisées par les scripts de vérification.
 SAMPLES = DATA / "samples"
 #: Datasets de classification construits par ``scripts/classifier/build_dataset.py``.
-DATASETS = DATA / "datasets"
+DATASETS = SHARED_ROOT / "data" / "datasets"
 #: Dataset des 5 espèces (ex-``dataset_wildlife/``), arborescence ``train/`` + ``val/``.
 WILDLIFE_DATASET = DATASETS / "wildlife"
 
@@ -117,7 +149,7 @@ PIPELINE_CLASSIFIER_DNN = EXPORT_PIPELINE / "classifier_dnn"
 # ------------------------------------------------- carte et Ethos-U55
 
 #: Dépôts tiers clonés à côté du code, non versionnés.
-EXTERNAL = ROOT / "external"
+EXTERNAL = SHARED_ROOT / "external"
 #: Kit d'évaluation ML d'Alif (TFLM, Vela, exemples caméra et LCD), utilisé par
 #: ``scripts/board/build_img_class.sh``.
 MLEK = EXTERNAL / "alif_ml-embedded-evaluation-kit"
