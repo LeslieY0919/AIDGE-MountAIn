@@ -1,0 +1,74 @@
+# Plan de l'autopilote
+
+Ouvert le 2026-12-15. Tenu par le cerveau ; chaque jalon coché porte la mesure qui le prouve.
+
+## Objectif
+
+Gagner le défi MountAIn : la chaîne détection → classification la plus juste et la plus convaincante sur la carte,
+**sur les deux cœurs** comme le demande l'architecture (REQ-024/025/026), robuste sur le terrain, avec des chiffres
+mesurés et rejouables pour le rapport et la vidéo.
+
+Point de départ (configuration du 2026-12-09, mesurée par l'équipe sur la carte, HP seul) :
+
+| | Valeur | Étiquette |
+|---|---|---|
+| Détecteur MDv6-YOLOv10-c 416 × 416 | 59,0 ms, arène 1 217 184 o | MESURÉ |
+| Cadence de la chaîne | 7,8 à 8,3 img/s | MESURÉ |
+| Classifieur 10 espèces, 128 × 128, miroir | 7,1 ms par animal (deux inférences) | MESURÉ |
+| Chaîne complète, 586 images iNat | 79,9 % | MESURÉ (rejeu J-Link) |
+| Pièges photo Missouri, animaux retrouvés | 79,6 % | PC (int8, 416) |
+| Pièges photo, animaux de 24 à 48 px retrouvés | ≈ 50 % | PC (mesuré en 320, à refaire en 416) |
+| Pièges photo, images vides signalées | 23,7 % | PC |
+
+Points faibles à attaquer, par valeur : **petits animaux** (24–48 px), **un seul cœur** utilisé, **aucune mesure
+terrain** (vraie caméra, nuit, énergie), **faux positifs** sur images vides.
+
+## Jalons
+
+### J0 — Socle Windows reproduit (agent 01)
+
+- [ ] Modèles régénérés sur ce poste (détecteurs 416/320, jeu iNat alpes10, pièges photo, professeur, élève
+      distillé) — `C:/Dev/AIDGE/_setup/regenerer_modeles.sh`, journal `_setup/regen.log`.
+- [ ] Exports NPU de la configuration de référence (`sdk_eval_detector.py … --cls-range 16 --silu-table
+      --rescale-maxpool`, `sdk_export_classifier.py --clipping KL`), chiffres PC identiques à ceux du 2026-12-09
+      à ±0,5 point.
+- [ ] Firmware `cpp/pipeline_runner` compilé sous Windows (GCC 13.3), flashé par `carte.py flasher`, rejoué par
+      `replay_chain.py` : mêmes résultats que la référence TOSA, image par image.
+- [ ] Une commande unique « banc carte » (build + flash + rejeu + enregistrement dans `artifacts/mesures/`),
+      utilisable par tous les agents (REQ-028).
+
+Bloquant humain : installer SEGGER J-Link, brancher la carte sur PRG USB (J2), lancer une fois `tools-config` de
+SETOOLS avec la carte.
+
+### J1 — Les deux cœurs (agent 02)
+
+- [ ] Détecteur sur HP, classifieur sur HE (U55-128), boîtes échangées par mémoire partagée + MHU (REQ-024/025/026).
+- [ ] Découpage MRAM/SRAM des deux images, TOC à deux entrées, flash en une commande.
+- [ ] Mesure : cadence, latence de bout en bout, résultats identiques au HP seul sur le rejeu.
+- [ ] Pipelining : le HP détecte l'image n+1 pendant que le HE classe l'image n.
+
+### J2 — Petits animaux (agent 03)
+
+- [ ] Référence 416 refaite sur les animaux de 24 à 48 px (pièges photo).
+- [ ] Entrée non carrée 16:9 (moins de calcul perdu en bandes), puis montée en résolution permise par l'arène
+      (480, 512…) et par SRAM6–9 (`cpp/extended_sram`).
+- [ ] Tuiles / seconde passe sur zones (piste 9), seuil de confiance (0,25 contre 0,30).
+- [ ] Verdict chiffré par piste dans PISTES.md.
+
+### J3 — Classifieur et robustesse (agent 04)
+
+- [ ] Top-1 int8 ≥ 85 % sur alpes10 (aujourd'hui 83,8 %), sans perdre de vitesse sur le HE.
+- [ ] Robustesse nuit / infrarouge et flou : jeu d'essai sous licence libre, augmentation, mesure.
+- [ ] Rejet « inconnu » (seuil sur la marge) pour ne pas nommer une espèce hors liste.
+
+### J4 — Terrain (agent 05)
+
+- [ ] Banc caméra réel (images projetées sur écran devant la caméra, ou scènes réelles) : rappel et faux positifs.
+- [ ] Mode caméra (résolution, cadrage) adapté à l'entrée du détecteur (REQ-107).
+- [ ] Énergie (REQ-034) : mesure ou estimation sourcée, modes de veille.
+- [ ] Affichage LCD (REQ-021/022) et statistiques locales, prêts pour la vidéo.
+
+### En continu — Veille (agent 06)
+
+- Nouvelles pistes chiffrables, relecture des verdicts, rapport des écarts entre mesures, idées des articles et
+  des dépôts Alif / Aidge.
