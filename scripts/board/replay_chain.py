@@ -22,7 +22,7 @@ référence est le fichier écrit par ce script.
 
 Ce que la J-Link écrit : la SRAM du tampon d'image (``loadbin … noreset``), et un point d'arrêt matériel
 (``SetBP … H``), retiré à la fin. Rien n'est écrit en MRAM : le script refuse une adresse hors de la SRAM.
-Demande ``JLinkExe`` et ``arm-none-eabi-nm`` dans le PATH (``source scripts/board/env.sh``), et un firmware qui
+Demande J-Link Commander (``JLink.exe`` sous Windows, ``JLinkExe`` ailleurs) et ``arm-none-eabi-nm`` dans le PATH (``source scripts/board/env.sh``), et un firmware qui
 garde le domaine de débogage sous tension (PIPELINE_KEEP_DEBUG).
 
     python scripts/board/replay_chain.py --build build/pipeline_runner_hp --dataset data/datasets/inat/faune \\
@@ -33,7 +33,6 @@ garde le domaine de débogage sous tension (PIPELINE_KEEP_DEBUG).
 import argparse
 import json
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -42,7 +41,7 @@ import numpy as np
 
 from selftest_chain import decoder_resultat, disposition, symboles
 
-from mountain import chain
+from mountain import carte, chain
 from mountain.preprocess import board_box, board_view
 
 MRAM = 0x80000000   # début de la MRAM : aucune écriture au-delà
@@ -54,8 +53,7 @@ def session(device, commandes):
     with tempfile.NamedTemporaryFile("w", suffix=".jlink", delete=False) as f:
         f.write("\n".join(commandes) + "\nexit\n")
     try:
-        sortie = subprocess.run(["JLinkExe", "-NoGui", "1", "-device", device, "-if", "SWD", "-speed", "4000",
-                                 "-autoconnect", "1", "-CommandFile", f.name], capture_output=True, text=True).stdout
+        sortie = carte.jlink(device, Path(f.name), quoi="rejeu d'images (replay_chain.py)").stdout
     finally:
         Path(f.name).unlink()
     blocs = re.split(r"^J-Link>", sortie, flags=re.MULTILINE)[1:]
@@ -274,4 +272,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with carte.verrou("rejeu d'images (replay_chain.py)"):
+        main()

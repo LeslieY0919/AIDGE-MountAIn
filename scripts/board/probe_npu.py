@@ -27,6 +27,8 @@ import numpy as np
 
 from selftest_chain import lire, symboles
 
+from mountain import carte
+
 MAGIC = 0x50B0BE5D
 PAR_TENSEUR = 16   # ProbeTensor : adresse, hauteur, largeur, canaux
 
@@ -100,4 +102,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with carte.verrou("sondes du NPU (probe_npu.py)"):
+        sys.exit(main())
