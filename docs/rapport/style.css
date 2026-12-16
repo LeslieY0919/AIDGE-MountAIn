@@ -57,3 +57,13 @@ td { padding:1.4mm 2.5mm; border-bottom:.25mm solid var(--brume); vertical-align
 .plan .srcs { font-size:8.5pt; color:var(--roche); margin-top:6mm; }
 .note { font-size:8.5pt; color:var(--roche); }
 .redige h1 { font-size:22pt; } .redige figure { margin:2mm 0; } .redige .message { margin-bottom:5mm; font-size:12pt; }
+/* cycle 63 : chaîne en étapes, cartes problème → correctif */
+.etapes { display:flex; align-items:stretch; gap:2mm; margin:3mm 0 5mm; }
+.etapes .e { flex:1; background:var(--brume); border-radius:2mm; padding:2.5mm 2mm; text-align:center; font-size:9pt; font-weight:600; }
+.etapes .e.hp { background:var(--hp); color:#fff; } .etapes .e.he { background:var(--he); color:#fff; }
+.etapes .f { align-self:center; color:var(--roche); font-weight:700; }
+.trois { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4mm; margin:3mm 0; }
+.carte { background:var(--neige); border-top:1.2mm solid var(--hp); border-radius:2mm; padding:3mm 4mm; font-size:9pt; }
+.carte h3 { margin:0 0 1.5mm; font-size:10.5pt; } .carte p { margin:0 0 1.5mm; }
+.carte code { font-size:8pt; }
+.redige h2 { font-size:13pt; margin-bottom:2mm; }

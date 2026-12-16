@@ -32,7 +32,18 @@ E2E = dict(moy_ms=(320, "MESURÉ", "FAITS §1.1 REQ-003"), max_ms=(331, "MESURÉ
 CALCULES = {
     "69,7": "182,7 − 104 − 9 (reste du tour en scène vide)",
     "78,7": "215,6 − 104 − 9 − 23,9 (reste du tour avec 5 animaux)",
-    "2 866 576": "2 028 800 + 837 776 (MRAM HP + HE ; FAITS §1.2 REQ-005)",
+    "2 866 944": "2 028 880 + 838 064 (MRAM HP + HE, images v2)",
+}
+
+# Valeurs fournies par l'orchestrateur (cycle 63) et lues dans AGENTS.md « Bi-cœur », pas encore dans FAITS.md.
+# À reprendre dans FAITS.md par l'agent 06 ; le contrôle lexical les accepte en attendant.
+HORS_FAITS = {
+    "264 592": "arène du classifieur HE fond12 occupée, MESURÉ cycle 62 (AGENTS « Arène du classifieur HE »)",
+    "524 288": "arène réservée ACTIVATION_BUF_SZ 0x80000 (AGENTS)",
+    "258,0": "estimation de Vela de l'arène HE, Kio (AGENTS)",
+    "2 028 880": "image HP v2, MESURÉ cycle 61 (AGENTS « Correctif du magic périmé »)",
+    "838 064": "image HE v2, MESURÉ cycle 61 (AGENTS)",
+    "03": "préfixe du hachage a03cf446… de l'image HP v2",
 }
 
 
@@ -43,3 +54,19 @@ def v(t):
 def reste(cle):
     t = TOUR[cle]
     return round(v(t["tour_ms"]) - v(t["prepro_ms"]) - v(t["detecteur_ms"]) - v(t["recadrage_ms"]), 1)
+
+
+# --- Pages détecteur et classifieur (cycle 63) : toutes les valeurs viennent de FAITS.md ---
+# Coût / gain de la résolution 512 contre 416 : FAITS §2.1 et §3.1 (piste 4).
+GAIN_512 = dict(cadence_416=(8.8, "MESURÉ", "FAITS §2.1 ; §3.1 piste 4"), cadence_512=(5.4, "MESURÉ", "FAITS §2.1"),
+                rappel_416=(50.5, "PC", "FAITS §3.1 piste 4 (sous-jeu 150, 97 boîtes)"),
+                rappel_512=(62.9, "PC", "FAITS §3.1 piste 4 (sous-jeu 150, 97 boîtes)"))
+# Rappel du détecteur officiel en 320, 296 images : FAITS §4 (lignes --cls-range) et §1.1 REQ-018. PC.
+RAPPEL_QUANT = [("int8 brut", 82.8), ("+ plancher 8\n(--cls-floor)", 86.5),
+                ("+ --cls-range 16", 91.6), ("flottant", 93.2)]
+# Top-1 int8, 10 espèces, 1 862 imagettes de test : FAITS §2.2. PC. Nuit / IR : 201 images, FAITS §2.2.
+TOP1_TEST = [("g0\nrégénéré", 81.53), ("terrain03", 84.59), ("terrain05\n(abandonné)", 83.57),
+             ("fond11", 84.59), ("fond12", 83.73)]
+TOP1_NUIT = [("g0", 54.23), ("terrain03", 64.18), ("terrain05", 63.18)]
+# Rejet du fond, nombre de vides signalées avant / après : FAITS §3.1 (piste 30). PC.
+REJET_VIDES = [("fond11 · Missouri", 56, 11), ("fond12 · Missouri", 52, 17), ("fond12 · WSU", 29, 6)]

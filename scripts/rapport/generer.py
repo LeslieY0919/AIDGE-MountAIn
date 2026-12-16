@@ -17,6 +17,7 @@ import figures_style  # noqa: E402
 import schemas  # noqa: E402
 import donnees  # noqa: E402
 import figures_perf  # noqa: E402
+import figures_modeles  # noqa: E402
 import re  # noqa: E402
 
 ASSEMBLE = RAPPORT / "_assemble.html"
@@ -58,7 +59,7 @@ def verifier_faits():
         texte = re.sub(r"REQ-[\d, à/]+|0x[0-9A-Fa-f]+|\d{4}-\d\d-\d\d|§\s?[\d.]+|Figure \d|\d+ × \d+ px", " ", texte)
         for m in re.finditer(r"(?<![A-Za-z\-\d,.])\d+(?:[ \u00a0]\d{3})*(?:,\d+)?", texte):
             n = norm(m.group())
-            if (len(n) < 2 and "," not in n) or n in faits or n in donnees.CALCULES:
+            if (len(n) < 2 and "," not in n) or n in faits or n in donnees.CALCULES or n in donnees.HORS_FAITS:
                 continue
             manquants.append(n)
     if manquants:
@@ -100,11 +101,13 @@ def captures(prefixe: Path, pages: list[int]):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--captures", metavar="PREFIXE", help="ex. _captures/rapport-maquette (écrit PREFIXE-N.png)")
-    ap.add_argument("--pages", type=int, nargs="*", default=[1, 2, 3, 4, 5, 10, 6])
+    ap.add_argument("--pages", type=int, nargs="*", default=list(range(1, 17)))
     a = ap.parse_args()
     FIGURES.mkdir(parents=True, exist_ok=True)
     figures_perf.tour(FIGURES / "perf-tour.svg")
     figures_perf.resolutions(FIGURES / "perf-resolutions.svg")
+    for f in ("gain_cout", "quantification", "top1", "rejet"):
+        getattr(figures_modeles, f)(FIGURES / f"modeles-{f.replace('_', '-')}.svg")
     verifier_faits()
     assembler()
     for p in schemas.ecrire(FIGURES):

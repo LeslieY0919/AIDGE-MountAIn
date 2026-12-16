@@ -72,10 +72,10 @@ def carte_memoire():
     c += f'<rect x="60" y="76" width="300" height="270" rx="6" fill="{P["brume"]}" stroke="{P["roche"]}" stroke-width="1.5"/>'
     c += f'<rect x="60" y="90" width="300" height="86" fill="{P["hp"]}"/>'
     c += _t(210, 124, "Image HP — détecteur + code", 14, "white", "bold")
-    c += _t(210, 146, "≈ 2,03 Mo (2 028 800 o)", 12, "white")
+    c += _t(210, 146, "≈ 2,03 Mo (2 028 880 o)", 12, "white")
     c += f'<rect x="60" y="216" width="300" height="70" fill="{P["he"]}"/>'
     c += _t(210, 246, "Image HE — classifieur", 14, "white", "bold")
-    c += _t(210, 267, "≈ 0,84 Mo (837 776 o)", 12, "white")
+    c += _t(210, 267, "≈ 0,84 Mo (838 064 o)", 12, "white")
     c += _t(60, 72, "0x80008000", 12, P["hp"], "bold", "start")
     c += _t(60, 207, "0x80300000", 12, P["he"], "bold", "start")
     
@@ -89,12 +89,13 @@ def carte_memoire():
     c += f'<rect x="500" y="190" width="380" height="64" fill="{P["hp"]}" fill-opacity="0.85"/>'
     c += _t(690, 218, "Arène du détecteur (SRAM1)", 14, "white", "bold")
     c += _t(690, 238, "512 × 512 : 1 840 800 o occupés (MESURÉ)", 11.5, "white")
-    c += f'<rect x="500" y="278" width="380" height="50" fill="{P["he"]}" fill-opacity="0.85"/>'
-    c += _t(690, 308, "Arène du classifieur (HE)", 14, "white", "bold")
+    c += f'<rect x="500" y="274" width="380" height="58" fill="{P["he"]}" fill-opacity="0.85"/>'
+    c += _t(690, 300, "Arène du classifieur (HE)", 14, "white", "bold")
+    c += _t(690, 319, "264 592 o occupés sur 524 288 o réservés (MESURÉ)", 11, "white")
     c += _t(690, 176, "SRAM0 : 0x02340000 → 0x023B8280", 12, P["partage"], "bold")
     c += _fleche(360, 262, 500, 122, P["partage"], True)
     c += _fleche(360, 150, 500, 112, P["partage"], True)
-    c += _t(450, 385, "Sources : FAITS.md §1.2 et §2.1 ; arène 512 : MESURÉ, scène vide (carte). Arène du HE : à compléter.", 10, P["roche"])
+    c += _t(450, 385, "Sources : FAITS.md §1.2 et §2.1 ; arène 512 : MESURÉ, scène vide (carte). Arène du HE : MESURÉ, relue par J-Link (AGENTS « Bi-cœur »).", 10, P["roche"])
     return _svg(900, 400, c)
 
 
