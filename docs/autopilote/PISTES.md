@@ -44,6 +44,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 28 | 640 carré avec arène en SRAM6–9 | ⚪ | 03 | `exp/640-sram-etendue` |
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | ⚪ | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | ⚪ | 03 / 04 | `exp/seuil-fond` |
+| 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
 
 ---
 
@@ -424,6 +425,57 @@ affichée, énergie estimée (piste 18).
 *Valeur concours.* Haute : attaque FP visibles (vidéo) et rappel petits animaux, sans coût HP, cadence préservée par pipelining.
 
 *Agent / branche.* 03 (seuil) / 04 (classe fond) / `exp/seuil-fond`.
+
+---
+
+## 31. Nuit/IR : combien la chaîne y perd (J3, mesuré sur PC le 2026-12-16)
+
+*Méthode.* `scripts/bench/ventiler_nuit.py` : image « nuit/IR » si ≥ 97 % des pixels (1 sur 4) ont R, G, B à ±3 près
+(niveaux de gris) ; sinon « jour ». Chiffres **PC** (int8 TOSA 512 + `terrain03`, seuil 0,25), pas de carte.
+Contrôle visuel (`_captures/nuit-ir.png`, `_captures/banc-nuit.png`) : l'heuristique repère bien les images IR, mais
+elle classe aussi des images **de jour prises en noir et blanc** par les pièges Missouri (horodatage 6 h, 11 h) :
+« nuit/IR » veut dire « niveaux de gris », pas « de nuit ».
+
+| Jeu | Classe | Images | Animal retrouvé | Chaîne complète | Rappel 24–48 px | Vides signalées |
+|---|---|---|---|---|---|---|
+| Banc 586 (iNaturalist) | jour | 546 | 89,6 % (489) | 80,0 % (437) | – | – |
+| Banc 586 | nuit/IR | 40 | 97,5 % (39) | 85,0 % (34) | – | – |
+| ct150 (Missouri) | jour | 29 (9 avec animal, 20 vides) | 88,9 % (8/9 boîtes) | – | 66,7 % (2/3) | 25,0 % (5/20) |
+| ct150 | nuit/IR | 121 (92 avec animal, 29 vides) | 60,0 % (57/95 boîtes) | – | 52,2 % (24/46) | 17,2 % (5/29) |
+
+*Lecture.*
+- **Banc : aucune perte visible, et c'est trompeur.** Les 40 images IR sont presque toutes des blaireaux (26),
+  proches (côté médian 255 px contre 242 de jour) et bien éclairés par le flash IR : le banc ne dit rien des petits
+  animaux de nuit. 40 images : intervalle de confiance de ±10 points environ.
+- **ct150 : l'écart est dans les petits animaux et la distance** : 60 % de boîtes retrouvées de nuit (toutes tailles)
+  contre 89 % de jour, mais le jour ne compte que 9 images avec animal (8/9, 2/3 sur 24–48 px) : écart non
+  significatif. Les 24–48 px de nuit (24/46 = 52 %) sont à peine sous le global du jeu (53,1 %, 26/49) : **la chute
+  vient de la taille, pas de l'IR en soi** (les 24–48 px de jour sont 3 boîtes).
+- Images vides signalées : 17 % de nuit, 25 % de jour (5/29 et 5/20) : pas de dégradation de nuit.
+- Fragilité : ct150 est surtout nocturne (81 %) ; la comparaison jour/nuit n'y est pas équilibrée.
+
+*Leviers (gain POSÉ, rien de mesuré).*
+1. **Niveaux de gris à l'entraînement du classifieur** (agent 04) : `RandomGrayscale(p≈0,3)` plus bruit/contraste
+   faibles. Coût : un entraînement (~1 h GPU), aucun coût carte. Gain [POSÉ] : +3 à +6 points d'espèce juste sur images
+   IR. Mesure : top-1 int8 sur `alpes_nuit_jour` (jeu nuit 201 animaux, mais 6 espèces dont 4 absentes de jour) et sur
+   le test jour, sans perte jour > 1 point. Piste 16 a déjà donné 54,2 → 64,2 % de nuit avec `terrain03` ; ce levier
+   vise l'écart restant.
+2. **Calibration int8 avec images IR** (agents 03/04) : ajouter ~20 % d'IR aux 10 images de calibration du détecteur
+   et à celles du classifieur (`data/calibration/`). Coût : un export (minutes), aucun coût carte. Gain [POSÉ] :
+   quelques points de rappel 24–48 px de nuit, la quantification du détecteur étant déjà sensible (cf. AGENTS.md :
+   corrélation 0,56–0,86 sur les classes). Mesure : rappel ct150 nuit, avant/après, même seuil.
+3. **Jeu de mesure nuit équilibré** (agent 01) : au moins 100 images IR avec animal 24–48 px, jour et nuit appariés,
+   pour que le prochain verdict ait un intervalle de confiance exploitable. Sans coût de calcul ; condition des deux
+   autres leviers.
+
+*Jeux IR libres déjà présents.* `data/datasets/camera_traps/alpes_nuit_jour/` (sous-jeux jour/nuit alpes10 tirés de
+Missouri Camera Traps, CDLA-Permissive-1.0 : 201 animaux de nuit, 45 de jour, espèces nuit : cerf 68, sanglier 43,
+écureuil 38, renard 25, lièvre 14, chevreuil 13) ; `data/datasets/camera_traps/missouri/` (pièges, 32,7 % de vides) ;
+`data/datasets/fond_negatifs_2026-12-16/missouri_vide` (fonds Missouri, part d’IR non comptée). Absents : chamois, bouquetin, marmotte de nuit.
+
+*Valeur concours.* Moyenne à haute : démonstration de robustesse (REQ-031 est côté lumière) sans coût de cadence.
+
+*Agent / branche.* 04 (classifieur) / 03 (calibration) / 01 (jeu de mesure) ; `exp/nuit-ir`.
 
 ---
 
