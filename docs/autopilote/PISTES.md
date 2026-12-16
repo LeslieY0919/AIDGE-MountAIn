@@ -531,6 +531,12 @@ Aucun jeu suisse, autrichien ni alpin avec « empty » et licence compatible n'e
 - **−16 ne tient pas sur ces fonds** : gain moitié moindre, perte ×9. Pas d'adoption au firmware sans réentraînement avec des fonds forestiers (WSU vides, hors mesure) ; si un seuil, m ≈ 0 (−25 % de FP, −10 % d'animaux).
 - Réserves : étiquettes par séquence sans boîtes (« perdu » = image où toutes les boîtes animal sont rejetées, FP inclus) ; ~2–3 % de vides résiduels (planche `_captures/wsu-vides.png`) ; espèces américaines, pas alpines.
 
+
+*Verdict fond12 (cycle 50, PC ; négatifs WSU des sites d'entraînement, partage par site 60/40, évaluation sur 250 vides + 132 cervidés de sites tenus à l'écart, détecteur flottant 512).*
+- Export MAX `exports/npu/fond12-2026-12-16-he/` (MRAM 683,3 Kio, Vela HE 6,11 ms) : top-1 int8 83,7 % (85,0 % avec miroir, celui du firmware) ; KL : 84,1 % / 85,3 %.
+- **m = −8 retenu** (MAX, miroir) : vides WSU 29 → 6 (−79 %), Missouri 229 : 52 → 17 (−67 %), cervidés perdus 6/94 (6 %), banc 7/528 (1,3 %). `fond11` au même m : WSU 29 → 23 (−21 %). m = −16 échoue de peu (cervidés 10/94 = 10,6 %) ; KL passe à m = 0 (6, 19, 6/94, 6/528).
+- Réserves : n petit (94 cervidés, 29 vides signalés), « perdu » = toutes boîtes rejetées (FP inclus), cervidés américains ; `fond11` ne perd que 9/94 à −16 sur ces sites (19 % sur les 900 : forte variance entre sites). Non mesuré sur carte ; le firmware ne lit pas encore la marge.
+
 ---
 
 *Verdict (cycle 47, carte) : **adoptée, carte**.* `fond11` sur le HE, règle `c = (a+b)>>1`, rejet si `c[fond] − max(c[espèces]) ≥ −16`, est le classifieur par défaut du bi-cœur 512 (HP `eaddcff7…`, HE `52c0d8e1…`). Rejeu 48 images : décisions de rejet et espèces identiques à la référence TOSA sur 58/58 boîtes (1 rejetée). Surcoût nul à la précision de la mesure : scène vide 182,7 ms contre 183 ms (5,4 img/s) ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, classification HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0 (MESURÉ). MRAM : HP 2 028 800 o, HE 837 632 o. Réserves : seuil réglé sur 10 fausses détections ; fonds alpins réels non mesurés ; masquage LCD non vu à l'écran.

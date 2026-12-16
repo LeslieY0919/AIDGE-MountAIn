@@ -24,11 +24,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--brut", type=Path, default=Path("artifacts/res/wsu-lynx-fond11-brut.json"))
     ap.add_argument("--m", type=int, nargs="+", default=[-32, -24, -16, -8, 0])
+    ap.add_argument("--liste", type=Path, help="JSON à clé « images » : ne garde que ces images (sites tenus à l'écart)")
+    ap.add_argument("--tout-vide", action="store_true", help="toutes les images sont des vides (Missouri 229)")
     ap.add_argument("--out", type=Path, default=Path("artifacts/res/wsu-lynx-fond11-rejet.json"))
     a = ap.parse_args()
     lignes = json.loads(a.brut.read_text(encoding="utf-8"))["lignes"]["0.25"]
+    if a.liste:
+        garder = {x.replace("\\", "/") for x in json.loads(a.liste.read_text(encoding="utf-8"))["images"]}
+        lignes = [l for l in lignes if l["image"].replace("\\", "/") in garder]
     res = {}
-    for nom, filtre in (("vides", lambda l: l["categorie"] == "empty"), ("animaux", lambda l: l["categorie"] != "empty")):
+    vide = (lambda l: True) if a.tout_vide else (lambda l: l["categorie"] == "empty")
+    for nom, filtre in (("vides", vide), ("animaux", lambda l: not vide(l))):
         sel = [l for l in lignes if filtre(l)]
         an = lambda l: [d for d in l["resultats"] if d["classe"] == "animal"]
         sans = sum(bool(an(l)) for l in sel)

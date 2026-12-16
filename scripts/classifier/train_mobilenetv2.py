@@ -207,7 +207,7 @@ def main():
         especes.append("fond")
         for x in json.loads((args.fond / "manifeste.json").read_text(encoding="utf-8"))["imagettes"]:
             ligne = (args.fond / x["fichier"], (0.0, 0.0, 128.0, 128.0), nb_especes)
-            ensembles[x["ensemble"]] += [ligne] * (args.fond_rep if x["ensemble"] == "train" and x["source"] == "missouri_detecteur" else 1)
+            ensembles[x["ensemble"]] += [ligne] * (args.fond_rep if x["ensemble"] == "train" and x["source"] in ("missouri_detecteur", "wsu_detecteur") else 1)
     effectifs = {k: np.bincount([c for _, _, c in v], minlength=len(especes)).tolist() for k, v in ensembles.items()}
     print(f"{nom} : entrée {taille}, classes {especes}, effectifs {effectifs}", flush=True)
 
