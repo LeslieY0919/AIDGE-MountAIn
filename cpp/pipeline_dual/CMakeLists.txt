@@ -74,12 +74,34 @@ const uint32_t g_dual_feed_image_len = ${FEED_BYTES}u;
         set(DUAL_FEED_DEFINES DUAL_SELFTEST_FEED=1)
         message(STATUS "Alimentation d'essai : ${DUAL_SELFTEST_IMAGE} (${FEED_BYTES} octets)")
     endif()
+    # Noms des espèces pour l'affichage (REQ-022) : le HP n'embarque pas le classifieur, on en recopie la liste
+    # kClasses depuis son model_io.hpp. Sans option, le LCD affiche « #<n° d'espèce> ».
+    set(DUAL_SPECIES_DIR "" CACHE PATH "generated/ du classifieur (HE) : source des noms d'espèces affichés par le HP")
+    set(SPECIES_LIST "")
+    if (DUAL_SPECIES_DIR)
+        file(READ ${DUAL_SPECIES_DIR}/model_io.hpp SPECIES_IO)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DUAL_SPECIES_DIR}/model_io.hpp)
+        if (SPECIES_IO MATCHES "kClasses\\[[0-9]+\\] = \\{([^}]*)\\}")
+            set(SPECIES_LIST "${CMAKE_MATCH_1}")
+        else()
+            message(FATAL_ERROR "kClasses introuvable dans ${DUAL_SPECIES_DIR}/model_io.hpp")
+        endif()
+    endif()
+    if (NOT SPECIES_LIST)
+        set(SPECIES_LIST "\"\"")   # tableau jamais vide ; un nom vide s'affiche « #<n°> »
+    endif()
+    file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/dual_species_names.hpp @ONLY CONTENT
+"// Noms des espèces affichés par le HP, générés par CMake (DUAL_SPECIES_DIR). Ne pas modifier.
+#pragma once
+constexpr const char* kDualSpeciesNames[] = {@SPECIES_LIST@};
+constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / sizeof kDualSpeciesNames[0]);
+")
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
                 dual_hp_publish.cpp ${DUAL_FEED_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
-        INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR}
+        INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
         DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
     set(DUAL_TARGET pipeline_dual_hp)
 else()

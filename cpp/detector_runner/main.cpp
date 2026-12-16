@@ -20,6 +20,10 @@
 #include <cstring>
 
 #include "dual_chain.hpp"   // bi-cœur : cpp/pipeline_dual/
+#include "dual_shared.hpp"
+#include "dual_species_names.hpp"   // généré par CMake (DUAL_SPECIES_DIR)
+#else
+struct Species;   // espèce rendue par le HE : seulement en bi-cœur, draw_frame reçoit alors nullptr
 #endif
 
 #ifndef DETECTION_MAX_DET
@@ -134,8 +138,9 @@ void draw_stats(float fps) {
     display::draw_text(fb, 8, 4 + display::text_height(2), text, 2, display::rgb565(180, 180, 180), bg);
 }
 
-// L'image vue par le modèle, puis une boîte et un libellé « classe score » par détection (REQ-021, REQ-022).
-void draw_frame(const uint8_t* rgb, const yolov10::Detection* dets, int count) {
+// L'image vue par le modèle, puis une boîte et un libellé par détection (REQ-021, REQ-022) : « classe score », ou
+// « espèce score » quand `species` (une entrée par détection, class_id < 0 = pas classée) en donne une.
+void draw_frame(const uint8_t* rgb, const yolov10::Detection* dets, int count, const Species* species = nullptr) {
     static const display::Pixel kColours[] = {display::rgb565(0, 220, 0), display::rgb565(255, 160, 0),
                                               display::rgb565(0, 160, 255)};
     const display::Framebuffer fb = board::framebuffer();
@@ -156,6 +161,14 @@ void draw_frame(const uint8_t* rgb, const yolov10::Detection* dets, int count) {
         display::draw_rect(fb, x1, y1, x2, y2, 3, colour);
         char label[40];
         snprintf(label, sizeof label, "%s %d%%", P::kClasses[d.class_id], static_cast<int>(d.score * 100.0f + 0.5f));
+#ifdef DUAL_PUBLISH
+        if (species && species[i].class_id >= 0) {
+            const int sp = species[i].class_id;
+            const char* name = sp < kDualSpeciesCount && kDualSpeciesNames[sp][0] ? kDualSpeciesNames[sp] : nullptr;
+            if (name) snprintf(label, sizeof label, "%s %d%%", name, static_cast<int>(species[i].score * 100.0f + 0.5f));
+            else snprintf(label, sizeof label, "#%d %d%%", sp, static_cast<int>(species[i].score * 100.0f + 0.5f));
+        }
+#endif
         // Libellé au-dessus de la boîte, ou juste dedans si elle touche le haut de l'image
         const int ty = y1 - display::text_height(1) >= y0 ? y1 - display::text_height(1) : y1 + 3;
         display::draw_text(fb, x1, ty, label, 1, display::rgb565(0, 0, 0), colour);
@@ -256,7 +269,15 @@ int main() {
         }
 #endif
 
+#ifdef DUAL_PUBLISH
+        // Décalage assumé d'un tour (pipelining T8) : on affiche sur l'image courante les boîtes ET les espèces de la
+        // dernière image terminée par le HE, g_chain (image N-1 en régime établi), cohérentes entre elles. Les boîtes
+        // de l'image courante n'ont pas encore d'espèce. Tant qu'aucune espèce n'est revenue, g_chain ne porte que des
+        // boîtes (species[i].class_id = -1) : seule la boîte est dessinée. Aucune mémoire de plus : g_chain existe déjà.
+        draw_frame(rgb, g_chain.dets, g_chain.detections > 0 ? g_chain.detections : 0, g_chain.species);
+#else
         draw_frame(rgb, g_detections, count > 0 ? count : 0);
+#endif
         const uint64_t t4 = board::cycles();
 
         // Cadence du tour complet, capture comprise, lissée sur quelques images
@@ -277,9 +298,16 @@ int main() {
         // À 115 200 bauds, la console coûte environ 1 ms pour 12 caractères : une image sur 16 seulement
         if (frame % 16 != 0) continue;
         printf("image %" PRIu32 " : %.1f img/s, caméra %" PRIu32 " ms, prétraitement %" PRIu32 " ms, NPU %" PRIu32
-               " ms, décodage %" PRIu32 " us, affichage %" PRIu32 " ms, %d détection(s)\n",
+               " ms, décodage %" PRIu32 " us, affichage %" PRIu32 " ms, %d détection(s)",
                frame, static_cast<double>(fps), g_stats.capture_ms, g_stats.preprocess_ms, g_stats.npu_ms,
                g_stats.decode_us, g_stats.draw_ms, count);
+#ifdef DUAL_PUBLISH
+        // Bi-cœur (REQ-023), sur la même ligne : classification HE (dernière image terminée), aller-retour HP-HE,
+        // latence de bout en bout, attentes du HP
+        printf(", HE %" PRIu32 " us, rtt %" PRIu32 " us, e2e %" PRIu32 " us, stalls %" PRIu32, g_chain.classify_us,
+               g_dual.rtt_us, g_dual.e2e_us, g_dual.hp_stalls);
+#endif
+        printf("\n");
         for (int i = 0; i < count; ++i) {
             const yolov10::Detection& d = g_detections[i];
             printf("  %-8s %3d%%  [%4d, %4d, %4d, %4d]\n", P::kClasses[d.class_id],
