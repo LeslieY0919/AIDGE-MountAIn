@@ -402,6 +402,57 @@ Résultat attendu : une entrée `HP_APP` de la taille du `.mram.bin`, et `M55-HP
   dans [notes/questions-ouvertes.md](../notes/questions-ouvertes.md).
 - **Pour changer de modèle**, flasher l'autre `.mram.bin` de la même façon.
 
+### Bi-cœur : détecteur sur HP, classifieur sur HE
+
+Architecture décidée (REQ-024/025/026) : `cpp/pipeline_dual/` produit deux images, une par cœur. Le HP détecte,
+recadre et publie les imagettes dans une zone partagée ; le HE classe et rend les espèces. Le pipelining (T8)
+superpose la détection de l'image N+1 à la classification de l'image N. Faits mesurés : [AGENTS.md](../AGENTS.md)
+(section « Bi-cœur »).
+
+```sh
+source scripts/board/env.sh
+# 1. Compiler les deux images (même dossier de sources, deux builds)
+cmake -S cpp/pipeline_dual -B build/pipeline_dual_hp -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
+    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/ref-win-2026-12-16-detecteur-416/generated
+cmake --build build/pipeline_dual_hp -j8        # -> pipeline_dual_hp.mram.bin, .axf
+cmake -S cpp/pipeline_dual -B build/pipeline_dual_he -G Ninja -DALIF_SUBSYSTEM=HE -DTARGET_BOARD=AppKit-e7 \
+    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/orch-02-2026-12-16-dual-he-classifieur-generated
+cmake --build build/pipeline_dual_he -j8        # -> pipeline_dual_he.mram.bin, .axf
+# 2. Contrôle : aucun recouvrement entre les deux images, et MRAM dans les bornes de carte.py
+python scripts/board/dual_mem_check.py --hp build/pipeline_dual_hp/pipeline_dual_hp.axf \
+    --he build/pipeline_dual_he/pipeline_dual_he.axf
+# 3. Flasher les deux images, HE à l'adresse 0x80300000 (TOC à deux entrées écrite par carte.py)
+python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_hp.mram.bin \
+    --he build/pipeline_dual_he/pipeline_dual_he.mram.bin@0x80300000 --note "<branche, but>"
+```
+
+- Ne jamais passer par `flash_mram.sh` : il écrit une image unique et remplacerait les deux cœurs.
+- `dual_mem_check.py` échoue sur un recouvrement de sections ALLOC hors `.bss.dual_shared`, qui doit tomber à la
+  même adresse dans les deux images. Les TCM sont exemptées : elles sont locales à chaque cœur.
+- **Lire `g_dual` et `g_stats` par la J-Link** (sans geste sur la carte) : `selftest_chain.lire` lit des zones
+  mémoire par `JLink` sur le cœur HP (`AE722F80F55D5_HP`). Les symboles viennent de `pipeline_dual_hp.axf`.
+  Zones utiles : `g_dual` (0x80 o : `hp_boot`, `he_ready`, `he_served`, `rtt_us`, compteurs `hp_*`, `e2e_us`),
+  `g_stats` (0x28 o), `g_dual_drain` (4 o). Exemple jetable, à adapter :
+
+  ```python
+  import sys, struct
+  sys.path.insert(0, 'scripts/board'); sys.path.insert(0, 'src')
+  from selftest_chain import lire, symboles
+  s = symboles('build/pipeline_dual_hp/pipeline_dual_hp.axf')
+  zones = [('dual', s['g_dual'][0], 0x80), ('stats', s['g_stats'][0], 0x28)]
+  for r in lire('AE722F80F55D5_HP', zones, repetitions=2, pause_ms=3000):
+      print(struct.unpack_from('<%dI' % (0x80 // 4), r['dual']))
+  ```
+
+  La zone `g_dual` est en NOLOAD : elle n'est ni copiée ni mise à zéro au démarrage. `dual_hp_boot.cpp` remet à
+  zéro tous ses compteurs avant `main()` ; une lecture avant ce point ou après un reflash partiel donne des
+  valeurs aléatoires.
+- **Rejeu des images sur la carte** : `scripts/board/replay_chain.py --build build/pipeline_dual_hp --axf pipeline_dual_hp.axf`
+  (le HP est arrêté par la J-Link, `g_dual_drain` est posé pour que `g_chain` soit complet). Le résultat se compare à la
+  référence `exports/npu/ref-win-2026-12-16-replay50.json` ; le rejeu ne donne pas de temps de bout en bout
+  représentatifs.
+- La carte mémoire, les adresses et les tailles des deux images sont dans [AGENTS.md](../AGENTS.md), section « Bi-cœur ».
+
 ## 6. Ce qu'on voit sur la carte
 
 D'après le code de l'exemple (`examples/mobilenetv2/main.cpp`) :

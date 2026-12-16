@@ -314,6 +314,35 @@ référence avec Aidge. Le fork fixe `tosa-tools==2026.5.0` ; l'image a la 2026.
 sur quatre exports identiques (2026-11-19), Python s'est arrêté sur `Segmentation fault` pendant la quantification ;
 la même commande, relancée, a abouti.
 
+## Bi-cœur : détecteur sur HP, classifieur sur HE
+
+Mesures et faits du 2026-12-16 (`cpp/pipeline_dual/`, `cpp/dual_mailbox/`). Marche à suivre et commandes :
+[docs/GUIDE_CARTE.md](docs/GUIDE_CARTE.md#bi-cœur--détecteur-sur-hp-classifieur-sur-he) (§5). Images de référence
+archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
+
+- **Carte mémoire** (adresses vues par le SDK, deux images flashées par `carte.py flasher`) :
+  - HP : MRAM `0x80008000`, 1 982 608 o (`pipeline_dual_hp.mram.bin`, détecteur 416).
+  - HE : MRAM `0x80300000`, 836 368 o (`pipeline_dual_he.mram.bin`, classifieur).
+  - Zone partagée HP/HE : SRAM0 de `0x02340000` à `0x023B8280`, soit 492 160 o (`.bss.dual_shared`, section NOLOAD,
+    même adresse dans les deux images). La région du lien `dual_shared.ld` va jusqu'à 768 Kio. L'écriture du HP
+    jusqu'à `0x023B8280` est observée sans erreur, mais sans test dédié (à confirmer si la zone doit grossir).
+- **Piège** : la zone partagée est NOLOAD, donc ni copiée ni mise à zéro au démarrage. Toute valeur qui n'est pas
+  initialisée au boot par `cpp/pipeline_dual/dual_hp_boot.cpp` (constructeur, avant `main()`) est aléatoire
+  (premier relevé T8 incohérent, corrigé le 2026-12-16). Initialiser chaque compteur explicitement.
+- **Latence d'un aller-retour HP ↔ HE** (T4, firmware d'essai `DUAL_TRIAL=ON`, commit `0e1abae`,
+  `artifacts/mesures/20261216-042648-bi-coeur.json`, MESURÉ) : 1 000 allers-retours, 0 erreur, 0 délai ; latence
+  moyenne 3,7 µs (min 3,5, max 4,0 µs), scrutation de la boîte aux lettres.
+- **Pipelining (T8, double tampon, MESURÉ, `artifacts/mesures/20261216-055818-bi-coeur.json`)** :
+  - scène vide : tour de 112 ms (capture 33 ms, détecteur 59 ms), soit 8,8 img/s, contre 7,8 à 8,3 img/s pour le HP
+    seul ; `hp_stalls` = 0, `hp_stall_us_max` = 0, `hp_dropped` = 0. Le HE ne bloque plus le HP.
+  - latence de bout en bout `e2e_us` : 117 ms en moyenne, 131 ms au plus, sur 3 images avec animaux vues en direct
+    (REQ-003 : ≤ 1 000 ms). Non mesurée sur les cas 0 et 5 animaux.
+  - classification HE : 46,5 ms (`rtt_us`) ; recadrage HP : 4,7 ms (`hp_crop_us`).
+  - rejeu des 48 images (`replay_chain.py --axf`, HP arrêté par la J-Link) : 58 détections, aucune boîte ni espèce
+    différente de la référence `exports/npu/ref-win-2026-12-16-replay50.json` ; rappel 0,8958, chaîne 0,8125. Les temps
+    du rejeu ne valent rien (le HP est arrêté).
+  - Le pipelining ajoute un tour de latence à l'affichage de l'espèce (réponse du HE lue à l'image suivante).
+
 ## Opérations à faire valider
 
 Les opérations suivantes modifient la carte et doivent être validées par l'utilisateur avant exécution :
