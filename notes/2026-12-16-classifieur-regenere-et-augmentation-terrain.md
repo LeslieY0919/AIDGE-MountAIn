@@ -19,7 +19,22 @@ faible contraste/luminosité, bruit. Le nom du run reçoit `_nuit`. Vérificatio
 Commande prête (GPU libre, un seul entraînement) :
 `python scripts/classifier/train_mobilenetv2.py --ema 0.999 --mixup 0.2 --distiller alpes10_prof_convnext_tiny_192_g0 --terrain 0.3 --epochs 60`
 (reprendre les valeurs d'EMA et de mixup de `6-eleve.log`), puis export KL et comparaison à 81,5 / 83,8 %.
-Non lancé ici : le GPU est resté à la disposition de la suite, et la comparaison sur le sous-jeu nuit exige le jeu ci-dessous.
+**Lancé et mesuré (cycle 4)** : `alpes10_mobilenetv2_050_128_ema_mix_kd_terrain03_g0` (`--name` explicite, sortie
+distincte de l'élève ; mêmes réglages que l'élève, 60 époques, graine 0, taille 128, `--terrain 0.3`), en 7 min environ.
+Journal : `artifacts/classifieur-terrain03-2026-12-16.log`.
+
+PTQ de l'élève actuel (1 862 imagettes de test, cible HE, sur CPU) :
+
+| Variante | Calibration | Top-1 int8 | Flottant (ONNX) |
+|---|---|---|---|
+| KL | 40 par espèce | **81,5 %** | 85,6 % |
+| KL | 100 par espèce | 81,2 % | 85,6 % |
+| MSE | 40 par espèce | 80,8 % | 85,6 % |
+| sans écrêtage (MAX) | 40 par espèce | 79,3 % | 85,6 % |
+
+Avec la meilleure variante (KL, 40), le modèle `_terrain03` fait **84,6 %** en int8 (85,4 % en flottant ONNX), soit
++3,1 points en int8 sur le même test. Mesures : `classifieur-ptq` et `classifieur-terrain03` dans
+`artifacts/mesures/`. Le test nuit (sous-jeu IR) n'est pas fait : il reste à constituer.
 
 ## Source nuit / IR
 
