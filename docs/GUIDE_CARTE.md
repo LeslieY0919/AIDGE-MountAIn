@@ -437,6 +437,11 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
 - Ne jamais passer par `flash_mram.sh` : il écrit une image unique et remplacerait les deux cœurs.
 - `dual_mem_check.py` échoue sur un recouvrement de sections ALLOC hors `.bss.dual_shared`, qui doit tomber à la
   même adresse dans les deux images. Les TCM sont exemptées : elles sont locales à chaque cœur.
+- **Lecture réutilisable** : `python scripts/board/lire_dual.py --axf <pipeline_dual_hp.axf> --n 40 --pause-ms 400
+  [--sortie x.json]` (verrou pris) lit à chaud `g_dual`, `g_stats` et `g_chain`, et rend en JSON moyenne/min/max de
+  `e2e_us`, `rtt_us`, classification HE, recadrage, tour, img/s, plus `hp_stalls`, `hp_dropped` et les espèces. Une valeur
+  par réponse du HE ; sans animal `e2e_us` n'est pas défini. Chiffres de la config finale 512 + terrain03 : 0 animal, tour
+  183 ms, 5,39 img/s ; 5 animaux (variante selftest), e2e 320 ms en moyenne et 331 ms au plus, 4,58 img/s (voir AGENTS.md).
 - **Lire `g_dual` et `g_stats` par la J-Link** (sans geste sur la carte) : `selftest_chain.lire` lit des zones
   mémoire par `JLink` sur le cœur HP (`AE722F80F55D5_HP`). Les symboles viennent de `pipeline_dual_hp.axf`.
   Zones utiles : `g_dual` (0x80 o : `hp_boot`, `he_ready`, `he_served`, `rtt_us`, compteurs `hp_*`, `e2e_us`),

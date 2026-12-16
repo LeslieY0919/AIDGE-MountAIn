@@ -1,0 +1,89 @@
+"""Lecture par la J-Link du bi-cœur en marche (g_dual, g_stats, g_chain du HP) : N lectures espacées -> JSON.
+
+    source scripts/board/env.sh
+    python scripts/board/lire_dual.py --axf artifacts/firmware/<dossier>/pipeline_dual_hp.axf --n 40 --pause-ms 400
+
+La carte n'est pas arrêtée (lecture à chaud) ; le verrou de la carte est pris pour la durée de la lecture.
+Chaque lecture donne la dernière valeur de `e2e_us`, `rtt_us`, etc. : on ne garde que les lectures où `hp_collected`
+a changé (une valeur par réponse du HE), pour ne pas compter deux fois la même image. Sans animal, le HE n'est jamais
+sollicité : `e2e_us` n'est alors pas mis à jour (valeur du dernier animal, ou 0) et est rapporté à part.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from selftest_chain import decoder_resultat, lire, symboles  # noqa: E402
+
+from mountain import carte  # noqa: E402
+
+DUAL = "magic version hp_boot he_ready sync_mode he_arena he_served rtt_us patch_side crop_margin".split()
+STATS = "frame capture_ms preprocess_ms npu_ms decode_us draw_ms loop_ms fps_x10 detections arena_used".split()
+HP = "hp_posted hp_collected hp_stalls hp_stall_us_max e2e_us e2e_us_max hp_crop_us hp_dropped".split()
+NB, LOGITS = 5, 16
+
+
+def resume(valeurs):
+    return {"moyenne": round(statistics.fmean(valeurs), 2), "min": min(valeurs), "max": max(valeurs), "n": len(valeurs)} if valeurs else None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--axf", type=Path, required=True, help="pipeline_dual_hp.axf du firmware flashé (symboles)")
+    ap.add_argument("--n", type=int, default=40, help="nombre de lectures")
+    ap.add_argument("--pause-ms", type=int, default=400)
+    ap.add_argument("--sortie", type=Path, help="fichier JSON de sortie (sinon stdout)")
+    ap.add_argument("--quoi", default="lecture g_dual/g_stats/g_chain")
+    a = ap.parse_args()
+    s = symboles(a.axf)
+    zones = [("dual", s["g_dual"][0], 0x60), ("stats", s["g_stats"][0], 0x28), ("chain", s["g_chain"][0], s["g_chain"][1])]
+    with carte.verrou(a.quoi, attente=900):
+        lectures = lire("AE722F80F55D5_HP", zones, repetitions=a.n, pause_ms=a.pause_ms)
+    rows = []
+    for r in lectures:
+        d = struct.unpack_from("<24I", r["dual"])
+        row = dict(zip(DUAL, d[:10]))
+        row.update(dict(zip(HP, d[16:24])))
+        row.update(dict(zip(STATS, struct.unpack("<10I", r["stats"]))))
+        row["chain"] = decoder_resultat(r["chain"], 0, NB, LOGITS)
+        rows.append(row)
+    # une valeur par réponse du HE
+    vues, uniques = set(), []
+    for row in rows:
+        if row["hp_collected"] not in vues:
+            vues.add(row["hp_collected"])
+            uniques.append(row)
+    der = rows[-1]
+    ch = der["chain"]
+    n = ch["detections"]
+    sortie = {
+        "firmware_axf": str(a.axf), "lectures": len(rows), "reponses_distinctes": len(uniques),
+        "images_couvertes": rows[-1]["frame"] - rows[0]["frame"],
+        "e2e_us": resume([u["e2e_us"] for u in uniques if u["e2e_us"]]),
+        "e2e_us_max_firmware": der["e2e_us_max"],
+        "rtt_us": resume([u["rtt_us"] for u in uniques if u["rtt_us"]]),
+        "classification_he_us": resume([u["chain"]["classifieur_us"] for u in uniques if u["chain"]["classifieur_us"]]),
+        "recadrage_hp_us": resume([u["hp_crop_us"] for u in uniques if u["hp_crop_us"]]),
+        "tour_ms": resume([r["loop_ms"] for r in rows if r["loop_ms"]]),
+        "img_s": resume([r["fps_x10"] / 10 for r in rows if r["fps_x10"]]),
+        "detecteur_ms": resume([r["npu_ms"] for r in rows if r["npu_ms"]]),
+        "hp_stalls": der["hp_stalls"], "hp_stall_us_max": der["hp_stall_us_max"], "hp_dropped": der["hp_dropped"],
+        "hp_posted": der["hp_posted"], "hp_collected": der["hp_collected"], "he_served": der["he_served"],
+        "detections_derniere_image": n,
+        "especes_derniere_image": [(int(ch["especes"][i]), round(float(ch["scores_especes"][i]), 3)) for i in range(min(n, NB))],
+        "boites_derniere_image": [[round(float(x), 1) for x in ch["boites"][i]] for i in range(min(n, NB))],
+    }
+    texte = json.dumps(sortie, ensure_ascii=False, indent=1)
+    if a.sortie:
+        a.sortie.write_text(texte, encoding="utf-8")
+    print(texte)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

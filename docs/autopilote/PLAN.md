@@ -52,10 +52,10 @@ SETOOLS avec la carte.
       T6 mesurée sur carte (2026-12-16, séquentielle : 48 images identiques au HP seul) ; T7 : 586 images rejouées (MESURÉ, 2026-12-16) : animal retrouvé 91,5 %, chaîne 77,8 %, 48 images communes identiques au rejeu 48 ; comparaison à la référence TOSA 600 en attente (agent 01).
 - [x] Découpage MRAM/SRAM des deux images, TOC à deux entrées, flash en une commande (`dual_mem_check.py`,
       `carte.py flasher --hp … --he …@0x80300000`, 2026-12-16).
-- [ ] Mesure : cadence, latence de bout en bout, résultats identiques au HP seul sur le rejeu. Cadence mesurée
-      (8,8 img/s, scène vide, contre 7,8–8,3 pour le HP seul) ; rejeu identique sur 48 images (58 détections) ;
-      e2e 117 ms (131 ms au plus) sur 3 images vues en direct seulement. Reste : e2e en direct pour 0 et 5 animaux (carte reprise par 01
-      avant la mesure, à refaire après reflash T8).
+- [x] Mesure : cadence, latence de bout en bout, résultats identiques au HP seul sur le rejeu. T8 416 : 8,8 img/s
+      (HP seul 7,8–8,3), rejeu identique sur 48 images. Config finale 512 + terrain03 (2026-12-16, MESURÉ, `lire_dual.py`) :
+      0 animal 183 ms/tour, 5,39 img/s, `e2e_us` non défini sans animal ; 5 animaux (selftest) e2e 320 ms en moyenne,
+      331 ms au plus, 4,58 img/s, `hp_stalls` 0, espèces identiques à la référence TOSA. REQ-003 tenue.
 - [x] Pipelining : le HP détecte l'image n+1 pendant que le HE classe l'image n (T8, double tampon, `hp_stalls` = 0).
 
 ### J2 — Petits animaux (agent 03)

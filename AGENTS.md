@@ -349,7 +349,25 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
   - Chiffres carte du 512 (MESURÉ, scène vide, `bicoeur-512-terrain03-2026-12-16`) : tour 182 ms (détecteur 104 ms), **5,4 img/s**
     contre 8,8 en 416 (−39 %) ; arène occupée 1 840 800 o ; `hp_stalls` et `hp_dropped` à 0. Rejeu de 48 images : 0 octet de
     différence avec la référence TOSA 512 + terrain03. REQ-003 et REQ-006 tenues. Gain 24–48 px (+12,4 points) attesté sur PC
-    seulement ; `e2e_us` avec animaux pas encore mesuré (variante `selftest/` de l'archive, image d'essai 512 à 5 détections).
+    seulement.
+  - **Latence 0 / 5 animaux (MESURÉ le 2026-12-16, `scripts/board/lire_dual.py`, 40 lectures J-Link à chaud chacune,
+    `artifacts/mesures/20261216-1115*-bi-coeur.json`)** :
+
+    | | 0 animal (images par défaut, scène vide) | 5 animaux (variante `selftest/`, HP `82fda458…`) |
+    |---|---|---|
+    | tour / cadence | 183 ms / 5,39 img/s | 216 ms / 4,58 img/s |
+    | détecteur | 104 ms | 104,9 ms |
+    | `e2e_us` moyenne / max | non défini (le HE n'est pas sollicité) | **320 ms / 331 ms** |
+    | `rtt_us` moyen | – | 180 ms (106 à 190) |
+    | classification HE (5 imagettes, miroir) | – | 87,9 ms |
+    | recadrage HP | – | 23,9 ms |
+    | `hp_stalls` / `hp_dropped` | 0 / 0 | 0 / 0 (146 demandes, 146 réponses) |
+
+    REQ-003 (≤ 1 000 ms) tenue avec 5 animaux (331 ms au plus). Espèces lues dans `g_chain` : bouquetin 0,896, chamois
+    0,585, bouquetin 0,764, 0,785, 0,569 — boîtes, espèces et scores identiques à la référence TOSA 512 + terrain03
+    (`exports/npu/exp-resolution-2026-12-16-selftest512/selftest.json`). Sans animal, `e2e_us` garde la dernière valeur
+    écrite (ici 187,6 ms, d'une image au démarrage) : ne pas la lire comme une mesure de scène vide.
+    Carte laissée sur les images par défaut (HP `1c834a50…`, HE `fab86c6b…`) : nouvelle référence.
 
 ## Opérations à faire valider
 
