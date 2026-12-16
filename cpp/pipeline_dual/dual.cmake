@@ -46,7 +46,7 @@ function(dual_enable TARGET)
     set_property(TARGET ${TARGET}_linkerfile PROPERTY SOURCES ${NOUVEAU})
 
     target_sources(${TARGET} PRIVATE ${DUAL_DIR}/dual_shared.cpp)
-    target_include_directories(${TARGET} PRIVATE ${DUAL_DIR})
+    target_include_directories(${TARGET} PRIVATE ${DUAL_DIR} ${DUAL_DIR}/../dual_mailbox)
     # SHELL et BEFORE : voir cpp/extended_sram/extended_sram.cmake
     target_link_options(${TARGET} BEFORE PRIVATE "SHELL:-T ${DUAL_DIR}/dual_shared.ld")
     set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS ${DUAL_DIR}/dual_shared.ld)

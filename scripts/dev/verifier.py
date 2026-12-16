@@ -23,7 +23,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 CONTROLES = ["tests/check_yolov10_decode_cpp.py", "tests/check_crop_cpp.py", "tests/check_vote_cpp.py",
-             "tests/check_augment_terrain.py"]
+             "tests/check_mailbox_cpp.py", "tests/check_augment_terrain.py"]
 
 
 def lancer(titre: str, cmd: list[str], env: dict) -> bool:

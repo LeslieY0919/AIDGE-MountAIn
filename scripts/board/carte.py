@@ -106,6 +106,15 @@ def cmd_flasher(args) -> int:
         if not (aa + a.stat().st_size <= ab or ab + b.stat().st_size <= aa):
             sys.exit(f"les images HP (0x{aa:08X}, {a.stat().st_size} o) et HE (0x{ab:08X}, {b.stat().st_size} o) "
                      "se recouvrent : lier l'image HE à une autre adresse MRAM")
+    # Si les deux ELF (.axf à côté des .bin) sont là : sections mémoire disjointes (dual_mem_check.py).
+    if len(images) == 2:
+        axf = [p.with_name(p.name.split(".")[0] + ".axf") for _, p, _ in images]
+        if all(x.exists() for x in axf):
+            import dual_mem_check
+            erreurs = dual_mem_check.verifier(dual_mem_check.lire_elf(axf[0]), dual_mem_check.lire_elf(axf[1]),
+                                              (dual_mem_check.MRAM_DEBUT, MRAM_FIN))
+            if erreurs:
+                sys.exit("contrôle HP/HE refusé :\n  " + "\n  ".join(erreurs))
     port = args.port or os.environ.get("ALIF_SEUART_PORT", "")
     if not port:
         sys.exit("port du Secure Enclave inconnu : --port COMx ou ALIF_SEUART_PORT")
