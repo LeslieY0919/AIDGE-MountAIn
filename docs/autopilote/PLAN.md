@@ -45,6 +45,11 @@ terrain** (vraie caméra, nuit, énergie), **faux positifs** sur images vides.
       mesure `artifacts/mesures/20261216-131339-banc-600-tosa-terrain512.json`) : chaîne 80,38 %, animal retrouvé 90,1 %,
       espèce juste si retrouvé 89,2 %. Contre 416 + terrain03 (chaîne 81,40 %, animal retrouvé 91,5 %, espèce juste 89,0 %) :
       **−1,0 point** de chaîne, animal retrouvé −1,4 point ; le 512 coûte 5,4 img/s contre 8,8 img/s sur la carte (bi-cœur).
+      Comparaison image par image (`scripts/bench/comparer_chaines.py`, détail `artifacts/banc/comparaison-416-512-terrain03.json`) :
+      46 images discordantes, 20 gagnées / 26 perdues par le 512, écart non significatif (test des signes p ≈ 0,4).
+      Le banc ne contient aucune boîte < 48 px : il ne mesure pas le gain visé sur les petits animaux
+      (+12,4 pts sur 24–48 px, sous-jeu de 150 pièges photographiques).
+      **512 maintenu par défaut ; léger déficit à surveiller sur les ≥ 192 px (net −4).**
 
 Bloquant humain : installer SEGGER J-Link, brancher la carte sur PRG USB (J2), lancer une fois `tools-config` de
 SETOOLS avec la carte.
