@@ -46,6 +46,12 @@ def main():
                          "comme le firmware -DPIPELINE_FLIP=ON (deux inférences par imagette)")
     ap.add_argument("--split", choices=["test", "val"], default="test", help="ensemble mesuré (défaut : test)")
     ap.add_argument("--max-test", type=int, help="nombre d'images mesurées, tirées au hasard (défaut : toutes)")
+    ap.add_argument("--fond", type=Path, metavar="DOSSIER",
+                    help="négatifs « fond » (manifeste.json de recolter_fond2.py) ajoutés à la calibration (classe « fond »)")
+    ap.add_argument("--fond-calib", type=int, default=20, help="imagettes « fond » d'entraînement en calibration (défaut 20)")
+    ap.add_argument("--extras", type=Path, metavar="NPZ",
+                    help="tableau x (N, 3, taille, taille) d'entrées en plus : leurs codes int8 (demi-somme avec le "
+                         "miroir) vont dans codes_miroir.npz avec ceux de l'ensemble mesuré")
     ap.add_argument("--out", type=Path, help="défaut : exports/npu/sdk_<nom>_<cible>")
     ap.add_argument("--verify", action="store_true", help="compare le TOSA au graphe Aidge (modèle de référence TOSA)")
     args = ap.parse_args()
@@ -74,8 +80,16 @@ def main():
     for classe in classes:
         choix = sorted((l for l in lignes if l["ensemble"] == "train" and l["espece"] == classe), key=lambda l: l["fichier"])
         calibration += tirage.sample(choix, min(par_classe, len(choix)))
-    tirage.shuffle(calibration)
     arrays = [tenseur(l) for l in calibration]
+    if args.fond:
+        man = json.loads((args.fond / "manifeste.json").read_text(encoding="utf-8"))["imagettes"]
+        choix = sorted((x for x in man if x["ensemble"] == "train"), key=lambda x: x["fichier"])
+        for x in random.Random(cfg["calibration"]["seed"]).sample(choix, min(args.fond_calib, len(choix))):
+            arrays.append(classifier_crop_input(args.fond / x["fichier"], (0.0, 0.0, 128.0, 128.0), taille, cfg["crop_margin"]))
+        random.Random(cfg["calibration"]["seed"]).shuffle(arrays)
+    else:
+        tirage.shuffle(calibration)
+        arrays = [tenseur(l) for l in calibration]
     print(f"{len(arrays)} images de calibration ({par_classe} par espèce), écrêtage {args.clipping}", flush=True)
 
     flottant = GrapheFlottant(onnx_path, [1, 3, taille, taille])
@@ -95,6 +109,7 @@ def main():
     if args.flip:
         confusion["int8_miroir"] = np.zeros((n, n), dtype=np.int64)
     accord = 0
+    sortie_codes = {"test": [], "vrai": []}
     echelle = io["outputs"][0]["dequantize_scale"]
     ecarts = []   # logits int8 déquantifiés moins logits flottants, une ligne par image
     marges = []   # (écart entre les deux plus grands codes int8, espèce juste), par image
@@ -112,6 +127,10 @@ def main():
             codes_miroir = np.asarray(sdk.run_aidge(modele, sdk.quantize_input(miroir))[0]).reshape(-1)
             confusion["int8_miroir"][vrai, int(codes_avec_miroir(codes, codes_miroir).argmax())] += 1
         accord += f == q
+        if args.extras:
+            miroir = np.ascontiguousarray(np.asarray(x)[..., ::-1])
+            sortie_codes["test"].append(codes_avec_miroir(codes, np.asarray(sdk.run_aidge(modele, sdk.quantize_input(miroir))[0]).reshape(-1)))
+            sortie_codes["vrai"].append(vrai)
         tries = np.sort(codes.astype(np.int64))
         marges.append((int(tries[-1] - tries[-2]), q == vrai))
         if (i + 1) % 200 == 0:
@@ -122,6 +141,15 @@ def main():
         return {"top1": round(float(np.trace(c) / c.sum()), 4), "moyenne_par_classe": round(float(rappels.mean()), 4),
                 "par_classe": dict(zip(classes, (round(float(r), 4) for r in rappels))), "confusion": c.tolist()}
 
+    if args.extras:
+        extras = []
+        for x in np.load(args.extras)["x"].astype(np.float32):
+            x = x[None]
+            c = np.asarray(sdk.run_aidge(modele, sdk.quantize_input(x))[0]).reshape(-1)
+            cm = np.asarray(sdk.run_aidge(modele, sdk.quantize_input(np.ascontiguousarray(x[..., ::-1])))[0]).reshape(-1)
+            extras.append(codes_avec_miroir(c, cm))
+        np.savez(out / "codes_miroir.npz", test=np.array(sortie_codes["test"]), vrai=np.array(sortie_codes["vrai"]),
+                 extras=np.array(extras), echelle=echelle, classes=np.array(classes))
     vela = resume_vela(out)
     ecarts = np.array(ecarts)
     resultat = {

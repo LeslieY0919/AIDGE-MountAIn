@@ -23,7 +23,9 @@ struct alignas(32) DualShared {
     // Paramètres du classifieur, écrits par le HE avant he_ready : le HP recadre à leur mesure
     uint32_t patch_side;  // côté de l'imagette du classifieur
     float crop_margin;    // marge de recadrage relative (kCropMargin du classifieur)
-    uint32_t reserved0[6];
+    uint32_t he_rejected;   // imagettes rejetées comme « fond » (DUAL_REJET_MARGE ; écrit par le HE seul, remis à 0 par le HP au boot)
+    uint32_t he_classified; // imagettes classées par le HE depuis le démarrage (écrit par le HE seul)
+    uint32_t reserved0[4];
     // Statistiques du HP (écrites par lui seul)
     uint32_t hp_posted;       // demandes publiées
     uint32_t hp_collected;    // réponses lues

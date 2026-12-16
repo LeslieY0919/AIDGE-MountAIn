@@ -80,7 +80,7 @@ SETOOLS avec la carte.
 - [ ] Top-1 int8 ≥ 85 % sur alpes10 (aujourd'hui 83,8 % ; `terrain03` 84,6 % sur le test, PC), sans perdre de vitesse sur le HE.
 - [ ] Robustesse nuit / infrarouge et flou : jeu d'essai sous licence libre, augmentation, mesure. (`terrain03` adopté :
       nuit 64,2 % contre 54,2 % pour l'élève, PC, 201 images ; jeu à élargir, licences LILA BC non vérifiées.)
-- [ ] Rejet « inconnu » (seuil sur la marge) pour ne pas nommer une espèce hors liste.
+- [x] Rejet « inconnu » : classe `fond11` + marge −16, adopté par défaut sur la carte (piste 30, cycle 47 ; 58/58 boîtes identiques à TOSA, surcoût nul). Réserves : seuil réglé sur 10 fausses détections ; fonds alpins réels pas mesurés ; masquage LCD pas vu à l'écran.
 
 ### J4 — Terrain (agent 05)
 

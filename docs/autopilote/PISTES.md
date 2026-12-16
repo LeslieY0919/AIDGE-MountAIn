@@ -420,6 +420,66 @@ affichée, énergie estimée (piste 18).
 
 *Mesure qui tranche.* Top-1 11 classes int8 sur test alpes10 + matrice de confusion fond/espèces (PC) + rappel 24–48 px et FP affichés sur 150 images pièges photo (PC, int8 TOSA, seuil détecteur 0,15) + img/s bi-cœur carte.
 
+*Verdict rejet par seuil (cycle 33, PC, `scripts/classifier/eval_rejet.py`, `artifacts/res/rejet-terrain03-512.json`).* Sur la chaîne TOSA 512 + terrain03 (banc 586 : 80,38 %, 528 animaux retrouvés ; sous-jeu 150 : 10 fausses détections sur 10 des 49 images vides), un seuil sur la confiance du classifieur (miroir inclus) **ne sépare pas le fond des animaux** : proba max ≥ 0,30 rejette 2/10 fausses détections pour 2,5 % d'animaux perdus (chaîne −0,51 pt, 8/49 images vides signalées) ; ≥ 0,36 : 4/10 pour −2,05 pts ; ≥ 0,5 : 5/10 pour −7,5 pts. La marge top-1/top-2 est pire (≥ 2 codes : 1/10, −1,19 pt ; ≥ 5 : 2/10, −1,88 pt). Seuil à au plus −1 pt : **proba max 0,30** (20 % du fond rejeté), insuffisant. Une vraie classe « fond » (réentraînement avec négatifs difficiles) semble nécessaire. Limites : 10 fausses détections seulement (intervalle très large), animal retrouvé identifié par espèce = `chaine`, détections en trop des images avec animal non comptées.
+
+*État d'avancement, étape 2 (cycle 38, PC, flottant, `scripts/classifier/recolter_fond2.py`, `eval_fond11.py`, `artifacts/res/fond11-terrain03-flottant.json`).* Négatifs « détecteur » récoltés (`data/datasets/fond_negatifs_2026-12-16_v2/`, seuil 0,05, IoU < 0,1 et < 60 % dans une boîte annotée, dédoublonnage, exclusion des séquences de test) : seulement **79** (196 avant dédoublonnage ; 23 sur images vides, 56 sur images avec animal) contre 200 visés : les séquences hors test sont trop peu nombreuses (474 images). Avec les 300 fonds iNat : 379 négatifs (513 en entraînement, les négatifs du détecteur répétés ×4). Entraînement `alpes10_mobilenetv2_050_128_ema_mix_kd_terrain03_fond11_g0` (recette terrain03 à l'identique, 60 époques, 515 s ; poids de classe « fond » équilibré comme les espèces, formule du script, ≈ moyenne des espèces ; distillation sur les 10 logits d'espèces seulement, sans les échantillons fond). Résultats : top-1 des 10 espèces **84,8 %** contre 85,4 % pour terrain03 (ONNX flottant, −0,6 pt ; 85,8 % en torch) ; **1,1 %** des imagettes de vrais animaux classées fond ; rappel fond sur son test 77 % (35 imagettes). Fausses détections du sous-jeu 150 rejetées : **3/10** (avec ou sans miroir), loin du critère 6/10. **Critère de l'étape 3 non atteint** (top-1 tenu, rejet non) : pas d'export int8. Pistes : plus de négatifs de détecteur (relâcher l'exclusion par séquence = fuite, ou autre source de pièges photo vides), poids de fond plus fort, seuil de décision sur la proba fond ; l'échantillon de 10 fausses détections reste très petit (±15 pts).
+
+*Étape 2 bis (cycle 39, PC, flottant, sans entraînement, `scripts/classifier/eval_fond11_seuil.py`, `artifacts/res/fond11-seuil-pfond.json`).* Rejet si P(fond) ≥ t, softmax de la moyenne des logits imagette + miroir, modèle `…terrain03_fond11_g0`. Test : 1 862 imagettes de vrais animaux ; 10 fausses détections du sous-jeu 150 ; top-1 = argmax sur les 10 espèces, parmi les non rejetés. Référence terrain03 (ONNX flottant) : 85,4 %, 0 rejet.
+
+| t | fausses détections rejetées /10 | vrais animaux rejetés | top-1 10 espèces, non rejetés |
+|---|---|---|---|
+| 0,05 | 9 | 17,1 % (318) | 89,8 % |
+| 0,10 | 8 | 3,8 % (70) | 87,2 % |
+| 0,15 | 7 | 2,4 % (45) | 86,9 % |
+| 0,20 | 5 | 1,6 % (29) | 86,5 % |
+| 0,30 | 4 | 1,1 % (21) | 86,4 % |
+| 0,40 | 3 | 0,75 % (14) | 86,2 % |
+| 0,50 | 3 | 0,4 % (7) | 86,2 % |
+
+Lecture : le seuil bas rejette bien plus que l'arg max (3/10). **t = 0,15 : 7/10 rejetées pour 2,4 % des animaux perdus** (critère de l'étape 3 : ≥ 6/10, tenu) ; t = 0,10 : 8/10 pour 3,8 %. Le top-1 des non rejetés monte parce que les imagettes rejetées sont les plus difficiles (ce n'est pas un gain du modèle) ; le coût réel est la part d'animaux perdus, à compter dans le rappel de la chaîne (non mesuré ici : il faut rejouer le banc 586 avec ce seuil). Mise en garde : seulement 10 fausses détections, et ces mêmes 10 ont servi à choisir le seuil (intervalle de ±15 points) ; un seuil de 0,15 en int8 demande de vérifier P(fond) sur la carte (softmax absent du firmware : seuil sur l'écart de logits, à calibrer). Les valeurs de P(fond) des 10 fausses détections sont dans le JSON.
+
+*Inventaire des données pour plus de négatifs (cycle 39, rien téléchargé).*
+- Déjà sur le poste, `data/datasets/camera_traps/missouri/` (461 Mo, CDLA-Permissive-1.0, 1 196 images dont **329 vides** de 69 séquences). Test réservé : sous-jeu 150 (49 vides) et ses 54 séquences ; hors de ces séquences il reste 474 images dont **100 vides** (42 séquences), déjà récoltées par `recolter_fond2.py` (23 négatifs vides après dédoublonnage). Il n'y a donc **aucune image vide inutilisée** à entraîner. Les 229 vides des séquences du test ne servent qu'à un futur jeu de test de fausses détections (à ne pas mélanger à l'entraînement). `alpes_nuit_jour/` et `inconnus/` ne contiennent que des images avec animaux (liste `sources.csv`, pas d'images vides) ; le second (630 imagettes d'espèces hors liste) peut servir de négatifs « inconnus » mais c'est un autre problème que le fond. `inat/faune/` (314 Mo) est déjà exploité (300 fonds aléatoires).
+- À télécharger (tout [POSÉ], d'après mes connaissances de LILA BC, à vérifier sur lila.science avant de télécharger) : (1) **Idaho Camera Traps** (IDFG, Idaho, forêt tempérée de montagne) : licence CDLA-Permissive-1.0 [POSÉ] ; ~1,5 million d'images, une grande part vides (de l'ordre de 50–70 % [POSÉ]) ; chaque image a son URL dans le fichier de métadonnées (quelques dizaines de Mo), donc téléchargement par échantillon : 2 000 vides en réduit ≈ 1 à 3 Go [POSÉ]. (2) **Caltech Camera Traps** (sud-ouest des États-Unis, arbustes/forêt claire) : CDLA-Permissive-1.0 [POSÉ] ; 243 100 images dont environ 70 % vides [POSÉ], version réduite d'environ 6 Go en archive complète, ou échantillon par URL. Recommandation : Idaho, 1 500 à 2 000 images vides choisies sur ≥ 100 séquences/emplacements différents (le dédoublonnage par séquence est ce qui a manqué avec Missouri), ≈ 2 Go [POSÉ] ; garder 20 % des emplacements pour un jeu de test de fausses détections distinct, avec passage du détecteur 512 à 0,05 pour obtenir les faux positifs.
+
+*Étape 3a (cycle 40, PC, int8 TOSA, `exports/npu/exp-rejet-inconnus-2026-12-16-fond11-he/`, `artifacts/res/fond11-int8-marge.json`, mesure `20261216-142044-rejet-fond.json`).* Export `fond11` pour le HE, recette terrain03 (`--clipping KL`, 40 images par espèce) : **MRAM 683,2 Kio** (terrain03 : 680,0), SRAM 258 Kio, **Vela HE 6,11 ms**, tout sur le NPU. Top-1 int8 sur les 1 862 imagettes de test (11 classes, une imagette prédite « fond » compte fausse, sans miroir) : **84,59 %**, exactement comme terrain03 int8 (84,59 %) ; flottant 84,8 % contre 85,4 %. **Piège** : avec 20 imagettes « fond » ajoutées à la calibration, KL rend une sortie saturée (échelle 0,010 contre 0,046 ; top-1 int8 **68,7 %**) : export gardé sous `…-klavecfond-sature`. Variantes : KL sans imagettes « fond » (400 images, échelle 0,0375) 84,59 % **= export retenu** ; MAX avec fond (420 images) 84,05 %. Critère à bord : `marge = code(fond) − max(codes des 10 espèces) ≥ m`, codes = demi-somme `(a+b)>>1` avec le miroir (aucun flottant). Résultats (10 fausses détections du sous-jeu 150 ; 1 862 vrais animaux) :
+
+| m | fausses détections rejetées /10 | vrais animaux perdus |
+|---|---|---|
+| −24 | 9 | 3,1 % |
+| −20 | 8 | 2,5 % |
+| **−16** | **7** | **2,2 %** |
+| −12 | 7 | 1,9 % |
+| −8 | 7 | 1,8 % |
+| −4 | 6 | 1,7 % |
+| 0 | 5 | 1,5 % |
+
+**m retenu = −16** (plus proche du point flottant t = 0,15 : 7/10 pour 2,4 %) ; le palier 7/10 va de −16 à −6, mais −20 passe à 8/10 : le bord de palier est fragile. Mêmes réserves : 10 fausses détections seules, utilisées aussi pour choisir ; rappel de la chaîne non rejoué (banc 586 avec ce critère) ; rien sur la carte (le firmware ne lit pas encore ce critère). Autre export testé sans imagettes fond : la calibration par KL est sensible à la présence du fond, à refaire si le jeu de négatifs change.
+
+*Étape 3b (cycle 41, PC, TOSA int8, détecteur 512 + `fond11`, miroir, rejet si `code(fond) − max(codes espèces) ≥ m`, `scripts/classifier/eval_chaine_rejet.py` et `eval_vides_rejet.py`, `artifacts/res/chaine-fond11-rejet.json`, `artifacts/res/vides229-fond11-rejet.json`).*
+
+Banc 586 (boîtes du banc `exp-512-terrain03-f2dcb8f1`, détecteur non relancé ; contrôle : en reclassant avec terrain03, les codes du banc s'écartent d'au plus 6 codes sur 30 images, effet de l'arrondi des boîtes stockées) :
+
+| | chaîne | animal retrouvé | espèce juste si retrouvé | vrais animaux rejetés (images) | boîtes sans animal annoté (125) rejetées |
+|---|---|---|---|---|---|
+| terrain03 (banc) | 80,38 % | 90,1 % | 89,2 % | – | – |
+| fond11, sans rejet | 80,72 % (+0,34) | 90,1 % | 89,6 % | – | – |
+| **fond11, m = −16** | **80,38 %** (0,00 vs terrain03 ; −0,34 vs sans rejet) | 89,25 % | 90,1 % | 5 | 5 |
+| m = −24 / −20 / −12 / −8 | 80,38 / 80,38 / 80,38 / 80,55 % | 88,9 / 89,1 / 89,4 / 89,9 % | – | 7 / 6 / 4 / 1 | 8 / 5 / 4 / 4 |
+
+Sur le banc, seules 5 des 125 boîtes sans animal annoté sont rejetées : ce sont surtout des animaux non annotés ou des morceaux d'animal, pas du fond (jeu iNat sans scène vide) ; le banc ne mesure donc que le coût du rejet (−0,85 point d'animaux retrouvés, compensé par un meilleur nom).
+
+229 images vides Missouri des séquences du sous-jeu 150 (détecteur TOSA 512 relancé sur ces images, seuil 0,25, `artifacts/res/vides229-fond11-brut.json`). Les 49 images du sous-jeu ont servi à choisir m : on donne donc aussi les 180 autres, indépendantes (ni récolte de négatifs, ni réglage) :
+
+| | images signalées « animal », sans rejet | avec rejet m = −16 | boîtes rejetées | variation |
+|---|---|---|---|---|
+| 229 vides | 56 (24,5 %) | **11** (4,8 %) | 45 / 56 | **−80 %** |
+| **180 indépendantes** | 46 (25,6 %) | **8** (4,4 %) | 38 / 46 | **−83 %** |
+
+Autres m sur les 229 : −24 → 8 ; −20 → 10 ; −12 → 14 ; −8 → 15 images signalées.
+
+**Verdict : ADOPTÉ sur PC** (critères : chaîne ≥ −0,5 point, tenu : 0,00 vs terrain03 ; images vides signalées ≤ −40 %, tenu largement : −80 % et −83 % sur le jeu indépendant). Réserves : la majorité des séquences vides vient de peu de scènes (Missouri, forêt tropicale ; le rejet apprend en partie ces scènes), donc le gain sur de vrais fonds alpins reste à mesurer ; ce sont des images vides *annotées*, les signalées sont des majorants ; le firmware doit encore lire le critère (marge en codes) et le classifieur 11 classes n'est pas sur la carte (étape 3c : image HE, mesure carte).
+
 *Coût.* Moyen (réentraînement classifieur, agent 04, données FP à collecter). Pas de réentraînement détecteur.
 
 *Valeur concours.* Haute : attaque FP visibles (vidéo) et rappel petits animaux, sans coût HP, cadence préservée par pipelining.
@@ -443,6 +503,8 @@ Aucun jeu suisse, autrichien ni alpin avec « empty » et licence compatible n'e
 *Recommandation chiffrée.* **WSU Lynx** : **600 séquences vides** (une image par séquence, pour ne pas compter 3 fois la même scène ; ~2× les 49 vides actuelles ×12) + **300 séquences avec animal** (cerf mulet, wapiti, élan en priorité), soit ~900 images, quelques centaines de Mo à quelques Go. Prendre les 600 vides sur **au moins 150 sites différents** (4 par site au plus) et les mêler jour/IR. Méthode : télécharger le JSON de métadonnées (lien de la page `https://lila.science/datasets/wsu-lynx/`), tirer la liste au hasard avec graine fixe, puis `gsutil -m cp -I gs://…` ou HTTP sur `https://storage.googleapis.com/public-datasets-lila/wsu-lynx/<chemin>` (chemins à lire dans le JSON ; non vérifiés ici). Limite : les étiquettes « empty » sont par séquence, donc un contrôle visuel de ~100 vides est à prévoir (fausses vides). Décision : FP affichés avant/après seuil 0,15 + classe « fond » sur ces 600 vides, avec intervalle de confiance (à n = 600, ±3 pts).
 
 ---
+
+*Verdict (cycle 47, carte) : **adoptée, carte**.* `fond11` sur le HE, règle `c = (a+b)>>1`, rejet si `c[fond] − max(c[espèces]) ≥ −16`, est le classifieur par défaut du bi-cœur 512 (HP `eaddcff7…`, HE `52c0d8e1…`). Rejeu 48 images : décisions de rejet et espèces identiques à la référence TOSA sur 58/58 boîtes (1 rejetée). Surcoût nul à la précision de la mesure : scène vide 182,7 ms contre 183 ms (5,4 img/s) ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, classification HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0 (MESURÉ). MRAM : HP 2 028 800 o, HE 837 632 o. Réserves : seuil réglé sur 10 fausses détections ; fonds alpins réels non mesurés ; masquage LCD non vu à l'écran.
 
 ## 31. Nuit/IR : combien la chaîne y perd (J3, mesuré sur PC le 2026-12-16)
 

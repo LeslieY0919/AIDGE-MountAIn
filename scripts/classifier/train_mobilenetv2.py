@@ -169,6 +169,10 @@ def main():
     ap.add_argument("--distiller", metavar="NOM", help="nom d'un professeur déjà entraîné, à distiller dans l'élève")
     ap.add_argument("--kd-alpha", type=float, default=0.7, help="poids de la perte de distillation")
     ap.add_argument("--kd-temperature", type=float, default=2.0)
+    ap.add_argument("--fond", type=Path, metavar="DOSSIER",
+                    help="dossier de négatifs (manifeste.json de recolter_fond2.py) : ajoute une dernière classe « fond »")
+    ap.add_argument("--fond-rep", type=int, default=4,
+                    help="répétitions, à l'entraînement, des négatifs du détecteur (missouri_detecteur), rares (défaut 4)")
     args = ap.parse_args()
     if args.professeur and (args.distiller or args.arch):
         ap.error("--professeur entraîne un professeur : sans --distiller ni --arch")
@@ -196,10 +200,18 @@ def main():
     torch.backends.cudnn.benchmark = True
 
     ensembles = lire_sources(paths.INAT_DATASETS / cfg["dataset"]["name"], especes, args.score_min)
+    nb_especes = len(especes)
+    especes_prof = list(especes)
+    if args.fond:
+        # Classe « fond » : imagettes déjà recadrées en 128 ; boîte = image entière ; l'ensemble vient du manifeste
+        especes.append("fond")
+        for x in json.loads((args.fond / "manifeste.json").read_text(encoding="utf-8"))["imagettes"]:
+            ligne = (args.fond / x["fichier"], (0.0, 0.0, 128.0, 128.0), nb_especes)
+            ensembles[x["ensemble"]] += [ligne] * (args.fond_rep if x["ensemble"] == "train" and x["source"] == "missouri_detecteur" else 1)
     effectifs = {k: np.bincount([c for _, _, c in v], minlength=len(especes)).tolist() for k, v in ensembles.items()}
     print(f"{nom} : entrée {taille}, classes {especes}, effectifs {effectifs}", flush=True)
 
-    professeur, taille_haute = charger_professeur(args.distiller, especes, device) if args.distiller else (None, 0)
+    professeur, taille_haute = charger_professeur(args.distiller, especes_prof, device) if args.distiller else (None, 0)
 
     def charge(ensemble, entrainement):
         return DataLoader(Imagettes(ensembles[ensemble], taille, cfg["crop_margin"], entrainement,
@@ -221,6 +233,7 @@ def main():
 
         moyenne_glissante = AveragedModel(modele, multi_avg_fn=get_ema_multi_avg_fn(args.ema), use_buffers=True)
     # Poids par classe : les espèces n'ont pas le même nombre d'images
+    # (avec « fond » : poids équilibré comme les espèces, calculé sur les effectifs après répétition des négatifs du détecteur)
     poids = torch.tensor(sum(effectifs["train"]) / (len(especes) * np.maximum(effectifs["train"], 1)),
                          dtype=torch.float32, device=device)
     perte = nn.CrossEntropyLoss(weight=poids, label_smoothing=reglages["label_smoothing"])
@@ -257,9 +270,16 @@ def main():
                     with torch.no_grad():
                         cible = professeur(haute.to(memory_format=torch.channels_last)).flatten(1).float()
                     t = args.kd_temperature
-                    distillation = F.kl_div(F.log_softmax(sortie_eleve.float() / t, dim=1), F.softmax(cible / t, dim=1),
-                                            reduction="batchmean") * t * t
-                    valeur = (1.0 - args.kd_alpha) * valeur + args.kd_alpha * distillation
+                    # Le professeur ne connaît que les espèces : distillation sur leurs logits, sans les échantillons
+                    # « fond » (ni les mélanges qui en contiennent), qui n'ont que la perte d'étiquette
+                    kl = F.kl_div(F.log_softmax(sortie_eleve.float()[:, :nb_especes] / t, dim=1), F.softmax(cible / t, dim=1),
+                                  reduction="none").sum(1) * t * t
+                    masque = (y < nb_especes).float()
+                    if autre is not None:
+                        masque = masque * (autre < nb_especes).float()
+                    distillation = (kl * masque).sum() / masque.sum().clamp(min=1.0)
+                    alpha = args.kd_alpha * masque.mean()
+                    valeur = (1.0 - alpha) * valeur + alpha * distillation
             valeur.backward()
             optimiseur.step()
             planification.step()

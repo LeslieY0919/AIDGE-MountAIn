@@ -409,7 +409,7 @@ recadre et publie les imagettes dans une zone partagée ; le HE classe et rend l
 superpose la détection de l'image N+1 à la classification de l'image N. Faits mesurés : [AGENTS.md](../AGENTS.md)
 (section « Bi-cœur »).
 
-**Configuration par défaut (2026-12-16) : détecteur 512 × 512 sur HP + classifieur `terrain03` sur HE**, avec les
+**Configuration par défaut (2026-12-16) : détecteur 512 × 512 sur HP + classifieur `fond11` sur HE (rejet du fond, marge −16)**, avec les
 noms d'espèces du classifieur sur le LCD. Les deux builds se font sans option de modèle :
 
 ```sh
@@ -421,6 +421,8 @@ source scripts/board/env.sh
 #    HE terrain03 : exports/npu/exp-detecteur512-bicoeur-2026-12-16-terrain03-he-generated
 #       python external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py \
 #           --export-dir exports/npu/exp-classifieur-2026-12-16-terrain03-kl40 --out exports/npu/exp-detecteur512-bicoeur-2026-12-16-terrain03-he-generated
+# Options CMake du HE : -DDUAL_CLASSIFIER=fond11|terrain03|ancien (défaut fond11) ; -DDUAL_REJET_MARGE=<m> (défaut −16 avec fond11,
+#    vide = sans rejet ; "-DDUAL_CLASSIFIER=terrain03" = ancienne référence). HE fond11 : exports/npu/exp-rejet-inconnus-2026-12-16-fond11-he-generated
 # 1. Compiler les deux images (même dossier de sources, deux builds) : la commande unique de REQ-028
 cmake -S cpp/pipeline_dual -B build/pipeline_dual_hp -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114
 cmake --build build/pipeline_dual_hp -j8        # -> pipeline_dual_hp.mram.bin, .axf

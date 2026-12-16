@@ -149,6 +149,11 @@ void draw_frame(const uint8_t* rgb, const yolov10::Detection* dets, int count, c
     display::blit_rgb888_scaled(fb, x0, y0, rgb, kImg, kImg, kScale, LCD_MIRROR);
     for (int i = 0; i < count; ++i) {
         const yolov10::Detection& d = dets[i];
+#ifdef DUAL_PUBLISH
+        // Imagette rejetée par le HE (classe nommée « fond », DUAL_REJET_MARGE) : ni boîte ni libellé
+        if (species && species[i].class_id >= 0 && species[i].class_id < kDualSpeciesCount &&
+            std::strcmp(kDualSpeciesNames[species[i].class_id], "fond") == 0) continue;
+#endif
         // Le décodeur ne borne pas les boîtes à l'image : on le fait ici, pour l'affichage
         const int bx1 = clampi(static_cast<int>(d.x1), 0, kImg), bx2 = clampi(static_cast<int>(d.x2), 0, kImg);
         const int by1 = clampi(static_cast<int>(d.y1), 0, kImg), by2 = clampi(static_cast<int>(d.y2), 0, kImg);

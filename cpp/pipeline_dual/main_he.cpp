@@ -27,6 +27,11 @@ namespace {
 namespace C = model::params;
 constexpr int kPatch = model::kInputWidth;
 constexpr int kSpecies = C::kClassesCount;
+#ifdef DUAL_REJET_MARGE
+constexpr int kSpeciesReal = kSpecies - 1;   // la dernière classe est « fond » : jamais choisie comme espèce
+#else
+constexpr int kSpeciesReal = kSpecies;
+#endif
 static_assert(model::kInputHeight == kPatch && model::kInputChannels == 3, "le classifieur prend une imagette RGB carrée");
 static_assert(model::kNumOutputs == 1 && model::kOutputs[0].c == kSpecies, "une sortie d'un logit par espèce");
 static_assert(kSpecies <= static_cast<int>(dual::kLogits), "plus d'espèces que de codes gardés par boîte");
@@ -47,11 +52,21 @@ uint32_t fnv1a(const uint8_t* bytes, size_t count) {
 // Espèce la plus probable et sa probabilité (softmax des logits déquantifiés), comme pipeline_runner
 void best_species(const int8_t* codes, int32_t* id, float* score) {
     int best = 0;
-    for (int i = 1; i < kSpecies; ++i) {
+    for (int i = 1; i < kSpeciesReal; ++i) {
         if (codes[i] > codes[best]) best = i;
     }
+#ifdef DUAL_REJET_MARGE
+    // Rejet du fond (piste 30) : la dernière classe est « fond ». Rejet si c[fond] - max(c[espèces]) >= marge ;
+    // l'imagette porte alors la classe « fond » (kSpecies - 1) et le HP ne la dessine pas.
+    if (static_cast<int>(codes[kSpecies - 1]) - static_cast<int>(codes[best]) >= DUAL_REJET_MARGE) {
+        *id = kSpecies - 1;
+        *score = 1.0f;
+        g_dual.he_rejected = g_dual.he_rejected + 1;
+        return;
+    }
+#endif
     float sum = 0.0f;
-    for (int i = 0; i < kSpecies; ++i) sum += expf(static_cast<float>(codes[i] - codes[best]) * model::kOutputs[0].scale);
+    for (int i = 0; i < kSpeciesReal; ++i) sum += expf(static_cast<float>(codes[i] - codes[best]) * model::kOutputs[0].scale);
     *id = best;
     *score = 1.0f / sum;
 }
@@ -111,6 +126,7 @@ void serve(dual::Slot* slot, bool classifier_ok) {
         classify_cycles += DWT->CYCCNT - c1;
         std::memcpy(rsp->logits[k], averaged, kSpecies);
         ++rsp->classified;
+        g_dual.he_classified = g_dual.he_classified + 1;
     }
     rsp->classify_us = to_us(classify_cycles);
 }

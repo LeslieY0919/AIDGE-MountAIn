@@ -22,7 +22,7 @@ from selftest_chain import decoder_resultat, lire, symboles  # noqa: E402
 
 from mountain import carte  # noqa: E402
 
-DUAL = "magic version hp_boot he_ready sync_mode he_arena he_served rtt_us patch_side crop_margin".split()
+DUAL = "magic version hp_boot he_ready sync_mode he_arena he_served rtt_us patch_side crop_margin he_rejected he_classified".split()
 STATS = "frame capture_ms preprocess_ms npu_ms decode_us draw_ms loop_ms fps_x10 detections arena_used".split()
 HP = "hp_posted hp_collected hp_stalls hp_stall_us_max e2e_us e2e_us_max hp_crop_us hp_dropped".split()
 NB, LOGITS = 5, 16
@@ -47,7 +47,7 @@ def main() -> int:
     rows = []
     for r in lectures:
         d = struct.unpack_from("<24I", r["dual"])
-        row = dict(zip(DUAL, d[:10]))
+        row = dict(zip(DUAL, d[:12]))
         row.update(dict(zip(HP, d[16:24])))
         row.update(dict(zip(STATS, struct.unpack("<10I", r["stats"]))))
         row["chain"] = decoder_resultat(r["chain"], 0, NB, LOGITS)
@@ -73,7 +73,7 @@ def main() -> int:
         "img_s": resume([r["fps_x10"] / 10 for r in rows if r["fps_x10"]]),
         "detecteur_ms": resume([r["npu_ms"] for r in rows if r["npu_ms"]]),
         "hp_stalls": der["hp_stalls"], "hp_stall_us_max": der["hp_stall_us_max"], "hp_dropped": der["hp_dropped"],
-        "hp_posted": der["hp_posted"], "hp_collected": der["hp_collected"], "he_served": der["he_served"],
+        "hp_posted": der["hp_posted"], "hp_collected": der["hp_collected"], "he_served": der["he_served"], "he_rejected": der.get("he_rejected"), "he_classified": der.get("he_classified"),
         "detections_derniere_image": n,
         "especes_derniere_image": [(int(ch["especes"][i]), round(float(ch["scores_especes"][i]), 3)) for i in range(min(n, NB))],
         "boites_derniere_image": [[round(float(x), 1) for x in ch["boites"][i]] for i in range(min(n, NB))],

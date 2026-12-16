@@ -342,9 +342,9 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     différente de la référence `exports/npu/ref-win-2026-12-16-replay50.json` ; rappel 0,8958, chaîne 0,8125. Les temps
     du rejeu ne valent rien (le HP est arrêté).
   - Le pipelining ajoute un tour de latence à l'affichage de l'espèce (réponse du HE lue à l'image suivante).
-- **Configuration par défaut depuis le 2026-12-16 : détecteur 512 × 512 (HP) + classifieur `terrain03` (HE)**, avec
-  affichage des espèces N-1 (`DUAL_SPECIES_DIR` = classifieur terrain03). Le build sans option la produit ; `-DDUAL_DETECTOR=416
-  -DDUAL_CLASSIFIER=ancien` redonne T8 (`docs/GUIDE_CARTE.md` §5). Images : `artifacts/firmware/bicoeur-final-512-terrain03-2026-12-16/`.
+- **Configuration par défaut depuis le 2026-12-16 (cycle 47) : détecteur 512 × 512 (HP) + classifieur `fond11` (HE, 10 espèces + « fond »), rejet du fond à marge −16**, affichage des espèces N-1 (`DUAL_SPECIES_DIR` = classifieur). Le build sans option la produit ; `-DDUAL_CLASSIFIER=terrain03` redonne l'ancienne référence (512 + terrain03, `artifacts/firmware/bicoeur-final-512-terrain03-2026-12-16/`), `-DDUAL_DETECTOR=416 -DDUAL_CLASSIFIER=ancien` redonne T8 (`docs/GUIDE_CARTE.md` §5). Images : `artifacts/firmware/bicoeur-512-fond11-2026-12-16/`.
+  - **fond11 (MESURÉ, cycle 46)** : HP `eaddcff74a6f2d5d…` 2 028 800 o, HE `52c0d8e19a08d120…` 837 632 o. Scène vide : tour 182,7 ms, 5,4 img/s ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0. Surcoût du rejet nul face à terrain03. Rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA. Compteurs lus sur scène vide (cycle 47) : `he_rejected` 1, `he_classified` 1.
+  - Les chiffres terrain03 ci-dessous (183 ms, 216 ms…) restent l'ancienne référence.
   - HP `0x80008000`, 2 028 752 o ; HE `0x80300000`, 834 352 o ; `dual_mem_check.py` OK.
   - Chiffres carte du 512 (MESURÉ, scène vide, `bicoeur-512-terrain03-2026-12-16`) : tour 182 ms (détecteur 104 ms), **5,4 img/s**
     contre 8,8 en 416 (−39 %) ; arène occupée 1 840 800 o ; `hp_stalls` et `hp_dropped` à 0. Rejeu de 48 images : 0 octet de
