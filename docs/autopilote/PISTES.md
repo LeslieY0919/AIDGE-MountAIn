@@ -536,6 +536,7 @@ Aucun jeu suisse, autrichien ni alpin avec « empty » et licence compatible n'e
 - Export MAX `exports/npu/fond12-2026-12-16-he/` (MRAM 683,3 Kio, Vela HE 6,11 ms) : top-1 int8 83,7 % (85,0 % avec miroir, celui du firmware) ; KL : 84,1 % / 85,3 %.
 - **m = −8 retenu** (MAX, miroir) : vides WSU 29 → 6 (−79 %), Missouri 229 : 52 → 17 (−67 %), cervidés perdus 6/94 (6 %), banc 7/528 (1,3 %). `fond11` au même m : WSU 29 → 23 (−21 %). m = −16 échoue de peu (cervidés 10/94 = 10,6 %) ; KL passe à m = 0 (6, 19, 6/94, 6/528).
 - Réserves : n petit (94 cervidés, 29 vides signalés), « perdu » = toutes boîtes rejetées (FP inclus), cervidés américains ; `fond11` ne perd que 9/94 à −16 sur ces sites (19 % sur les 900 : forte variance entre sites). Non mesuré sur carte ; le firmware ne lit pas encore la marge.
+- *Cycle 53 (PC, banc 586, détecteur 512 TOSA + `fond12` MAX, miroir, m = −8)* : chaîne **80,72 %** (terrain03 80,38 % ; `fond11` m = −16 80,38 %), animal retrouvé 88,91 % (90,1 %), espèce juste 90,79 % (89,2 %), 7 images de vrai animal rejetées, 2 boîtes sans animal rejetées sur 125. Critère ≥ 79,9 % **tenu** (+0,34 point). `artifacts/res/banc-rejet-fond12-2026-12-16-he.json`.
 
 ---
 
