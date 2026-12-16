@@ -130,6 +130,16 @@ void serve(dual::Slot* slot, bool classifier_ok) {
     }
     rsp->classify_us = to_us(classify_cycles);
 }
+// Identifiant du démarrage du HP (0 : le HP démarre). Ligne de cache dédiée, jamais écrite par le HE : invalider
+// ne perd donc aucune écriture.
+constexpr uint32_t kPollSpins = 20000;   // ~ quelques ms d'attente entre deux contrôles du démarrage du HP
+
+uint32_t hp_boot_id() {
+    dual::port::invalidate(&g_dual.boot_id, sizeof g_dual.boot_id);
+    return *const_cast<volatile uint32_t*>(&g_dual.boot_id);
+}
+// Vrai tant que le HP n'a pas redémarré depuis la lecture de `boot`.
+bool hp_same_boot(uint32_t boot) { return hp_boot_id() == boot; }
 }  // namespace
 
 int main() {
@@ -138,22 +148,43 @@ int main() {
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     printf("HE : classifieur %u octets, arène %u octets\n", static_cast<unsigned>(g_model_data_len),
            static_cast<unsigned>(sizeof g_arena));
-    // Attendre le HP (poignée de main, risque 1 de la note) : le magic arrive en dernier
-    while (g_dual.magic != kDualMagic) {
-    }
-    g_lut.init(model::kInputPixelScale, model::kInputZeroPoint);
-    const bool ok = g_classifier.init(g_model_data, g_arena, sizeof g_arena);
-    g_dual.he_arena = static_cast<uint32_t>(g_classifier.arena_used_bytes());
-    g_dual.patch_side = kPatch;   // le HP recadre à cette mesure (écrits avant he_ready)
-    g_dual.crop_margin = C::kCropMargin;
-    dual::port::barrier();
-    if (ok) g_dual.he_ready = g_dual.he_ready + 1;
-    dual::DualMailbox box(&g_dual.box);
+    // Poignée de main robuste (REQ-035) : la zone est NOLOAD, un magic périmé survit à un reset. Le HP écrit donc
+    // boot_id = 0 dès le début de son démarrage et ne publie un nouvel identifiant (ligne de cache dédiée) qu en dernier. Le HE lit
+    // l'identifiant de démarrage avec le magic ; s'il change (ou si le magic tombe), il abandonne ce qu'il fait et
+    // refait la poignée de main, quel que soit l'ordre de redémarrage des cœurs.
+    bool inited = false, ok = false;
     for (;;) {
-        dual::Slot* slot = box.take();
-        if (!slot) continue;
-        serve(slot, ok);
-        box.complete(slot);
-        g_dual.he_served = g_dual.he_served + 1;
+        uint32_t boot;
+        while ((boot = hp_boot_id()) == 0) {
+        }
+        if (!inited) {
+            g_lut.init(model::kInputPixelScale, model::kInputZeroPoint);
+            ok = g_classifier.init(g_model_data, g_arena, sizeof g_arena);
+            inited = true;
+        }
+        if (!hp_same_boot(boot)) continue;   // le HP a redémarré pendant l'init : recommencer
+        // Le HP vient de remettre ces lignes à zéro en SRAM : repartir d'une copie fraîche (jeter la nôtre), écrire, puis
+        // nettoyer tout de suite, sinon he_ready resterait dans le cache du HE et le HP ne le verrait jamais.
+        dual::port::invalidate(&g_dual, 64);
+        g_dual.he_arena = static_cast<uint32_t>(g_classifier.arena_used_bytes());
+        g_dual.patch_side = kPatch;   // le HP recadre à cette mesure (écrits avant he_ready)
+        g_dual.crop_margin = C::kCropMargin;
+        dual::port::barrier();
+        if (!hp_same_boot(boot)) continue;
+        if (ok) g_dual.he_ready = 1;
+        dual::port::clean(&g_dual, 64);
+        dual::port::barrier();
+        // Le HP a remis les compteurs à zéro : relire done_seq en SRAM (take() le lit sans invalidation, il resterait
+        // sur la valeur du démarrage précédent et servirait des demandes fantômes).
+        dual::port::invalidate(&g_dual.box.done_seq, sizeof g_dual.box.done_seq);
+        dual::DualMailbox box(&g_dual.box);
+        while (hp_same_boot(boot)) {
+            dual::Slot* slot = box.take(kPollSpins);   // rend la main de temps en temps : voir si le HP a redémarré
+            if (!slot) continue;
+            if (!hp_same_boot(boot)) break;   // pas de service ni de compteur sur une boîte du démarrage précédent
+            serve(slot, ok);
+            box.complete(slot);
+            g_dual.he_served = g_dual.he_served + 1;
+        }
     }
 }

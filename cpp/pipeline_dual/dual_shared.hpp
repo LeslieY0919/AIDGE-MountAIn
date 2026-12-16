@@ -36,6 +36,10 @@ struct alignas(32) DualShared {
     uint32_t hp_crop_us;      // dernier recadrage des imagettes par le HP
     uint32_t hp_dropped;      // demandes non envoyées (HE absent ou en retard)
     dual::DualMailboxMem box;   // boîte aux lettres HP -> HE -> HP (alignée sur 32 octets)
+    // Poignée de main de démarrage (REQ-035), sur sa propre ligne de cache : écrite par le HP seul (puis nettoyée en
+    // SRAM), lue par le HE seul (après invalidation). 0 = le HP démarre ; sinon identifiant du démarrage du HP.
+    alignas(32) uint32_t boot_id;
+    uint32_t boot_id_pad[7];
 };
 
 // Même symbole, même adresse dans les deux images (section .bss.dual_shared, 0x02340000).

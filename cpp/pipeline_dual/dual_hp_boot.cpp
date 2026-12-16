@@ -3,6 +3,11 @@
 
 namespace {
 __attribute__((constructor)) void dual_hp_boot() {
+    // Magic à 0 en premier : un HE resté sur l'ancien démarrage (zone NOLOAD) doit s'arrêter avant la remise à zéro.
+    g_dual.magic = 0;
+    g_dual.boot_id = 0;
+    dual::port::clean(&g_dual.boot_id, sizeof g_dual.boot_id);   // le HE voit tout de suite que le HP redémarre
+    __asm volatile("dsb" ::: "memory");
     g_dual.version = 1;
     g_dual.hp_boot = g_dual.hp_boot + 1;
     g_dual.he_ready = 0;
@@ -23,5 +28,9 @@ __attribute__((constructor)) void dual_hp_boot() {
     dual::DualMailbox(&g_dual.box).reset();
     __asm volatile("dsb" ::: "memory");
     g_dual.magic = kDualMagic;
+    // Identifiant de ce démarrage (hp_boot a changé, donc l'identifiant aussi) : le HE le mémorise et s'arrête s'il change.
+    g_dual.boot_id = g_dual.hp_boot != 0 ? g_dual.hp_boot : 1u;
+    dual::port::clean(&g_dual.boot_id, sizeof g_dual.boot_id);
+    __asm volatile("dsb" ::: "memory");
 }
 }  // namespace

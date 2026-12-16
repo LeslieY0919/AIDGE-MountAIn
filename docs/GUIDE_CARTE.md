@@ -444,6 +444,7 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
   `e2e_us`, `rtt_us`, classification HE, recadrage, tour, img/s, plus `hp_stalls`, `hp_dropped` et les espèces. Une valeur
   par réponse du HE ; sans animal `e2e_us` n'est pas défini. Chiffres de la config finale 512 + terrain03 : 0 animal, tour
   183 ms, 5,39 img/s ; 5 animaux (variante selftest), e2e 320 ms en moyenne et 331 ms au plus, 4,58 img/s (voir AGENTS.md).
+- **Reset des deux cœurs sans flasher** : `python scripts/board/reset_dual.py` (HE puis HP) ou `--mode he-seul` (HE redémarré seul, puis HP), sous verrou, avec ses scripts J-Link dans `scripts/board/jlink/`. Depuis le cycle 61 (image `bicoeur-512-fond12-v2-2026-12-16`) le HE refait sa poignée de main quand le HP redémarre (`boot_id`) : compteurs à 0 dans les deux cas. Avant, un reset laissait le HE sur le `magic` périmé de la zone NOLOAD. Après un reset J-Link du HP, reflasher avant `replay_chain.py`.
 - **Lire `g_dual` et `g_stats` par la J-Link** (sans geste sur la carte) : `selftest_chain.lire` lit des zones
   mémoire par `JLink` sur le cœur HP (`AE722F80F55D5_HP`). Les symboles viennent de `pipeline_dual_hp.axf`.
   Zones utiles : `g_dual` (0x80 o : `hp_boot`, `he_ready`, `he_served`, `rtt_us`, compteurs `hp_*`, `e2e_us`),
