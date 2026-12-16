@@ -82,7 +82,10 @@ SETOOLS avec la carte.
 - [ ] Banc caméra réel (images projetées sur écran devant la caméra, ou scènes réelles) : rappel et faux positifs.
 - [ ] Mode caméra (résolution, cadrage) adapté à l'entrée du détecteur (REQ-107).
 - [ ] Énergie (REQ-034) : mesure ou estimation sourcée, modes de veille.
-- [ ] Affichage LCD (REQ-021/022) et statistiques locales, prêts pour la vidéo.
+- [x] Affichage LCD (REQ-021/022) et statistiques locales, prêts pour la vidéo.
+      Boîtes et noms d'espèces affichés au-dessus de chaque animal, avec le décalage d'un tour prévu (espèces de l'image N-1) :
+      **validé à l'œil par l'humain le 2026-12-16, images HP `1c834a50` / HE `fab86c6b`** (détecteur 512 + classifieur terrain03).
+      Reste pour la vidéo : statistiques locales sur la console série (REQ-023, agent 05).
 
 ### En continu — Veille (agent 06)
 

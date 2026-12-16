@@ -8,8 +8,9 @@ Analyse en lecture seule du code (`cpp/pipeline_dual/`, `cpp/detector_runner/`, 
 
 | Exigence | État | Fichier:ligne | Travail restant (estimation) |
 |---|---|---|---|
-| **REQ-021** image annotée sur le LCD | ✅ **Fait** (HP seul) | `detector_runner/main.cpp:138-163`, `pipeline_runner/main.cpp:431-483` | Aucun sur le HP. Le HE n'a **pas de LCD** (il n'appelle pas `board.cpp`) — l'affichage complet reste sur le HP. |
-| **REQ-022** nom d'espèce au-dessus de chaque boîte | ⚠️ **Partiel** (retard d'un tour) | `pipeline_dual/dual_hp_publish.cpp:59-66` publie l'espèce dans `g_chain` ; `detector_runner/main.cpp:259` dessine **avant** `dual_poll()` | **Ajouter un affichage différé d'une image** sur le HP : garder `g_chain` de l'image N-1 pour l'afficher avec les boîtes de l'image N. ½–1 j. |
+| **REQ-021** image annotée sur le LCD | ✅ `detector_runner/main.cpp:138-163`, `pipeline_runner/main.cpp:431-483` | Aucun sur le HP. Le HE n'a **pas de LCD** (il n'appelle pas `board.cpp`) — l'affichage complet reste sur le HP. |
+| ✅ **Validé (humain, 2026-12-16)** (HP seul) | `detector_runner/main.cpp:138-163`, `pipeline_runner/main.cpp:431-483` | Aucun sur le HP. Le HE n'a **pas de LCD** (il n'appelle pas `board.cpp`) — l'affichage complet reste sur le HP. Image annotée vue à l'œil par l'humain sur le LCD, images HP `1c834a50` / HE `fab86c6b`. |
+| **REQ-022** nom d'espèce au-dessus de chaque boîte | ✅ **Validé (humain, 2026-12-16)**, avec le **décalage d'un tour** | `pipeline_dual/dual_hp_publish.cpp:59-66` publie l'espèce dans `g_chain` ; `detector_runner/main.cpp:259` dessine **avant** `dual_poll()` | Aucun. L'humain confirme que le nom d'espèce s'affiche au-dessus de chaque animal, avec le décalage d'un tour prévu (espèce de l'image N-1 affichée avec les boîtes de l'image N) — comportement du pipelining T8, pas un défaut. |
 | **REQ-023** temps d'inférence sur la console série | ✅ **Fait** (HP) | `detector_runner/main.cpp:277-288` (1 image / 16) ; `pipeline_dual/dual_shared.hpp:22-35` expose `rtt_us`, `e2e_us`, `hp_crop_us`, `hp_stalls` | Compléter la ligne console HP pour y ajouter : `HE classify`, `RTT`, `E2E`, `stalls`. ½ j. |
 
 ---
