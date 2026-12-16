@@ -69,6 +69,10 @@ struct Stats {
     volatile uint32_t arena_used;     // octets de l'arène TFLM occupés
 };
 extern "C" Stats g_stats;
+#ifdef DUAL_SELFTEST_FEED
+extern "C" const uint8_t g_dual_feed_image[];
+extern "C" const uint32_t g_dual_feed_image_len;
+#endif
 extern "C" yolov10::Detection g_detections[DETECTION_MAX_DET];
 Stats g_stats;
 yolov10::Detection g_detections[DETECTION_MAX_DET];
@@ -211,6 +215,12 @@ int main() {
             continue;
         }
 
+#ifdef DUAL_SELFTEST_FEED
+        // Variante de mesure (cpp/pipeline_dual/, DUAL_SELFTEST_FEED) : la capture est remplacée par l'image embarquée
+        if (g_dual_feed_image_len == static_cast<uint32_t>(kImg * kImg * 3)) {
+            std::memcpy(rgb, g_dual_feed_image, g_dual_feed_image_len);
+        }
+#endif
 #ifdef DUAL_PUBLISH
         // Réponses du HE déjà prêtes ; en rejeu (g_dual_drain), toutes celles de l'image précédente : g_chain est alors
         // complet quand la J-Link s'arrête dans dual_run_chain

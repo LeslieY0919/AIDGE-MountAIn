@@ -43,13 +43,44 @@ if (ALIF_SUBSYSTEM STREQUAL "HP" AND DUAL_TRIAL)
         ACTIVATION_BUF_SZ 0x00040000)
     set(DUAL_TARGET pipeline_dual_hp)
 elseif (ALIF_SUBSYSTEM STREQUAL "HP")
+    # Variante de mesure : chaque capture est remplacée par une image d'essai embarquée (RGB888 brut, 416 x 416), pour
+    # mesurer e2e_us sur une scène chargée sans geste humain. Désactivée par défaut : le build normal ne change pas.
+    set(DUAL_FEED_SOURCES "")
+    set(DUAL_FEED_DEFINES "")
+    option(DUAL_SELFTEST_FEED "HP : remplace chaque capture par l'image d'essai DUAL_SELFTEST_IMAGE (mesure)" OFF)
+    set(DUAL_SELFTEST_IMAGE "" CACHE FILEPATH "Image d'essai RGB888 brute pour DUAL_SELFTEST_FEED")
+    if (DUAL_SELFTEST_FEED)
+        if (NOT EXISTS "${DUAL_SELFTEST_IMAGE}")
+            message(FATAL_ERROR "DUAL_SELFTEST_FEED demande -DDUAL_SELFTEST_IMAGE=<fichier .rgb existant>")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DUAL_SELFTEST_IMAGE})
+        file(SIZE ${DUAL_SELFTEST_IMAGE} FEED_BYTES)
+        file(READ ${DUAL_SELFTEST_IMAGE} FEED_HEX HEX)
+        string(REGEX REPLACE "(................................)" "\\1\n" FEED_HEX "${FEED_HEX}")
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," FEED_HEX "${FEED_HEX}")
+        file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/dual_feed_image.cc @ONLY CONTENT
+"// Image d'essai de DUAL_SELFTEST_FEED, générée par CMake. Ne pas modifier.
+#include <cstdint>
+extern \"C\" {
+extern const uint8_t g_dual_feed_image[${FEED_BYTES}];
+extern const uint32_t g_dual_feed_image_len;
+const uint8_t g_dual_feed_image[${FEED_BYTES}] = {
+${FEED_HEX}
+};
+const uint32_t g_dual_feed_image_len = ${FEED_BYTES}u;
+}
+")
+        set(DUAL_FEED_SOURCES ${CMAKE_BINARY_DIR}/generated/dual_feed_image.cc)
+        set(DUAL_FEED_DEFINES DUAL_SELFTEST_FEED=1)
+        message(STATUS "Alimentation d'essai : ${DUAL_SELFTEST_IMAGE} (${FEED_BYTES} octets)")
+    endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
-                dual_hp_publish.cpp
+                dual_hp_publish.cpp ${DUAL_FEED_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR}
-        DEFINES DUAL_PUBLISH DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
+        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
     set(DUAL_TARGET pipeline_dual_hp)
 else()
     alif_add_runner(pipeline_dual_he
