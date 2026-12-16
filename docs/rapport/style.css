@@ -67,3 +67,9 @@ td { padding:1.4mm 2.5mm; border-bottom:.25mm solid var(--brume); vertical-align
 .carte h3 { margin:0 0 1.5mm; font-size:10.5pt; } .carte p { margin:0 0 1.5mm; }
 .carte code { font-size:8pt; }
 .redige h2 { font-size:13pt; margin-bottom:2mm; }
+/* cycle 64 : tableau des exigences */
+table.req { font-size:8pt; } table.req td, table.req th { padding:1mm 2mm; }
+td.ok { color:var(--he); font-weight:700; } td.part { color:var(--partage); font-weight:700; } td.non { color:var(--alerte); font-weight:700; }
+.redige .limite { margin-top:3mm; }
+td .confirmer { display:inline; padding:0 1.5mm; font-size:7.5pt; }
+li .confirmer { display:inline; white-space:nowrap; padding:0 1.5mm; font-size:8pt; }

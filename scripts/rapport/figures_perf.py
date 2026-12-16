@@ -7,15 +7,19 @@ import donnees as D
 def tour(chemin):
     plt = figures_style.appliquer()
     P = figures_style.PALETTE
-    fig, ax = plt.subplots(figsize=(6.6, 2.4))
+    fig, ax = plt.subplots(figsize=(6.6, 2.5))
     lignes = ["5 animaux · HE (en parallèle)", "5 animaux · HP", "Scène vide · HP"]
-    seg = [("Prétraitement", P["roche"]), ("Détecteur 512", P["hp"]), ("Recadrage", "#6fa8c7"),
-           ("Reste du tour (calculé)", P["brume"]), ("Classification 5 imagettes", P["he"])]
+    seg = [("Capture caméra", "#8d99a6"), ("Prétraitement", P["roche"]), ("Détecteur 512", P["hp"]),
+           ("Affichage", "#b9c4cf"), ("Recadrage", "#6fa8c7"),
+           ("Reste (scène vide : mesuré ; 5 animaux : calculé, non décomposé)", P["brume"]),
+           ("Classification 5 imagettes", P["he"])]
+    V = D.TOUR_V2
     vals = {
-        2: [D.v(D.TOUR["vide"]["prepro_ms"]), D.v(D.TOUR["vide"]["detecteur_ms"]), 0, D.reste("vide"), 0],
-        1: [D.v(D.TOUR["cinq"]["prepro_ms"]), D.v(D.TOUR["cinq"]["detecteur_ms"]),
+        2: [D.v(V["capture_ms"]), D.v(V["prepro_ms"]), D.v(V["detecteur_ms"]), D.v(V["affichage_ms"]), 0,
+            D.v(V["reste_ms"]), 0],
+        1: [0, D.v(D.TOUR["cinq"]["prepro_ms"]), D.v(D.TOUR["cinq"]["detecteur_ms"]), 0,
             D.v(D.TOUR["cinq"]["recadrage_ms"]), D.reste("cinq"), 0],
-        0: [0, 0, 0, 0, D.v(D.HE_CINQ_MS)],
+        0: [0, 0, 0, 0, 0, 0, D.v(D.HE_CINQ_MS)],
     }
     for y, vs in vals.items():
         gauche = 0
@@ -28,14 +32,14 @@ def tour(chemin):
                             color="white" if col != P["brume"] else P["nuit"], fontsize=8.5, fontweight="bold")
                 gauche += val
         if y != 0:
-            ax.text(gauche + 3, y, f"tour {D.v(D.TOUR['vide' if y == 2 else 'cinq']['tour_ms']):g} ms".replace(".", ","),
+            ax.text(gauche + 3, y, f"tour {D.v(V['tour_ms']) if y == 2 else D.v(D.TOUR['cinq']['tour_ms']):g} ms".replace(".", ","),
                     va="center", fontsize=8.5, color=P["nuit"])
     ax.set_yticks(range(3)); ax.set_yticklabels(lignes)
-    ax.set_xlabel("ms (MESURÉ, carte ; reste calculé par différence)")
+    ax.set_xlabel("ms (MESURÉ, carte ; sur 5 animaux, le reste est une différence calculée)")
     ax.set_xlim(0, 260); ax.grid(axis="y", visible=False)
     from matplotlib.patches import Patch
-    ax.legend(handles=[Patch(color=c, label=n) for n, c in seg], ncol=3, fontsize=7.5, frameon=False,
-              loc="upper center", bbox_to_anchor=(0.45, 1.3))
+    ax.legend(handles=[Patch(color=c, label=n) for n, c in seg], ncol=3, fontsize=6.5, frameon=False,
+              loc="upper center", bbox_to_anchor=(0.45, 1.42))
     fig.savefig(chemin); plt.close(fig)
 
 

@@ -25,6 +25,11 @@ TOUR = {
                  detecteur_ms=(104.0, "MESURÉ", "FAITS §1.1 REQ-024"),
                  recadrage_ms=(23.9, "MESURÉ", "FAITS §1.2 REQ-013")),
 }
+# Décomposition mesurée du tour, scène vide, configuration v2 (HP a03cf446, 40 lectures J-Link de g_stats) :
+# artifacts/mesures/20261217-001158-bi-coeur.json ; AGENTS « Décomposition du tour 512 ». Pas encore dans FAITS.md.
+TOUR_V2 = dict(capture_ms=(49, "MESURÉ", "20261217-001158-bi-coeur.json"), prepro_ms=(9, "MESURÉ", "idem"),
+               detecteur_ms=(104, "MESURÉ", "idem"), affichage_ms=(17, "MESURÉ", "idem"),
+               reste_ms=(4, "MESURÉ", "idem"), tour_ms=(183.05, "MESURÉ", "idem"))
 HE_CINQ_MS = (88.05, "MESURÉ", "FAITS §2.4 ; TAB §bicoeur-512-fond12")
 E2E = dict(moy_ms=(320, "MESURÉ", "FAITS §1.1 REQ-003"), max_ms=(331, "MESURÉ", "FAITS §1.1 REQ-003"))
 
@@ -38,6 +43,9 @@ CALCULES = {
 # Valeurs fournies par l'orchestrateur (cycle 63) et lues dans AGENTS.md « Bi-cœur », pas encore dans FAITS.md.
 # À reprendre dans FAITS.md par l'agent 06 ; le contrôle lexical les accepte en attendant.
 HORS_FAITS = {
+    "49": "capture caméra, ms, scène vide, v2 (artifacts/mesures/20261217-001158-bi-coeur.json ; AGENTS)",
+    "17": "affichage, ms, scène vide, v2 (idem)",
+    "183,05": "tour de boucle, ms, scène vide, v2 (idem)",
     "264 592": "arène du classifieur HE fond12 occupée, MESURÉ cycle 62 (AGENTS « Arène du classifieur HE »)",
     "524 288": "arène réservée ACTIVATION_BUF_SZ 0x80000 (AGENTS)",
     "258,0": "estimation de Vela de l'arène HE, Kio (AGENTS)",
