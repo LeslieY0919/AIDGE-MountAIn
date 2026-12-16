@@ -17,33 +17,33 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 1 | Budget de calcul | 🟢 base mesurée | 01 | – |
 | 2 | Chaîne complète | 🟢 HP seul ; 🟡 à refaire sur ce poste | 01 | – |
 | 3 | Approche IA du classifieur | 🟡 | 04 | `exp/classifieur-*` |
-| 4 | Résolution d'entrée | 🟡 | 03 | `exp/resolution-*` |
+| 4 | Résolution d'entrée | 🟢 512 carré adopté par défaut du bi-cœur (le 416 reste sélectionnable) | 03 | `exp/resolution-*` |
 | 5 | Analyse approfondie après détection | ⚪ | 03 / 04 | `exp/seconde-passe` |
 | 6 | Statistiques locales | ⚪ | 05 | `exp/stats` |
 | 7 | Affichage | ⚪ | 05 | `exp/affichage` |
 | 8 | Disque externe | ⚪ (faible priorité) | 05 | – |
 | 9 | Analyse récursive / tuiles | ⚪ | 03 | `exp/tuiles` |
-| 10 | HP + HE, deux modèles | 🟡 T6 validée sur carte (séquentiel) ; T8 en cours | 02 | `exp/bi-coeur` |
+| 10 | HP + HE, deux modèles | 🟢 mesuré sur carte (T6 séquentiel, T8 pipelinée) ; fiche sans verdict écrit | 02 | `exp/bi-coeur` |
 | 11 | Plusieurs animaux par image | 🟢 5 détections ; ⚪ coût mesuré | 02 / 03 | – |
-| 12 | Entrée non carrée 16:9 | ⚪ priorité haute | 03 | `exp/entree-16x9` |
+| 12 | Entrée non carrée 16:9 | 🔴 non retenue (pas de gain en flottant) | 03 | `exp/entree-16x9` |
 | 13 | SRAM6–9 pour l'arène | ⚪ | 03 | `exp/sram-etendue` |
 | 14 | Seuil de confiance 0,25 / 0,30 | ⚪ | 03 | `exp/seuil` |
 | 15 | Mode caméra adapté | ⚪ | 05 | `exp/mode-camera` |
 | 16 | Images de nuit / infrarouge | 🟢 `terrain03` adopté (nuit 64,2 %) | 04 | `exp/nuit-ir` |
 | 17 | Banc caméra réel | ⚪ | 05 | `exp/banc-camera` |
 | 18 | Énergie | ⚪ | 05 | `exp/energie` |
-| 19 | Pipelining HP / HE | 🟡 T8 en cours (après 10) | 02 | `exp/pipeline-bi-coeur` |
-| 20 | Rejet « espèce inconnue » | ⚪ | 04 | `exp/rejet-inconnu` |
+| 19 | Pipelining HP / HE | 🟢 T8 mesuré sur carte (double tampon) ; fiche sans verdict écrit | 02 | `exp/pipeline-bi-coeur` |
+| 20 | Rejet « espèce inconnue » | ⚪ fiche sans verdict ; rejet par classe « fond » traité par la piste 30 | 04 | `exp/rejet-inconnu` |
 | 21 | Vote temporel et suivi des boîtes | 🟢 vote ; ⚪ suivi | 04 | `exp/suivi` |
 | 22 | Budget mémoire et protocole bi-cœur chiffrés | 🟡 plan et T6 mesurés sur carte | 02 | `exp/bi-coeur-memoire` |
 | 23 | Zoom adaptatif sur le plein cadre caméra (SAHI déclenché) | ⚪ | 03 | `exp/zoom-adaptatif` |
 | 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
 | 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
-| 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | ⚪ | 03 | `exp/tuiles-2x512` |
-| 28 | 640 carré avec arène en SRAM6–9 | ⚪ | 03 | `exp/640-sram-etendue` |
-| 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | ⚪ | 03 | `exp/deux-passes` |
-| 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | ⚪ | 03 / 04 | `exp/seuil-fond` |
+| 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles-2x512` |
+| 28 | 640 carré avec arène en SRAM6–9 | 🟡 mesuré en flottant sur PC, sans verdict | 03 | `exp/640-sram-etendue` |
+| 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
+| 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
 
 ---
