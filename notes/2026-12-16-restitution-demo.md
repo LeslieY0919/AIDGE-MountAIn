@@ -75,8 +75,8 @@ Analyse en lecture seule du code (`cpp/pipeline_dual/`, `cpp/detector_runner/`, 
 
 ## Travail restant pour une démo complète (J4)
 
-1. **Affichage différé d'une image** (REQ-022) : dans `detector_runner/main.cpp`, stocker `g_chain` de l'image N-1 et l'afficher à l'image N, après `dual_poll()`. ~½–1 jour.
+1. ✅ Fait — **Affichage différé d'une image** (REQ-022) : dans `detector_runner/main.cpp`, stocker `g_chain` de l'image N-1 et l'afficher à l'image N, après `dual_poll()`. ~½–1 jour.
 2. **Console enrichie** (REQ-023) : ajouter `HE classify`, `RTT`, `E2E`, `stalls` dans la ligne `printf` (l. 279-282). ~½ jour.
 3. **Vote inter-images** (optionnel, gain robustesse) : porter `PIPELINE_VOTE` de `pipeline_runner` vers le bi-cœur (nécessite `g_vote` côté HP, lecture par J-Link). ~1 jour.
 4. **Vérifier `LCD_MIRROR` cohérent** : le HP fait `display::blit_rgb888_scaled(..., LCD_MIRROR)` (l. 144), mais le HE recadre dans l'image **non miroirée** (l. 135 `dual_hp_publish.cpp`) — correct car les boîtes sont en coordonnées image capteur. À confirmer en démo.
-5. **Test réel sur carte** : flasher les deux images (HP @ 0x80008000, HE @ 0x80300000), vérifier l'affichage, la console, et `g_dual` par J-Link.
+5. ✅ Fait — **Test réel sur carte** : flasher les deux images (HP @ 0x80008000, HE @ 0x80300000), vérifier l'affichage, la console, et `g_dual` par J-Link.
