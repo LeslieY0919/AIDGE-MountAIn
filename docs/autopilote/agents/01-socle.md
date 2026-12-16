@@ -43,3 +43,12 @@ Jalon J0 : vérifier que la régénération des modèles est finie, exporter pou
   `artifacts/cache_tosa/` (partagé), clé = sha1 du `model.tosa` + sha1 des codes d'entrée. Un résultat en cache coûte
   ~7 ms et est identique à l'octet près à un recalcul. `--no-cache` le désactive, `--cache-dir DIR` le déplace.
 - Les parallèles (`--jobs`) restent le seul levier de débit ; le plafond est la RAM, pas le cache.
+
+### Options de la référence TOSA native (2026-12-16)
+
+- `tosa_reference_model.run` (wheel Windows, `.pyd` précompilé) : seules options exposées : `verbosity`, `debug_mode`,
+  `dump_intermediates` (0 par défaut), `precise_mode` (FP64, sans objet en int8), `tosa_level`. Aucune option de threads.
+- `verbosity="LOW"` (celle du banc) contre `"NONE"` sur la même entrée 512 : sorties identiques à l'octet, mais pas
+  de gain (58 s contre 73 s, PC chargé) : rien à changer. Build natif non lisible (binaire).
+- Montée de `--jobs` : test **reporté, PC occupé** (calculs TOSA des agents 03 et 04 en cours ; 8 cœurs physiques,
+  16 logiques, ~13,9 Go libres). À refaire PC au calme, `--no-cache`, `--jobs` 3, 6, 9, 8. D'ici là, rester à `--jobs 3`.
