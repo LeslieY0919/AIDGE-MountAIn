@@ -37,6 +37,9 @@ from mountain import chain
 from mountain.crop import crop
 from mountain.preprocess import board_view, classifier_crop_input
 from mountain.yolov10_decode import STRIDES
+from mountain import paths
+
+_CACHE_DEFAUT = paths.ARTIFACTS / "cache_tosa"
 
 
 class ModeleTosa:
@@ -156,11 +159,15 @@ def main():
     ap.add_argument("--conf", type=float, help="seuil de confiance du décodeur (défaut : celui de l'export)")
     ap.add_argument("--out", type=Path, help="défaut : <classifier>/chain.json")
     ap.add_argument("--jobs", type=int, default=1, help="processus en parallèle (un cœur chacun)")
-    ap.add_argument("--cache-dir", type=Path, help="cache exact des sorties du modèle de référence TOSA")
+    ap.add_argument("--cache-dir", type=Path, default=_CACHE_DEFAUT,
+                    help="cache exact des sorties du modèle de référence TOSA (défaut : artifacts/cache_tosa, partagé)")
+    ap.add_argument("--no-cache", action="store_true", help="ne lit ni n'écrit le cache")
     ap.add_argument("--selftest-dir", type=Path, help="écrit ici l'image d'essai du firmware et son résultat attendu")
     ap.add_argument("--miroir", action="store_true",
                     help="classe aussi l'imagette retournée gauche-droite, comme le firmware -DPIPELINE_FLIP=ON")
     args = ap.parse_args()
+    if args.no_cache:
+        args.cache_dir = None
 
     global _CTX
     cache = args.cache_dir

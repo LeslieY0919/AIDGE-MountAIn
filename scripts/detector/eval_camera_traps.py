@@ -38,12 +38,13 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from mountain import chain, config  # noqa: E402
+from mountain import chain, config, paths  # noqa: E402
 from mountain.preprocess import board_box, board_view  # noqa: E402
 
 #: Taille de référence des côtés ventilés (``par_seuil_ref``) : un animal de 24 à 48 px est vu ainsi dans le carré
 #: central réduit à 416 px, quelle que soit l'entrée essayée.
 REF_PX = 416
+_CACHE_DEFAUT = paths.ARTIFACTS / "cache_tosa"
 from mountain.yolov10_decode import decode  # noqa: E402
 
 
@@ -221,11 +222,15 @@ def main():
     ap.add_argument("--liste", type=Path, help="JSON à clé « images » : ne traite que ces images (tirer_sous_jeu.py)")
     ap.add_argument("--max-images", type=int, help="pour un essai : nombre d'images, au plus")
     ap.add_argument("--jobs", type=int, default=1, help="processus en parallèle (un cœur chacun, défaut 1)")
-    ap.add_argument("--cache-dir", type=Path, help="cache exact des sorties du modèle de référence TOSA")
+    ap.add_argument("--cache-dir", type=Path, default=_CACHE_DEFAUT,
+                    help="cache exact des sorties du modèle de référence TOSA (défaut : artifacts/cache_tosa, partagé)")
+    ap.add_argument("--no-cache", action="store_true", help="ne lit ni n'écrit le cache")
     ap.add_argument("--duree", type=float, help="secondes : au-delà, arrêt propre sans --out (relancer, le cache "
                                                 "reprend là où on s'est arrêté)")
     ap.add_argument("--out", type=Path, help="fichier JSON du résultat")
     args = ap.parse_args()
+    if args.no_cache:
+        args.cache_dir = None
 
     ctx = preparer(args)   # en parallèle, le processus principal n'infère pas : il ne garde que les réglages
     seuils, seuil_especes, export, classifieur = (ctx["seuils"], ctx["seuil_especes"], ctx["export"],

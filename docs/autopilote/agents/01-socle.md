@@ -33,3 +33,13 @@ Jalon J0 : vérifier que la régénération des modèles est finie, exporter pou
 (`sdk_export_classifier.py --clipping KL`), comparer aux chiffres du 2026-12-09 (notes/2026-12-09-*), compiler
 `cpp/pipeline_runner` sous Windows avec GCC 13.3. Si la carte et la J-Link sont prêtes : flasher par
 `carte.py flasher`, rejouer 586 images, enregistrer. Sinon, s'arrêter au firmware compilé et le dire.
+
+## Référence TOSA : durée et cache (2026-12-16, PC)
+
+- Profil du détecteur 512 (3 appels, `cProfile`) : 99,9 % du temps est dans `tosa_reference_model.run` (≈ 57 à 60 s par
+  image, un seul cœur, 67 Mo de pic) ; chargement du modèle, hachage et lecture/écriture du cache pèsent < 0,1 %. Il n'y a
+  donc rien à gagner côté Python ; seuls les appels évités (cache) et les processus en parallèle comptent.
+- Cache exact des sorties brutes, **actif par défaut** dans `sdk_eval_chain.py` et `eval_camera_traps.py` :
+  `artifacts/cache_tosa/` (partagé), clé = sha1 du `model.tosa` + sha1 des codes d'entrée. Un résultat en cache coûte
+  ~7 ms et est identique à l'octet près à un recalcul. `--no-cache` le désactive, `--cache-dir DIR` le déplace.
+- Les parallèles (`--jobs`) restent le seul levier de débit ; le plafond est la RAM, pas le cache.
