@@ -35,20 +35,28 @@ if (NOT MODEL_DIR)
 endif()
 
 set(CPP_DIR ${CMAKE_CURRENT_LIST_DIR}/..)
-if (ALIF_SUBSYSTEM STREQUAL "HP")
+option(DUAL_TRIAL "HP : firmware d'essai d'aller-retour (tâche T4) au lieu du détecteur" OFF)
+if (ALIF_SUBSYSTEM STREQUAL "HP" AND DUAL_TRIAL)
+    alif_add_runner(pipeline_dual_hp
+        SOURCES main_hp_trial.cpp dual_hp_boot.cpp
+        MODEL_DIR ${MODEL_DIR}
+        ACTIVATION_BUF_SZ 0x00040000)
+    set(DUAL_TARGET pipeline_dual_hp)
+elseif (ALIF_SUBSYSTEM STREQUAL "HP")
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp dual_hp_boot.cpp
+                dual_hp_publish.cpp
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
-        INCLUDE_DIRS ${CPP_DIR}/yolov10_decode
-        DEFINES DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
+        INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR}
+        DEFINES DUAL_PUBLISH DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
     set(DUAL_TARGET pipeline_dual_hp)
 else()
     alif_add_runner(pipeline_dual_he
-        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp
+        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp ${CPP_DIR}/crop/crop.cpp
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00080000
-        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner)
+        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop)
     set(DUAL_TARGET pipeline_dual_he)
 endif()
 dual_enable(${DUAL_TARGET})

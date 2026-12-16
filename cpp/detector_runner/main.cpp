@@ -16,6 +16,11 @@
 #include "model_io.hpp"
 #include "model_runner.hpp"
 #include "yolov10_decode.hpp"
+#ifdef DUAL_PUBLISH
+#include <cstring>
+
+#include "dual_chain.hpp"   // bi-cœur : cpp/pipeline_dual/
+#endif
 
 #ifndef DETECTION_MAX_DET
 #define DETECTION_MAX_DET 5
@@ -219,6 +224,19 @@ int main() {
         const int count = yolov10::decode(levels, kLevels, cfg, g_candidates, kMaxCandidates, g_detections,
                                           DETECTION_MAX_DET);
         const uint64_t t3 = board::cycles();
+#ifdef DUAL_PUBLISH
+        // Bi-cœur (cpp/pipeline_dual/) : les animaux partent au HE, qui rend les espèces dans g_chain
+        {
+            static int animal = -1;
+            for (int i = 0; animal < 0 && i < kClasses; ++i) {
+                if (strcmp(P::kClasses[i], "animal") == 0) animal = i;
+            }
+            const uint32_t clk = board::core_clock_hz();
+            dual_publish(rgb, kImg, g_detections, count > 0 ? count : 0, animal, frame,
+                         static_cast<uint32_t>((t1 - t0) * 1000000u / clk), static_cast<uint32_t>((t2 - t1) * 1000000u / clk),
+                         static_cast<uint32_t>((t3 - t2) * 1000000u / clk));
+        }
+#endif
 
         draw_frame(rgb, g_detections, count > 0 ? count : 0);
         const uint64_t t4 = board::cycles();

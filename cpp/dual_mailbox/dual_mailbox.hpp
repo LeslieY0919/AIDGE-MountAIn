@@ -25,27 +25,35 @@ namespace dual {
 constexpr uint32_t kMaxBoxes = 5;   // REQ-012
 
 struct Box {                        // 24 octets, champs de 4 octets (lisibles par la J-Link)
-    int32_t x1, y1, x2, y2;
-    uint32_t score_q8;              // score × 256
-    uint32_t reserved;
+    float x1, y1, x2, y2;           // pixels de l'image du détecteur
+    float score;
+    uint32_t det_index;             // rang de la détection côté HP (pour replacer la réponse)
 };
 
 struct Request {
     uint32_t frame;                 // numéro d'image
     uint32_t n_boxes;               // <= kMaxBoxes
-    uint32_t image_addr;            // adresse de l'image source dans la SRAM
-    uint32_t reserved[7];
+    uint32_t image_addr;            // adresse de l'image RGB888 source dans la SRAM (vue par les deux cœurs)
+    uint32_t image_side;            // côté de l'image carrée, en pixels
+    uint32_t reserved[6];
     Box boxes[kMaxBoxes];
 };
 
-struct Response {
+constexpr uint32_t kLogits = 16;    // codes int8 gardés par imagette (comme ChainResult::logits)
+
+struct Response {                   // une entrée par boîte de la demande, dans le même ordre
     uint32_t frame;                 // recopie de Request::frame
     uint32_t n_boxes;
-    uint32_t status;                // 0 = ok
+    uint32_t status;                // 0 = ok, 1 = classifieur absent ou en échec, 2 = adresse d'image refusée
+    uint32_t crop_us;               // somme sur les boîtes
     uint32_t classify_us;
-    uint8_t species[kMaxBoxes];
-    uint8_t score_q8[kMaxBoxes];
-    uint8_t pad[38];
+    uint32_t classified;            // boîtes réellement classées
+    int32_t class_id[kMaxBoxes];    // -1 : non classée
+    float score[kMaxBoxes];
+    int32_t rect[kMaxBoxes][4];     // carré recadré : left, top, right, bottom
+    uint32_t patch_hash[kMaxBoxes]; // FNV-1a des octets de l'imagette
+    int8_t logits[kMaxBoxes][kLogits];
+    uint8_t pad[12];
 };
 
 static_assert(sizeof(Request) % 32 == 0 && sizeof(Response) % 32 == 0, "créneaux alignés sur les lignes de cache");

@@ -19,7 +19,7 @@ struct alignas(32) DualShared {
     uint32_t sync_mode;   // 0 pipeline, 1 séquentiel
     uint32_t he_arena;    // octets d'arène utilisés par le classifieur sur le HE
     uint32_t he_served;   // réponses publiées par le HE (écrit par le HE seul)
-    uint32_t reserved;
+    uint32_t rtt_us;      // dernier aller-retour HP -> HE -> HP, en µs (écrit par le HP)
     dual::DualMailboxMem box;   // boîte aux lettres HP -> HE -> HP (alignée sur 32 octets)
 };
 

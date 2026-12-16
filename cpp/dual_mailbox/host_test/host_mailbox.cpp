@@ -16,7 +16,7 @@ static int g_fail = 0;
 static uint32_t checksum(const Request& r) {
     uint32_t s = r.frame * 2654435761u + r.n_boxes;
     for (uint32_t i = 0; i < r.n_boxes; ++i)
-        s = s * 31 + static_cast<uint32_t>(r.boxes[i].x1 + r.boxes[i].y2) + r.boxes[i].score_q8;
+        s = s * 31 + static_cast<uint32_t>(r.boxes[i].x1 + r.boxes[i].y2) + static_cast<uint32_t>(r.boxes[i].score);
     return s;
 }
 
@@ -25,7 +25,8 @@ static Request make(uint32_t frame) {
     r.frame = frame;
     r.n_boxes = frame % (kMaxBoxes + 1);
     for (uint32_t i = 0; i < r.n_boxes; ++i) {
-        r.boxes[i] = {static_cast<int32_t>(frame + i), 1, 2, static_cast<int32_t>(frame * 3 + i), (frame + i) & 255u, 0};
+        r.boxes[i] = {static_cast<float>(frame + i), 1.0f, 2.0f, static_cast<float>(frame * 3 + i),
+                      static_cast<float>((frame + i) & 255u), i};
     }
     return r;
 }
@@ -44,7 +45,7 @@ static void run(uint32_t n, uint32_t depth) {
             a.frame = r.frame;
             a.n_boxes = r.n_boxes;
             a.classify_us = checksum(r);
-            for (uint32_t k = 0; k < r.n_boxes; ++k) a.species[k] = static_cast<uint8_t>(r.frame + k);
+            for (uint32_t k = 0; k < r.n_boxes; ++k) a.class_id[k] = static_cast<int32_t>(r.frame + k);
             if (!he.complete(a, 200000000u)) return;
             he_ok = i;
         }
@@ -64,7 +65,7 @@ static void run(uint32_t n, uint32_t depth) {
         CHECK(a.frame == got);
         CHECK(a.n_boxes == r.n_boxes);
         CHECK(a.classify_us == checksum(r));
-        for (uint32_t k = 0; k < r.n_boxes; ++k) CHECK(a.species[k] == static_cast<uint8_t>(got + k));
+        for (uint32_t k = 0; k < r.n_boxes; ++k) CHECK(a.class_id[k] == static_cast<int32_t>(got + k));
         if (g_fail) break;
     }
     t_he.join();
