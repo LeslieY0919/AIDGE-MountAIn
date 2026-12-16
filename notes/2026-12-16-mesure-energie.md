@@ -1,5 +1,7 @@
 # Mesure de consommation (REQ-034, ≤ 150 mW) — préparation
 
+> **Non mesurée — décision humaine du 2026-12-16 (aucun instrument de mesure du courant disponible) ; méthode prête ci-dessous.**
+
 Date : 2026-12-16. Analyse seule : aucune commande sur la carte. **Aucune consommation n'a été mesurée** ; REQ-034
 reste non évaluée. Étiquettes : [SOURCÉ] = lu dans un fichier cité ; [POSÉ] = hypothèse non mesurée.
 
