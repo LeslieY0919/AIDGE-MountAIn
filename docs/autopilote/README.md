@@ -49,3 +49,19 @@ modèles partagés, venv léger qui importe le `mountain` du worktree, garde de 
 ```sh
 "C:/Dev/AIDGE/AIDGE-MountAIn/.venv/Scripts/python.exe" scripts/dev/preparer_worktree.py
 ```
+
+## Tri d'une variante du détecteur : flottant d'abord
+
+**Règle : une variante du détecteur se trie d'abord en flottant sur le GPU ; seules celles qui gagnent passent en
+TOSA int8** (qui prend des heures).
+
+```sh
+python scripts/detector/eval_camera_traps.py --pt models/detector/MDV6-yolov10-c.pt --taille 512 --gpu \
+    --dataset data/datasets/camera_traps/missouri --liste artifacts/res/sous_jeu_150.json --conf 0.25 --out <x>.json
+```
+
+Même JSON que l'évaluation int8 (`par_seuil_ref416`, tranches de taille, images vides signalées), ~4 s pour 150
+images contre 53 à 70 s en TOSA (4 processus, avec le cache TOSA vide). Le flottant surestime le rappel de 1 à 2
+points (24–48 px : +1,0 point en 416, +2,1 en 512, sur 97 boîtes, soit 1 à 2 boîtes) et signale autant ou un peu
+plus d'animaux en trop : il sert à classer, pas à chiffrer. Étiquette PC ; la valeur retenue reste celle du TOSA.
+Un écart flottant < 2 points entre deux variantes ne justifie pas un passage en TOSA.

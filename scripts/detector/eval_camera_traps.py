@@ -12,7 +12,8 @@
 #   --detector DOSSIER   l'export int8 du SDK, exécuté par le modèle de référence TOSA (image docker/aidge/) ;
 #                        avec --classifier, chaque animal retrouvé est aussi classé (mountain.chain), et l'espèce
 #                        est comparée à celle du jeu quand le classifieur la connaît ;
-#   --onnx FICHIER       le même détecteur en flottant, par onnxruntime (environnement d'entraînement).
+#   --onnx FICHIER       le même détecteur en flottant, par onnxruntime (environnement d'entraînement) ;
+#   --pt FICHIER --taille N [--gpu]   idem par torch, sur le GPU : tri en quelques secondes d'une variante.
 # La différence entre les deux est ce que coûte la quantification, sur des boîtes tracées à la main.
 # --conf accepte plusieurs seuils : chaque image n'est inférée qu'une fois.
 #
@@ -127,9 +128,34 @@ def detecteur_flottant(onnx_path):
                      "largeur": entree.shape[3]}, entree.shape[2], None
 
 
+def detecteur_torch(poids, taille, gpu):
+    """Le même détecteur en flottant, par torch (GPU avec --gpu) : tri rapide d'une variante, sans onnxruntime-gpu.
+
+    Poids officiels (.pt) fusionnés, sorties brutes sans plancher (le décodeur ne retranche alors rien) ; le
+    résultat doit rejoindre celui de --onnx, à la précision de calcul près (TF32 coupé)."""
+    import torch
+    from mountain.yolov10 import NOMS_SORTIES, RawOutputs, charger_fusionne
+
+    torch.backends.cudnn.allow_tf32 = False
+    torch.backends.cuda.matmul.allow_tf32 = False
+    appareil = "cuda" if gpu else "cpu"
+    modele = RawOutputs(charger_fusionne(poids), 0.0).eval().to(appareil)
+
+    def sorties(vue):
+        x = torch.from_numpy((vue.astype(np.float32) / 255.0).transpose(2, 0, 1)[None].copy()).to(appareil)
+        with torch.no_grad():
+            sortie = modele(x)
+        return {nom: t[0].permute(1, 2, 0).float().cpu().numpy() for nom, t in zip(NOMS_SORTIES, sortie)}
+
+    post = config.detector()["postprocess"]
+    return sorties, {"classes": list(config.detector()["model"]["classes"]), "conf": float(post["conf_threshold"]),
+                     "nms_iou": float(post["iou_threshold"]), "plancher": 0.0, "largeur": taille}, taille, None
+
+
 def preparer(args):
     """Modèles, seuils et réglages communs à toutes les images. Appelé une fois par processus."""
     sorties, reglages, taille, export = (detecteur_int8(args.detector, args.cache_dir) if args.detector
+                                         else detecteur_torch(args.pt, args.taille, args.gpu) if args.pt
                                          else detecteur_flottant(args.onnx))
     seuils = sorted(set(args.conf or [reglages["conf"]]), reverse=True)
     # Les espèces sont données à un seul seuil (le classifieur coûte cher) : celui du modèle, celui du firmware,
@@ -181,6 +207,9 @@ def main():
     modele = ap.add_mutually_exclusive_group(required=True)
     modele.add_argument("--detector", type=Path, help="dossier d'export int8 du détecteur (model.tosa, model_io.json)")
     modele.add_argument("--onnx", type=Path, help="le détecteur en flottant (sorties brutes), par onnxruntime")
+    modele.add_argument("--pt", type=Path, help="les poids .pt du détecteur, flottant par torch (avec --taille)")
+    ap.add_argument("--taille", type=int, default=416, help="entrée carrée du détecteur avec --pt (défaut 416)")
+    ap.add_argument("--gpu", action="store_true", help="avec --pt : sur le GPU (tri rapide, cf. docs/autopilote)")
     ap.add_argument("--classifier", type=Path, help="dossier d'export du classifieur (avec --detector)")
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de fetch_camera_traps.py (frames.jsonl)")
     ap.add_argument("--conf", type=float, nargs="+", help="seuils de confiance (défaut : celui du modèle)")
@@ -240,7 +269,7 @@ def main():
         print(f"durée atteinte : {traitees}/{len(images)} images, relancer la même commande", flush=True)
         return
 
-    resultat = {"largeur": largeur, "modele": str(args.detector or args.onnx), "flottant": export is None, "taille": taille,
+    resultat = {"largeur": largeur, "modele": str(args.detector or args.onnx or args.pt), "flottant": export is None, "taille": taille,
                 "reduction": "camera" if args.camera else "pillow",
                 "jeu": str(args.dataset), "liste": str(args.liste) if args.liste else None,
                 "images": len(images) - ecartees, "ecartees_hors_champ": ecartees,
