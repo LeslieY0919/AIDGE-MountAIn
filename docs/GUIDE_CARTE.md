@@ -409,14 +409,22 @@ recadre et publie les imagettes dans une zone partagée ; le HE classe et rend l
 superpose la détection de l'image N+1 à la classification de l'image N. Faits mesurés : [AGENTS.md](../AGENTS.md)
 (section « Bi-cœur »).
 
+**Configuration par défaut (2026-12-16) : détecteur 512 × 512 sur HP + classifieur `terrain03` sur HE**, avec les
+noms d'espèces du classifieur sur le LCD. Les deux builds se font sans option de modèle :
+
 ```sh
 source scripts/board/env.sh
-# 1. Compiler les deux images (même dossier de sources, deux builds)
-cmake -S cpp/pipeline_dual -B build/pipeline_dual_hp -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
-    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/ref-win-2026-12-16-detecteur-416/generated
+# 0. Sources générées (une fois ; exports/ n'est pas versionné). Les chemins par défaut du build :
+#    HP 512 : exports/npu/exp-detecteur512-bicoeur-2026-12-16-generated
+#       python external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py \
+#           --export-dir exports/npu/exp-resolution-2026-12-16-sq512 --out exports/npu/exp-detecteur512-bicoeur-2026-12-16-generated
+#    HE terrain03 : exports/npu/exp-detecteur512-bicoeur-2026-12-16-terrain03-he-generated
+#       python external/organisateur/alif_aidge_sdk/alif_aidge_sdk/gen_model.py \
+#           --export-dir exports/npu/exp-classifieur-2026-12-16-terrain03-kl40 --out exports/npu/exp-detecteur512-bicoeur-2026-12-16-terrain03-he-generated
+# 1. Compiler les deux images (même dossier de sources, deux builds) : la commande unique de REQ-028
+cmake -S cpp/pipeline_dual -B build/pipeline_dual_hp -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114
 cmake --build build/pipeline_dual_hp -j8        # -> pipeline_dual_hp.mram.bin, .axf
-cmake -S cpp/pipeline_dual -B build/pipeline_dual_he -G Ninja -DALIF_SUBSYSTEM=HE -DTARGET_BOARD=AppKit-e7 \
-    -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/orch-02-2026-12-16-dual-he-classifieur-generated
+cmake -S cpp/pipeline_dual -B build/pipeline_dual_he -G Ninja -DALIF_SUBSYSTEM=HE -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114
 cmake --build build/pipeline_dual_he -j8        # -> pipeline_dual_he.mram.bin, .axf
 # 2. Contrôle : aucun recouvrement entre les deux images, et MRAM dans les bornes de carte.py
 python scripts/board/dual_mem_check.py --hp build/pipeline_dual_hp/pipeline_dual_hp.axf \

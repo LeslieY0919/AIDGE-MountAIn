@@ -78,7 +78,9 @@ QAT si la PTQ d'Aidge le permet ; augmentation « piège photo » (flou, bruit, 
 *Agent.* 03.
 *Verdict (2026-12-16, PC, définitif sur PC).* 512 carré adopté comme candidate : int8 TOSA sur les 150 images du
 sous-jeu, rappel 24–48 px 62,9 % contre 50,5 % en 416 (+12,4 points), images vides signalées 10/49 pour les deux.
-Vela 101 ms contre 59 ms, arène 1 797 Kio, MRAM 1 645 Kio. Reste : mesure sur carte du 512 (temps, img/s).
+Vela 101 ms contre 59 ms, arène 1 797 Kio, MRAM 1 645 Kio.
+*Carte (2026-12-16, MESURÉ, bi-cœur 512 + terrain03, scène vide).* Tour 182 ms (capture 49, prétraitement 9, détecteur 104, décodage 0,5, affichage 17), **5,4 img/s** contre 8,8 en T8 416 (tour 112 ms) ; arène 1 840 800 o (Vela 1 840 128) ; `hp_stalls` 0, `hp_dropped` 0. Rejeu de 48 images : 0 différence avec la référence TOSA 512. Coût : −39 % de cadence pour +12,4 points en 24–48 px (PC) ; REQ-003 et REQ-006 tenus. Référence TOSA 512 + terrain03 sur 600 images : en cours.
+*Décision (orchestrateur, 2026-12-16).* **512 carré adopté par défaut du bi-cœur** (fusion de `exp/detecteur-512`) ; le 416 reste accessible par `-DDUAL_DETECTOR=416`. Images : `artifacts/firmware/bicoeur-final-512-terrain03-2026-12-16/`. Reste : référence TOSA 600 images, `e2e_us` avec animaux.
 Détails : [notes/2026-12-16-resolution-416-512.md](../../notes/2026-12-16-resolution-416-512.md).
 
 ## 5. Analyse approfondie après détection

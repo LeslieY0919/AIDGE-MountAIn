@@ -342,6 +342,14 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     différente de la référence `exports/npu/ref-win-2026-12-16-replay50.json` ; rappel 0,8958, chaîne 0,8125. Les temps
     du rejeu ne valent rien (le HP est arrêté).
   - Le pipelining ajoute un tour de latence à l'affichage de l'espèce (réponse du HE lue à l'image suivante).
+- **Configuration par défaut depuis le 2026-12-16 : détecteur 512 × 512 (HP) + classifieur `terrain03` (HE)**, avec
+  affichage des espèces N-1 (`DUAL_SPECIES_DIR` = classifieur terrain03). Le build sans option la produit ; `-DDUAL_DETECTOR=416
+  -DDUAL_CLASSIFIER=ancien` redonne T8 (`docs/GUIDE_CARTE.md` §5). Images : `artifacts/firmware/bicoeur-final-512-terrain03-2026-12-16/`.
+  - HP `0x80008000`, 2 028 752 o ; HE `0x80300000`, 834 352 o ; `dual_mem_check.py` OK.
+  - Chiffres carte du 512 (MESURÉ, scène vide, `bicoeur-512-terrain03-2026-12-16`) : tour 182 ms (détecteur 104 ms), **5,4 img/s**
+    contre 8,8 en 416 (−39 %) ; arène occupée 1 840 800 o ; `hp_stalls` et `hp_dropped` à 0. Rejeu de 48 images : 0 octet de
+    différence avec la référence TOSA 512 + terrain03. REQ-003 et REQ-006 tenues. Gain 24–48 px (+12,4 points) attesté sur PC
+    seulement ; `e2e_us` avec animaux pas encore mesuré (variante `selftest/` de l'archive, image d'essai 512 à 5 détections).
 
 ## Opérations à faire valider
 
