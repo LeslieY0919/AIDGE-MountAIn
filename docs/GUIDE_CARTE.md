@@ -566,6 +566,25 @@ les mêmes à l'octet près, leur empreinte est vérifiée. Détecteur de `--cls
 Pour essayer sans animal sous la main, on peut afficher des photos sur un écran face à la caméra. Les scores
 différeront de ceux du PC à cause des reflets, du moiré et de l'éclairage.
 
+### Poste Windows : le banc carte en une commande (REQ-028)
+
+```sh
+source scripts/board/env.sh
+python scripts/bench/banc_carte.py --hp-export exports/npu/<détecteur> --cls-export exports/npu/<classifieur> \
+    --par-espece 20 --sujet <nom-stable> --titre "<but>"      # sans --par-espece : toutes les images
+```
+
+- Elle enchaîne : sources C++ (`gen_model.py`), référence TOSA, compilation de `cpp/pipeline_runner`
+  (`-DPIPELINE_SELFTEST_IMAGE` toujours passé), flash `carte.py flasher`, rejeu J-Link, comparaison image par image,
+  puis `mesures.py ajouter` (MESURÉ). Code de sortie 2 : la carte ne rend pas exactement la référence TOSA.
+- Les chemins relatifs se cherchent ici puis sous `mountain.paths.SHARED_ROOT` (worktrees). Option `--jobs` : processus.
+- La référence TOSA (`sdk_eval_chain.py --jobs N --cache-dir`) tient 1 cœur par processus : 45 s par image seul, environ
+  5 s par image à 14 processus. Ses sorties sont en cache exact (`artifacts/cache_tosa/`, clé = modèle + entrée) :
+  un classifieur qui change ne recalcule pas le détecteur. Résultat en cache aussi : `artifacts/banc/<exports>__n<N>/`.
+- La carte est partagée : la commande attend le verrou (`MOUNTAIN_CARTE_ATTENTE`, 1 800 s) et recommence si un autre
+  agent flashe pendant le rejeu. `img_s_calcul_estime` est un calcul (détecteur, décodage, recadrage, classifieur),
+  sans caméra ni LCD.
+
 ## 7. Pièges
 
 | Symptôme | Cause | Remède |
