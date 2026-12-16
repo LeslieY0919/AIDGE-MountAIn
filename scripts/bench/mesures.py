@@ -61,6 +61,23 @@ def charger(sujet: str | None = None) -> list[dict]:
     return out
 
 
+def ecrire_nouveau(dossier: Path, base: str, m: dict) -> Path:
+    """Écrit ``<base>.json`` sans jamais écraser un fichier existant : ``-2``, ``-3``… en cas de collision.
+
+    Création exclusive (mode ``x``) : deux écritures dans la même seconde ne peuvent plus se perdre.
+    """
+    n = 1
+    while True:
+        nom = f"{base}.json" if n == 1 else f"{base}-{n}.json"
+        f = dossier / nom
+        try:
+            with open(f, "x", encoding="utf-8") as fh:
+                fh.write(json.dumps(m, ensure_ascii=False, indent=2))
+            return f
+        except FileExistsError:
+            n += 1
+
+
 def ajouter(args) -> int:
     etiquette = args.etiquette.upper().replace("MESURE", "MESURÉ").replace("SIMULE", "SIMULÉ").replace("POSE", "POSÉ")
     if etiquette not in ETIQUETTES:
@@ -79,8 +96,7 @@ def ajouter(args) -> int:
         m["firmware"] = {k: etat.get(k) for k in ("quand", "branche", "commit", "note", "images")} if etat else None
     DOSSIER.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-z0-9-]+", "-", args.sujet.lower()).strip("-")[:40]
-    f = DOSSIER / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.json"
-    f.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+    f = ecrire_nouveau(DOSSIER, f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}", m)
     tableau()
     print(f"mesure enregistrée : {f}")
     return 0
