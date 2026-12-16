@@ -44,3 +44,53 @@ et infrarouges, environ 25 000 images, 20 espèces nord-américaines : recouvrem
 lièvre/lapin, écureuil). Pas d'espèce alpine (chamois, bouquetin, marmotte) : sert à l'évaluation nuit et à
 l'entraînement des espèces communes, pas de source complète. Autres jeux LILA (Caltech, WCS, ENA24) : même licence,
 mais faune américaine/africaine. iNaturalist : peu d'images de nuit IR. Pas de source libre alpine nuit/IR trouvée.
+
+## Cycle 7 : nuit / IR contre jour, les deux exports KL 40 (PC)
+
+Sous-jeu nuit / IR bâti sur Missouri Camera Traps (CDLA-Permissive-1.0), seul jeu libre du poste qui a des images
+infrarouges. Script : `scripts/classifier/sous_jeu_nuit_jour.py` → `data/datasets/camera_traps/alpes_nuit_jour/`
+(`sources.csv`, `LISEZMOI.md` : effectifs et licence). Correspondance exacte d'espèce : red_deer → cerf,
+roe_deer → chevreuil, red_squirrel → ecureuil, red_fox → renard, european_hare → lievre, wild_boar → sanglier.
+Écartées : white_tailed_deer (autre espèce que le cerf élaphe), mouflon. Condition lue sur les pixels : fraction des
+pixels à canaux R≈G≈B (écart ≤ 3). La répartition est nette : jour ≤ 0,15, nuit ≥ 0,995 ; aucune image ambiguë.
+Boîtes ≥ 24 px (REQ-033). Recadrage : `mountain.preprocess.classifier_crop_input`, marge `crop_margin` (0,10).
+
+Effectifs (animaux) : nuit 201 (cerf 68, sanglier 43, écureuil 38, renard 25, chevreuil 13, lièvre 14) ;
+jour Missouri 45 (chevreuil 33, lièvre 11, écureuil 1, sans cerf, renard ni sanglier). Le jour Missouri est trop petit
+pour une mesure par espèce. Référence de jour plus solide : test iNat des 6 espèces (1 436 imagettes).
+Les animaux d'une même séquence se ressemblent : le nombre effectif est inférieur à ces chiffres.
+
+Top-1 int8 (`scripts/classifier/eval_nuit_jour.py`, export KL 40, calibration comme l'export du jour) :
+
+| Modèle | Ensemble | Imagettes | Flottant 10 cl. | Int8 10 cl. | Int8 6 cl. Missouri |
+|---|---|---|---|---|---|
+| élève `g0` | nuit / IR | 201 | 65,7 % | 54,2 % | 59,7 % |
+| élève `g0` | jour Missouri | 45 | 82,2 % | 75,6 % | 77,8 % |
+| élève `g0` | jour iNat (6 espèces) | 1 436 | 84,9 % | 81,5 % | 86,0 % |
+| `terrain03` | nuit / IR | 201 | 63,2 % | **64,2 %** | **68,2 %** |
+| `terrain03` | jour Missouri | 45 | 77,8 % | 82,2 % | 86,7 % |
+| `terrain03` | jour iNat (6 espèces) | 1 436 | 84,3 % | 83,1 % | 86,3 % |
+
+« 6 cl. Missouri » : argmax restreint aux 6 espèces de la correspondance, fixée à l'avance (pas de lecture des
+étiquettes). Sans restriction, le jour Missouri n'a que 3 espèces présentes et le restreint gagne artificiellement.
+
+Par espèce, int8 10 cl., nuit (g0 → terrain03) : cerf 50 → 46 % (68) ; sanglier 77 → 91 % (43) ; écureuil 47 → 63 %
+(38) ; renard 56 → 60 % (25) ; chevreuil 54 → 85 % (13) ; lièvre 21 → 64 % (14). Les deux dernières sont sous 30
+imagettes : fragiles.
+
+Lecture : sur la nuit, `terrain03` gagne +10,1 points en int8 (+8,5 en 6 cl.) contre l'élève. Sur le jour iNat, il gagne
++1,6 points, ce qui est dans l'ordre de grandeur du bruit sur 1 436 imagettes. L'écart flottant/int8 de nuit est
+faible pour `terrain03` (+1 point) et de −11,5 points pour l'élève : l'augmentation « terrain » rend le modèle plus
+insensible au passage en int8 sur ces images, pas seulement plus juste. Une erreur binomiale sur 201 imagettes vaut
+environ 3,5 points, et le biais de séquence la rend plus grande : le gain de nuit est net mais à confirmer sur un jeu
+nuit plus grand et de source plus variée (aucune source alpine nuit/IR libre n'existe).
+
+Contrôle : l'export KL 40 refait ici a le même `model_vela.tflite` (SHA-256 identique) que
+`exp-classifieur-2026-12-16-ptq-kl40`, donc les chiffres portent bien sur l'élève de la note.
+Mesures enregistrées (étiquette PC) : `classifieur-nuit-jour-{nuit,jour,jour-inat}-{g0,terrain03}`.
+Journaux : `artifacts/nuit_jour/{g0,terrain03}-kl40.json`, `artifacts/nuit_jour-{g0,terrain03}.log`.
+
+Rejouer (export puis mesure, environ 10 min sur CPU, `OMP_NUM_THREADS=4`) :
+`.venv/Scripts/python.exe scripts/classifier/sous_jeu_nuit_jour.py` (une fois), puis
+`.venv/Scripts/python.exe scripts/classifier/eval_nuit_jour.py --run alpes10_mobilenetv2_050_128_ema_mix_kd_terrain03_g0 --nom terrain03`
+(et `--run alpes10_mobilenetv2_050_128_ema_mix_kd_g0 --nom g0`).
