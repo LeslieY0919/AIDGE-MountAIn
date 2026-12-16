@@ -36,6 +36,11 @@ terrain** (vraie caméra, nuit, énergie), **faux positifs** sur images vides.
       `replay_chain.py` : mêmes résultats que la référence TOSA, image par image.
 - [ ] Une commande unique « banc carte » (build + flash + rejeu + enregistrement dans `artifacts/mesures/`),
       utilisable par tous les agents (REQ-028).
+- [x] Banc 600 images (2026-12-16, `scripts/bench/banc_carte.py`, 586 images : 14 écartées hors champ par la
+      référence). Carte = TOSA sur 586/586 en (b) (classifieur terrain03 KL40 : chaîne 81,40 % en TOSA et sur la
+      carte, 0 image aux octets différents). (a) (classifieur 10 espèces KL, référence) : chaîne 77,82 % en TOSA et
+      sur la carte, 586/586 identique (MESURÉ, `artifacts/mesures/20261216-104042-banc-600-classifieur.json`).
+      Remarque : l'ensemble de 586 images n'est pas les 600 du critère ; mesures PC dans `artifacts/mesures/`.
 
 Bloquant humain : installer SEGGER J-Link, brancher la carte sur PRG USB (J2), lancer une fois `tools-config` de
 SETOOLS avec la carte.
