@@ -426,6 +426,22 @@ affichée, énergie estimée (piste 18).
 
 *Agent / branche.* 03 (seuil) / 04 (classe fond) / `exp/seuil-fond`.
 
+### 30 bis. Sources publiques d'images vides en milieu montagnard / forestier tempéré (veille 2026-12-16)
+
+Lu sur les pages lila.science le 2026-12-16 ; rien n'a été téléchargé, rien n'est mesuré.
+
+| Source | Licence (page officielle) | « empty » | Sous-ensemble | Ressemblance Alpes |
+|---|---|---|---|---|
+| **WSU Lynx** (Washington nord, 637 sites, 1,2 M images) | CDLA-permissive 1.0 | 215 659 séquences sur 280 485 (étiquette par séquence) | oui : bucket public `gs://public-datasets-lila/wsu-lynx` (AWS, Azure aussi), fichiers individuels | **la meilleure** : forêt boréale/montagne, cerf mulet, wapiti, élan ; sentiers à 60 cm ; neige |
+| NACTI (5 sites US, 3,7 M images) | CDLA-permissive 1.0 | ~12 % (page) | oui : `gs://public-datasets-lila/nacti-unzipped` | moyenne : cerfs, sangliers, bovins ; sites non nommés |
+| Caltech Camera Traps (SO des États-Unis, 243 k) | CDLA-permissive 1.0 | ~70 % ; boîtes COCO | oui : `gs://public-datasets-lila/caltech-unzipped/cct_images` ; CCT20 = 6 Go à 1024 px | faible : désert, chaparral |
+| Idaho Camera Traps (1,5 M, 70,5 % vides) | **pas de licence standard** : « may not be sold … may be used for scientific publications », citer l'IDFG | séquence | oui : `gs://public-datasets-lila/idaho-camera-traps/public` | très bonne (montagne) mais licence floue |
+| BETA-FOR Bavière (Zenodo 14766426) | CC-BY-NC-SA 4.0, **sous embargo jusqu'au 2028-02-11** | non vérifiable | non | bonne, mais inutilisable |
+
+Aucun jeu suisse, autrichien ni alpin avec « empty » et licence compatible n'est sur LILA (recherche du 2026-12-16 ; MammAlps est de la vidéo, non vérifié). Idaho : l'interdiction de vente et la citation obligatoire ne sont pas équivalentes à CC BY 4.0 ; à faire trancher par l'humain avant de s'en servir, ne serait-ce que pour un rapport qui cite des chiffres (aucune image n'y serait republiée).
+
+*Recommandation chiffrée.* **WSU Lynx** : **600 séquences vides** (une image par séquence, pour ne pas compter 3 fois la même scène ; ~2× les 49 vides actuelles ×12) + **300 séquences avec animal** (cerf mulet, wapiti, élan en priorité), soit ~900 images, quelques centaines de Mo à quelques Go. Prendre les 600 vides sur **au moins 150 sites différents** (4 par site au plus) et les mêler jour/IR. Méthode : télécharger le JSON de métadonnées (lien de la page `https://lila.science/datasets/wsu-lynx/`), tirer la liste au hasard avec graine fixe, puis `gsutil -m cp -I gs://…` ou HTTP sur `https://storage.googleapis.com/public-datasets-lila/wsu-lynx/<chemin>` (chemins à lire dans le JSON ; non vérifiés ici). Limite : les étiquettes « empty » sont par séquence, donc un contrôle visuel de ~100 vides est à prévoir (fausses vides). Décision : FP affichés avant/après seuil 0,15 + classe « fond » sur ces 600 vides, avec intervalle de confiance (à n = 600, ±3 pts).
+
 ---
 
 ## 31. Nuit/IR : combien la chaîne y perd (J3, mesuré sur PC le 2026-12-16)
