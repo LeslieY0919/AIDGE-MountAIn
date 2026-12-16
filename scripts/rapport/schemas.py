@@ -50,10 +50,9 @@ def chaine():
         c += _boite(x, y, w, h, col, l)
     for xa, xb in [(138, 152), (256, 270), (374, 388)]:
         c += _fleche(xa, y + h / 2, xb, y + h / 2)
-    c += _boite(506, y, 88, h, P["partage"], ["Zone", "partagée"])
+    c += _boite(506, y, 88, h, P["partage"], ["Zone", "partagée", "mailbox"])
     c += _fleche(492, y + h / 2, 506, y + h / 2)
     c += _fleche(594, y + h / 2, 644, y + h / 2, P["partage"])
-    c += _t(619, y - 8, "mailbox", 10, P["partage"])
     # affichage
     c += _boite(150, 265, 150, 48, P["nuit"], ["Affichage LCD", "image annotée + espèce"])
     c += _fleche(322, 170, 262, 265, P["roche"], True)
@@ -61,7 +60,7 @@ def chaine():
     c += _t(696, 218, "espèce → HP", 11, P["he"])
     c += _fleche(644, 215, 300, 289, P["he"], True)
     c += _t(560, 300, "console UART : temps d'inférence", 11, P["roche"])
-    c += _t(450, 322, "Schéma : AGENTS.md, section « Bi-cœur » (config. 512 × 512 + classifieur fond12).", 10, P["roche"])
+    c += _t(450, 322, "Configuration par défaut : détecteur 512 × 512 (HP) + classifieur fond12 (HE). Source : FAITS.md §1.1.", 10, P["roche"])
     return _svg(900, 335, c)
 
 
@@ -77,10 +76,10 @@ def carte_memoire():
     c += f'<rect x="60" y="216" width="300" height="70" fill="{P["he"]}"/>'
     c += _t(210, 246, "Image HE — classifieur", 14, "white", "bold")
     c += _t(210, 267, "≈ 0,84 Mo (837 776 o)", 12, "white")
-    c += _t(60, 84, "0x80008000", 12, P["hp"], "bold", "start")
-    c += _t(60, 210, "0x80300000", 12, P["he"], "bold", "start")
+    c += _t(60, 72, "0x80008000", 12, P["hp"], "bold", "start")
+    c += _t(60, 207, "0x80300000", 12, P["he"], "bold", "start")
     
-    c += _t(210, 320, "MRAM visible par un cœur : 4,46 Mio", 11, P["roche"])
+    c += _t(210, 320, "MRAM disponible : ≤ 4,5 Mo (REQ-005)", 11, P["roche"])
     # SRAM
     c += _t(690, 62, "SRAM (vue par les deux cœurs)", 15, poids="bold")
     c += f'<rect x="500" y="76" width="380" height="270" rx="6" fill="{P["brume"]}" stroke="{P["roche"]}" stroke-width="1.5"/>'
@@ -95,7 +94,7 @@ def carte_memoire():
     c += _t(690, 176, "SRAM0 : 0x02340000 → 0x023B8280", 12, P["partage"], "bold")
     c += _fleche(360, 262, 500, 122, P["partage"], True)
     c += _fleche(360, 150, 500, 112, P["partage"], True)
-    c += _t(450, 385, "Sources : AGENTS.md « Bi-cœur » ; arène 512 : MESURÉ, scène vide (carte, 2026-12-16). Tailles d'arène HE : à compléter.", 10, P["roche"])
+    c += _t(450, 385, "Sources : FAITS.md §1.2 et §2.1 ; arène 512 : MESURÉ, scène vide (carte). Arène du HE : à compléter.", 10, P["roche"])
     return _svg(900, 400, c)
 
 

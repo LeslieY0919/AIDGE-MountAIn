@@ -22,9 +22,17 @@ HTML (mêmes styles que le PDF).
 ## Contenu
 
 - `rapport.html` : pages `<section class="page">` de 210 × 297 mm ; en-têtes et pieds en CSS, numéros par compteur.
-  Pour l'instant : maquette (couverture, chiffres clés factices, schémas).
+  16 pages : plan complet (message clé par page) ; pages rédigées (classe `redige`) : synthèse, architecture bi-cœur
+  (2 pages), performances. Les autres portent « À RÉDIGER ».
 - `style.css` : charte (palette montagne, HP bleu / HE vert / zone partagée orange, étiquettes MESURÉ / PC / POSÉ).
 - `figures/` : SVG générés (schémas d'architecture, figures matplotlib). Ne pas éditer à la main.
 - `scripts/rapport/figures_style.py` : thème matplotlib et palette communs ; `schemas.py` : trois schémas SVG d'après
   `AGENTS.md` (« Bi-cœur ») ; `generer.py` : tout assembler.
 - `FAITS.md` : dossier de chiffres sourcés (agent 06). Aucun chiffre du rapport ne doit en sortir.
+- `scripts/rapport/donnees.py` : valeurs des figures, avec étiquette et source ; `figures_perf.py` : figures de performances.
+
+## Contrôle des chiffres
+
+`generer.py` vérifie que chaque nombre des pages `redige` figure dans `FAITS.md` (ou dans `donnees.CALCULES`, avec sa
+formule) et s'arrête sinon. Le contrôle est lexical (sous-chaîne) : il ne vérifie pas que le nombre est au bon endroit.
+`_assemble.html` (non versionné) est la copie de `rapport.html` avec espaces insécables dans les nombres.
