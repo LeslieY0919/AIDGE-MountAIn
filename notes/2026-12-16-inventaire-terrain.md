@@ -101,7 +101,7 @@ Le cadre carré 416 est tracé en blanc sur l'écran pour cadrer la carte.
 écartés par `g_stats.frame`. Verdict d'une présentation : détecté si une boîte a un IoU ≥ 0,3 avec la boîte attendue mappée par `k`,
 espèce = vote majoritaire sur les images lues.
 
-**Script à écrire : `scripts/board/banc_camera.py`** (verrou de carte obligatoire, via `carte.py executer`).
+**Script : `scripts/board/banc_camera.py`** (écrit ; verrou de carte pris par `jouer` et `calibrer`, le rejeu J-Link de `replay_chain.py` est importé). Testé sans carte : `plan`, `rapport`, la page (`jouer --sans-carte`, capture `_captures/banc-camera-page.png`) et la calibration mathématique. **Non testé sur carte** : `calibrer`, `jouer` (lecture à cœur en marche, `savebin` de `g_chain`). Écarts avec le protocole : `--case-mm` et `--ecran` retirés ; l'orientation vient de la matrice de calibration (rotation, miroir, retournement déduits), avec un disque rouge sur la case (0, 0) du damier pour lever la symétrie du damier ; `rapport` ne lit que `resultats.jsonl`, sans comparaison à `replay_chain.py` (pas encore faite).
 - `plan` : entrées `--dataset data/datasets/inat/faune --tailles 24 32 48 96 192 --par-espece 6 --vides 20 --ecran 1920x1080 --seed`;
   sorties `artifacts/banc_camera/<date>/plan.jsonl` (id, espèce, fichier, boîte attendue sur l'écran, taille cible, licence) et
   `images/NNN.png` (photo mise à l'échelle sur fond gris, cadre blanc). 10 espèces × 5 tailles × 6 = 300 présentations, ~30 min.
