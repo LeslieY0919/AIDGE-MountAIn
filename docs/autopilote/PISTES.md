@@ -23,7 +23,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 7 | Affichage | ⚪ | 05 | `exp/affichage` |
 | 8 | Disque externe | ⚪ (faible priorité) | 05 | – |
 | 9 | Analyse récursive / tuiles | ⚪ | 03 | `exp/tuiles` |
-| 10 | HP + HE, deux modèles | 🟢 mesuré sur carte (T6 séquentiel, T8 pipelinée) ; fiche sans verdict écrit | 02 | `exp/bi-coeur` |
+| 10 | HP + HE, deux modèles | 🟢 adoptée (T6 séquentiel, T8 pipelinée mesurées sur carte) | 02 | `exp/bi-coeur` |
 | 11 | Plusieurs animaux par image | 🟢 5 détections ; ⚪ coût mesuré | 02 / 03 | – |
 | 12 | Entrée non carrée 16:9 | 🔴 non retenue (pas de gain en flottant) | 03 | `exp/entree-16x9` |
 | 13 | SRAM6–9 pour l'arène | ⚪ | 03 | `exp/sram-etendue` |
@@ -32,10 +32,10 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 16 | Images de nuit / infrarouge | 🟢 `terrain03` adopté (nuit 64,2 %) | 04 | `exp/nuit-ir` |
 | 17 | Banc caméra réel | ⚪ | 05 | `exp/banc-camera` |
 | 18 | Énergie | ⚪ | 05 | `exp/energie` |
-| 19 | Pipelining HP / HE | 🟢 T8 mesuré sur carte (double tampon) ; fiche sans verdict écrit | 02 | `exp/pipeline-bi-coeur` |
-| 20 | Rejet « espèce inconnue » | ⚪ fiche sans verdict ; rejet par classe « fond » traité par la piste 30 | 04 | `exp/rejet-inconnu` |
+| 19 | Pipelining HP / HE | 🟢 adoptée (T8 double tampon mesurée sur carte) | 02 | `exp/pipeline-bi-coeur` |
+| 20 | Rejet « espèce inconnue » | 🟡 reportée — non mesurée sur carte (porte marge ≥ 6 codes) | 04 | `exp/rejet-inconnu` |
 | 21 | Vote temporel et suivi des boîtes | 🟢 vote ; ⚪ suivi | 04 | `exp/suivi` |
-| 22 | Budget mémoire et protocole bi-cœur chiffrés | 🟡 plan et T6 mesurés sur carte | 02 | `exp/bi-coeur-memoire` |
+| 22 | Budget mémoire et protocole bi-cœur chiffrés | 🟢 adoptée (T6 et T8 mesurés, plan validé) | 02 | `exp/bi-coeur-memoire` |
 | 23 | Zoom adaptatif sur le plein cadre caméra (SAHI déclenché) | ⚪ | 03 | `exp/zoom-adaptatif` |
 | 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
@@ -130,6 +130,12 @@ animaux mieux qu'une image réduite ?
 *Essai.* Deux images MRAM (adresses distinctes, TOC à deux entrées : `carte.py flasher --hp … --he …@0x…`), SRAM
 découpée, synchronisation MHU (exemples `dual_core_mhu_hp/he` d'E7 Twin et d'Alif), arène classifieur côté HE.
 *Mesure de décision.* Résultats identiques au HP seul sur le rejeu ; img/s ; latence par image.
+*Résultat (MESURÉ, 2026-12-16, branche `orch/02`).* T6 : chaîne séquentielle HP + HE sur la carte, 48 images
+rejouées, résultats identiques à la référence HP seul. Par image : détecteur 59,0 ms ; HE : recadrage 15 669 µs et
+classification 21 760 µs, par image (et non « ms par animal »). Latence de bout en bout **calculée** ≈ 97 ms (somme), **non mesurée**.
+T8 (pipelining) mesuré : voir fiche 19.
+*Verdict (2026-12-16, MESURÉ) : **adoptée**.* La chaîne bi-cœur séquentielle tient sur la carte (REQ-024/025/026 remplies),
+résultats identiques au HP seul sur 48 images rejeuées, 58 boîtes. Arène détecteur 416 = 1 217 184 o (SRAM1 HP) ; arène classifieur ≈ 265 Kio (SRAM1 HE). Zone partagée 492 160 o dans SRAM0 (`0x02340000`–`0x023B8280`). MRAM : HP `0x80008000` 1,98 Mio, HE `0x80300000` 0,84 Mio.
 *Agent.* 02.
 
 ## 11. Plusieurs animaux par image
@@ -192,12 +198,42 @@ estimation sourcée (fiches Alif) et modes de veille entre deux images.
 ## 19. Pipelining HP / HE
 
 *Question.* HP détecte l'image n+1 pendant que HE classe l'image n : cadence = max(détecteur, classifieur) ?
-*Agent.* 02 (après 10).
+*Référence.* T6 séquentiel : scène vide 183 ms (5,4 img/s en 512, 8,8 img/s en 416 T8), 5 animaux 216 ms (4,6 img/s).
+*Essai.* Double tampon : HP écrit l'image N+1 pendant que HE classe l'image N, mailbox `released_seq` / `done_seq`,
+MHU pour réveiller sans scrutation active.
+*Mesure de décision.* img/s scène vide et avec 0/1/5 animaux ; latence `e2e_us` ; `hp_stalls` = 0 (HE ne bloque pas
+HP) ; résultats identiques au séquentiel sur le rejeu (48 images, 58 boîtes).
+*Résultat (MESURÉ, 2026-12-16, `artifacts/mesures/20261216-055818-bi-coeur.json`).* T8 double tampon en 416 :
+scène vide 112 ms (8,8 img/s) vs 118 ms séquentiel (HP seul 416) ; `hp_stalls` = 0, `hp_dropped` = 0. `e2e_us` 117 ms
+moyenne, 131 ms max sur 3 images avec animaux (REQ-003 ≤ 1 000 ms tenue). Classification HE 46,5 ms (`rtt_us`) ;
+recadrage HP 4,7 ms (`hp_crop_us`). Rejeu 48 images : 0 différence avec la référence TOSA 416 (rappel 0,8958, chaîne
+0,8125). Le pipelining ajoute un tour de latence à l'affichage de l'espèce (réponse du HE lue à l'image suivante).
+Configuration par défaut depuis cycle 53 : détecteur 512 + classifieur `fond12` (HE), où T8 n'est plus utilisé
+(tour 182 ms, 5,4 img/s). T8 416 reste sélectionnable par `-DDUAL_DETECTOR=416 -DDUAL_CLASSIFIER=ancien`.
+*Verdict (2026-12-16, MESURÉ) : **adoptée**.* Le pipelining double tampon fonctionne sur la carte, cadence préservée
+(HE < détecteur), zéro stall, résultats identiques. En 416 : gain +10 % cadence (8,8 vs 7,8–8,3 img/s) pour 0
+coût de précision. En 512 (défaut) : le détecteur 104 ms domine, le pipelining n'apporte pas de gain de cadence
+visible sur scène vide (5,4 img/s inchangée) mais évite les stalls si HE > 104 ms.
+*Agent.* 02.
 
 ## 20. Rejet « espèce inconnue »
 
 *Question.* Un animal hors des 10 espèces ne doit pas recevoir un nom au hasard : seuil sur la marge ou classe
 « autre » ; taux de faux noms sur des espèces hors liste.
+*Référence.* Classifieur `terrain03` (10 espèces) : top-1 int8 84,6 % (brut), 85,5 % (miroir). Jeu inconnus : 630
+imagettes Missouri (cerf, sanglier, écureuil, renard, lièvre, chevreuil) hors alpes10, licence CDLA-Permissive-1.0.
+*Essai.* Seuil sur la marge miroir (top-1 − top-2 sur codes moyennés int8) ; calcul sans flottant.
+*Mesure de décision.* AUROC connu/inconnu ; taux de rejet des inconnus à top-1 connu ≥ 83,5 % (≤ 2 pts de perte).
+*Résultat (PC, 2026-12-16, `notes/2026-12-16-classifieur-regenere-et-augmentation-terrain.md` § Cycle 12,
+`artifacts/rejet_inconnus/terrain03-kl40.json`).* AUROC 0,811 (marge miroir). Seuil **marge ≥ 6 codes** : rejette
+17,3 % des inconnus (17,3 % jour) pour 4,4 % de connus rejetés, top-1 connu retenu 83,8 % (−1,7 pt vs base sans
+rejet). Miroir améliore de +0,9 pt le top-1 connu et l'AUROC. Sans miroir : marge ≥ 5 codes, 13,5 % rejet,
+top-1 82,9 %. Biais : seuil choisi sur le même test qui sert à le mesurer (pas de calibration séparée).
+*Verdict (PC) : **reportée — non mesurée sur carte**.* La règle marge ≥ 6 codes est un porte de rejet
+provisoire, mais : (1) seulement 1 inconnu sur 6 rejeté ; (2) non intégrée au firmware ; (3) jeu d'inconnus sans
+humains ni véhicules (cas terrain fréquent) ; (4) pas de jeu de calibration distinct. Une vraie classe « fond »
+(piste 30) est plus prometteuse pour les faux positifs du détecteur ; le rejet d'espèces inconnues reste à
+valider avec un jeu plus large et une calibration séparée.
 *Agent.* 04.
 
 ## 21. Vote temporel et suivi des boîtes
@@ -227,8 +263,11 @@ Le dépôt `dual_core_mhu` cité avant n'a pas été trouvé : nom retiré [POS�
 Alif ASRM0002 (mémoire partagée, §2.5 selon un extrait) : à lire, https://alifsemi.com/download/ASRM0002.
 *Résultat (MESURÉ, 2026-12-16, branche `orch/02`).* T6 : chaîne séquentielle HP + HE sur la carte, 48 images
 rejouées, résultats identiques à la référence HP seul. Par image : détecteur 59,0 ms ; HE : recadrage 15 669 µs et
-classification 21 760 µs, par image (et non « ms par animal »). Latence de bout en bout **calculée** ≈ 97 ms (somme), **non mesurée**. T8 (pipelining) en
-cours. Ligne `bi-coeur` de `artifacts/mesures/TABLEAU.md`.
+classification 21 760 µs, par image (et non « ms par animal »). Latence de bout en bout **calculée** ≈ 97 ms (somme), **non mesurée**.
+T8 (pipelining) **mesuré** : double tampon en 416, scène vide 112 ms (8,8 img/s), `hp_stalls` = 0, `e2e_us` 117 ms
+moyenne sur images avec animaux, rejeu 48 images identique à la référence (cf. fiche 19). Configuration par défaut
+depuis cycle 53 : détecteur 512 × 512 (HP) + classifieur `fond12` (HE, 10 espèces + « fond », export MAX), rejet
+du fond à marge −8.
 *Mesure de décision.* img/s bout en bout et latence par image avec 0, 1 et 5 animaux ; résultats identiques au HP
 seul sur le rejeu (586 images). Gain espéré : cadence ≥ HP seul si HE ≤ 59 ms par image ; sinon limiter les
 animaux classés par image au budget HE [POSÉ].
