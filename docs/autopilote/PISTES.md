@@ -345,6 +345,16 @@ affichée, énergie estimée (piste 18).
 
 *Agent / branche.* 03 / `exp/tuiles-2x512`.
 
+*Résultat (PC, TOSA int8, `scripts/detector/eval_tuiles.py`, 2026-12-16, `par_seuil_ref416`, seuil 0,25).* Les images du jeu font 2048×1536 ou 1920×1080 : le carré central de la passe 1 couvre déjà toute la hauteur, donc deux tuiles côte à côte n'augmentent pas la résolution (même échelle, seule la largeur latérale en plus, hors des références) et n'ont pas été mesurées. Le seul moyen d'augmenter la résolution est de découper le carré central : grille 2×2, recouvrement 12 %, zoom ≈ 1,8 (variante G4 = 4 passes, G4P = G4 + vue entière = 5 passes). **Mesuré sur 50 images seulement** (1 sur 3 du sous-jeu de 150 ; 36 boîtes 24–48 px) : la machine, partagée, ne donnait que ~6 images par tranche de 8 min. Référence 512 seul sur les mêmes 50 images (lignes de `ct150-sq512.json`).
+
+| | passes | NPU | rappel global | 24–48 px | vides signalées | animaux en trop / image |
+|---|---|---|---|---|---|---|
+| 512 seul | 1 | 104 ms | 59,0 % | 58,3 % (21/36) | 3/12 | 0,11 |
+| G4 | 4 | 416 ms | 56,4 % | 58,3 % (21/36) | 2/12 | 0,29 |
+| G4P | 5 | 520 ms | 61,5 % | 61,1 % (22/36) | 4/12 | 0,37 |
+
+*Verdict : abandon.* Critère (+5 points sur 24–48 px) non atteint : 0 point (G4) et +2,8 points soit une boîte (G4P), pour 4 à 5 fois le coût NPU (≈ 2 img/s), et nettement plus de fausses alarmes (en trop ×3). Confirme la piste 29 : les petits animaux manqués ne le sont pas faute de pixels seulement. Effectif trop faible pour conclure finement (±1 boîte = ±2,8 points) ; le sens est néanmoins clair. Non essayé : 1×3 (même échelle que la passe 1, pas de gain de résolution). Sorties : `artifacts/res/ct150-tuiles-s50-{G4,G4P}.json`.
+
 ---
 
 ## 28. 640 carré avec arène en SRAM6–9
@@ -370,6 +380,8 @@ affichée, énergie estimée (piste 18).
 *Valeur concours.* Haute si NPU < 200 ms (70 %+ rappel petits animaux, 2+ img/s). Moyenne sinon.
 
 *Agent / branche.* 03 / `exp/640-sram-etendue`.
+
+*Résultat flottant (PC, GPU, 2026-12-16, 150 images, seuil 0,25, ventilation `par_seuil_ref416`, `artifacts/res/ct150-flot-gpu{512,640}.json`).* Le 640 gagne **+5,1 points sur 24–48 px** sur le 512 en flottant (70,1 % contre 65,0 %, soit 68 contre 63 boîtes sur 97) et +4,8 points de rappel global, avec moins de vides signalées (8/49 contre 10/49). Le flottant surestime le rappel de 1 à 2 points par rapport à l'int8 : le gain int8 attendu est donc plutôt de +3 à +4 points, à confirmer en TOSA int8 (non mesuré). Coût NPU du 640 sur le MDv6 : non mesuré sur carte. Au-delà, le 768 n'apporte rien sur 24–48 px (67,0 %, vides 12/49) ; le 1024 monte le rappel global à 74,0 % mais signale 18 vides sur 49.
 
 ---
 
@@ -399,6 +411,17 @@ affichée, énergie estimée (piste 18).
 *Valeur concours.* Très haute : gain ciblé sur les cas difficiles, coût payé seulement quand nécessaire, cadence préservée sur le gros des images.
 
 *Agent / branche.* 03 / `exp/deux-passes`.
+
+*Résultat (PC, TOSA int8, 150 images, `par_seuil_ref416`, seuil 0,25 ; 2026-12-16, `scripts/detector/eval_deux_passes.py`, sorties `artifacts/res/ct150-2passes-{A,B,C}.json`).* Passe 2 = fenêtre native 512 (768 → 512 au bord ou si grande boîte) centrée sur la détection douteuse la mieux notée, fusion NMS 0,45, 5 au plus.
+
+| | rappel global | 24–48 px | vides signalées | passes 2 | NPU moyen |
+|---|---|---|---|---|---|
+| 512 seul (référence) | 62,5 % | 62,9 % (61/97) | 10/49 | 0 % | 104 ms |
+| A : bas 0,15 ou boîte < 48 px | 63,5 % | 63,9 % (62/97) | 10/49 | 11,3 % | 115,8 ms |
+| B : bas 0,15 seul | 63,5 % | 63,9 % | 10/49 | 11,3 % | 115,8 ms |
+| C : bas 0,10 ou boîte < 48 px | 64,4 % | 65,0 % (63/97) | 10/49 | 17,3 % | 122,0 ms |
+
+*Verdict : abandon.* Le critère (+3 points sur 24–48 px, ≤ +2 vides) n'est pas atteint : +1,0 (A/B) et +2,1 points (C), soit 1 à 2 animaux de plus sur 97 ; vides inchangées. Cause : les animaux manqués n'ont le plus souvent aucune détection, même faible, qui déclencherait un zoom (la règle ne rattrape que les 11–17 % d'images douteuses). La règle « petite boîte » n'ajoute rien (A = B). Seule piste restante : zoom systématique (tuiles), à coût NPU ×2 ou plus, hors budget cadence. Effectif faible (97 boîtes) : ±1 boîte = ±1 point.
 
 ---
 
