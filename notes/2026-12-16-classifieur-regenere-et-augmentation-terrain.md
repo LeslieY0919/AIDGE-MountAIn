@@ -94,3 +94,71 @@ Rejouer (export puis mesure, environ 10 min sur CPU, `OMP_NUM_THREADS=4`) :
 `.venv/Scripts/python.exe scripts/classifier/sous_jeu_nuit_jour.py` (une fois), puis
 `.venv/Scripts/python.exe scripts/classifier/eval_nuit_jour.py --run alpes10_mobilenetv2_050_128_ema_mix_kd_terrain03_g0 --nom terrain03`
 (et `--run alpes10_mobilenetv2_050_128_ema_mix_kd_g0 --nom g0`).
+
+
+## Cycle 12 : rejet des inconnus (PC, sans la carte)
+
+Question : le classifieur range-t-il de force un animal hors liste dans une des 10 espèces, et un score de confiance
+permet-il de le rejeter ? Classifieur de référence `alpes10_mobilenetv2_050_128_ema_mix_kd_terrain03_g0`, export int8
+KL 40 (`scripts/classifier/rejet_inconnus.py`).
+
+Jeux :
+- **connus** : test iNat des 10 classes, 1 862 imagettes. Top-1 int8 sans rejet : 84,6 % (brut), 85,5 % après vote miroir.
+- **inconnus** : `data/datasets/camera_traps/inconnus` (`scripts/classifier/jeu_inconnus.py`), 630 imagettes de Missouri
+  Camera Traps hors des 6 espèces communes à alpes10, boîte d'au moins 24 px. Licence **CDLA-Permissive-1.0** (champ
+  `licence` de `frames.jsonl`). 133 imagettes de jour, 497 de nuit / IR. Missouri ne contient ni humain ni véhicule :
+  les cas terrain les plus fréquents ne sont **pas** mesurés ici.
+
+Scores (plus haut = plus sûr d'être connu) : `prob_max` (softmax des codes × échelle de sortie 0,04636) et `marge`
+(top 1 − top 2, en codes int8), chacun brut ou après vote miroir (`(a + b) >> 1`, comme `-DPIPELINE_FLIP=ON`).
+
+| Score | AUROC (tous) | AUROC (jour) | Seuil | Rejet inconnus | dont jour | Rejet connus | Top-1 connus retenu |
+|---|---|---|---|---|---|---|---|
+| prob max, brut | 0,825 | 0,812 | 0,354 | 30,8 % | 28,6 % | 6,2 % | 82,6 % |
+| marge, brut | 0,808 | 0,779 | 5 codes | 13,5 % | 15,0 % | 4,2 % | 82,9 % |
+| prob max, miroir | 0,829 | 0,814 | 0,346 | 28,4 % | 27,1 % | 6,1 % | 83,5 % |
+| **marge, miroir** | 0,811 | 0,778 | **6 codes** | **17,3 %** | 17,3 % | 4,4 % | **83,8 %** |
+
+Règle du seuil : le plus grand seuil t (on accepte si score ≥ t) qui garde le top-1 des connus à 2 points près de la
+base sans rejet (84,6 % brut, 85,5 % miroir). Un connu rejeté compte comme une erreur.
+
+Lecture :
+- Les AUROC sont entre 0,78 et 0,83 : la confiance sépare mal connus et inconnus. Le rejet est utile mais faible :
+  environ 1 inconnu sur 6 est rejeté pour 1,7 point de top-1 perdu.
+- Le vote miroir apporte +0,9 point de top-1 sur les connus et une AUROC un peu meilleure pour les deux scores.
+- Le jour seul donne les mêmes taux de rejet (17,3 % pour la marge miroir, sur 133 imagettes) : la part de nuit du jeu
+  inconnu ne fait pas le résultat.
+- Incertitude : sur 630 inconnus, un taux de rejet porte une erreur binomiale d'environ 1,5 à 2 points ; l'écart
+  d'AUROC entre `prob max` et `marge` (environ 0,015) est à la limite de cette incertitude.
+- Biais : le seuil est choisi sur le **même** test iNat qui sert à le mesurer (pas de jeu de calibration séparé). Le
+  top-1 retenu et le taux de rejet sont donc optimistes.
+
+**Seuil recommandé : marge sur les codes moyennés, rejeter si `marge < 6` codes int8.** Il ne demande aucun flottant.
+Il se calcule ainsi, sur les codes du classifieur (`codes_a` : imagette ; `codes_b` : imagette retournée) :
+
+```c
+int16_t m1 = -128, m2 = -128;
+for (int i = 0; i < 10; i++) {
+    /* (a + b) >> 1, comme mountain.chain.codes_avec_miroir ; décalage arithmétique, comme le firmware */
+    int16_t v = (int16_t)(((int16_t)codes_a[i] + (int16_t)codes_b[i]) >> 1);
+    if (v > m1) { m2 = m1; m1 = v; }
+    else if (v > m2) { m2 = v; }
+}
+int inconnu = (m1 - m2) < 6;   /* 6 codes int8 */
+```
+
+Sans le miroir (firmware sans `-DPIPELINE_FLIP`), le seuil équivalent est 5 codes sur la marge brute (rejet 13,5 %).
+Le seuil en probabilité (`prob max`) demande un softmax en C : non retenu.
+
+Verdict : **retenir la marge miroir ≥ 6 codes comme porte de rejet provisoire.** Elle ne suffit pas à éliminer les
+fausses espèces (une fois sur six seulement sur ces inconnus). Non mesurée sur la carte, et non intégrée au firmware
+(demandé : ne pas modifier le firmware). Avant de la valider : un jeu d'inconnus avec humains et véhicules, et un jeu
+de calibration du seuil distinct du test.
+
+Mesures enregistrées (étiquette PC, sujet `rejet-inconnus`, 4 entrées) ; journal : `artifacts/rejet_inconnus/terrain03-kl40.json`.
+Codes int8 en cache : `artifacts/rejet_inconnus/codes-terrain03-kl40.npz`. Log : `artifacts/rejet_inconnus/run-terrain03.log`.
+
+Rejouer (export puis codes, environ 25 min sur CPU, `OMP_NUM_THREADS=4`) :
+`.venv/Scripts/python.exe scripts/classifier/jeu_inconnus.py`, puis
+`.venv/Scripts/python.exe scripts/classifier/rejet_inconnus.py --run alpes10_mobilenetv2_050_128_ema_mix_kd_terrain03_g0 --nom terrain03`
+(sans `--recalculer`, les codes du cache sont relus et seule l'analyse est refaite).
