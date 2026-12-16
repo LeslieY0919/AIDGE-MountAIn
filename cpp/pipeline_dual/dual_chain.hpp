@@ -34,10 +34,18 @@ struct DualChain {
     int8_t logits[DETECTION_MAX_DET][dual::kLogits];
 };
 
-// HP : envoie les animaux au HE, attend la réponse (mode séquentiel, sync_mode = 1) et remplit `out`.
-// Renvoie false si le HE est absent ou muet : `out` garde alors les détections, sans espèce.
+// HP, pipeline à deux emplacements : recadre les imagettes des animaux dans un emplacement de la zone partagée et
+// les publie ; le HE les classe pendant que le HP détecte l'image suivante. Les résultats sont rendus à g_chain dans
+// l'ordre des images, quand la réponse du HE est lue (dual_poll). Une image sans animal passe dans le même ordre.
+// Bloque seulement si les deux emplacements sont pleins. Faux si le HE est absent (l'image garde ses détections, sans
+// espèce).
 bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, int count, int animal_class,
                   uint32_t frame, uint32_t preprocess_us, uint32_t detect_us, uint32_t decode_us);
+// Lit sans attendre les réponses déjà prêtes et met g_chain à jour.
+void dual_poll();
+// Attend toutes les réponses en vol (rejeu par la J-Link : g_dual_drain != 0 avant dual_run_chain).
+void dual_drain();
+extern "C" volatile uint32_t g_dual_drain;
 
 extern "C" DualChain g_chain;   // défini dans dual_hp_publish.cpp
 

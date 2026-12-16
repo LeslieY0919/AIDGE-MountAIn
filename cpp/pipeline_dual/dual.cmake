@@ -10,7 +10,7 @@
 #
 #   HP : MRAM 0x80008000 + 0x2F8000 ; SRAM0 3,25 Mio dès 0x02000000 ; SRAM1 2 Mio dès 0x08000000
 #   HE : MRAM 0x80300000 + 0x170000 ; SRAM0 512 Kio dès 0x02380000 ; SRAM1 512 Kio dès 0x08200000
-#   zone partagée : 256 Kio dès 0x02340000 (dual_shared.ld, dans les deux images)
+#   zone partagée : 768 Kio au plus dès 0x02340000 (dual_shared.ld, dans les deux images)
 set(DUAL_DIR ${CMAKE_CURRENT_LIST_DIR})
 
 function(dual_replace VAR MOTIF REMPLACEMENT)

@@ -1,18 +1,21 @@
 // Boîte aux lettres HP -> HE -> HP en mémoire partagée (REQ-026), sans verrou ni atomique matériel.
+// Version à double tampon (tâche T8, piste 19) : le HE classe l'image N pendant que le HP détecte l'image N+1.
 //
-// Un créneau de demande (écrit par le HP : n° d'image, boîtes) et un créneau de réponse (écrit par le HE : espèces).
-// Quatre compteurs, chacun écrit par UN SEUL cœur, chacun sur sa ligne de cache de 32 octets :
-//   req_seq      (HP)  numéro de la dernière demande publiée
-//   released_seq (HE)  dernière demande dont le HE a fini de copier le créneau : le HP peut le réécrire
-//   done_seq     (HE)  dernière réponse publiée
-//   ack_seq      (HP)  dernière réponse lue : le HE peut réécrire le créneau de réponse
-// Un numéro n'est jamais 0 après le premier envoi ; les compteurs ne font que croître (modulo 2^32, comparés par ==).
+// Deux emplacements (Slot), chacun avec sa demande (n° d'image, nombre d'imagettes), ses imagettes RGB888 déjà
+// recadrées par le HP, et sa réponse (espèces) écrite par le HE. Le HP recadre dans l'emplacement : l'image de la
+// caméra n'a donc pas à rester valide, et le HE ne lit jamais que ce que le HP a publié.
+// Trois compteurs, chacun écrit par UN SEUL cœur, chacun sur sa ligne de cache de 32 octets :
+//   req_seq  (HP)  nombre de demandes publiées      -> l'emplacement n % 2 est au HE pour la demande n
+//   done_seq (HE)  nombre de réponses publiées      -> l'emplacement n % 2 est de nouveau lisible par le HP
+//   ack_seq  (HP)  nombre de réponses lues          -> l'emplacement n % 2 est libre pour la demande n + 2
+// Propriété d'un emplacement : au HP de ack_seq à req_seq (il l'écrit), au HE entre la publication et sa réponse,
+// au HP en lecture entre la réponse et l'acquittement. Jamais deux écrivains, jamais un lecteur pendant l'écriture.
+// Le HE traite les demandes dans l'ordre ; les réponses reviennent dans le même ordre (pas d'inversion possible).
 //
-// Règle d'ordre : l'écrivain écrit les données, barrière (+ nettoyage du cache), puis le compteur ; le lecteur lit le
-// compteur, invalide le cache du créneau, puis lit les données. Sur le M55 les SRAM sont en write-through, read-allocate :
-// l'invalidation avant lecture est indispensable (cf. notes/2026-12-16-plan-bi-coeur.md §3).
+// Règle d'ordre : l'écrivain écrit les données, nettoie le cache, barrière, puis écrit le compteur ; le lecteur lit
+// le compteur, invalide le cache de l'emplacement, puis lit les données. Sur le M55 les SRAM sont en write-through,
+// read-allocate : l'invalidation avant lecture est indispensable (cf. notes/2026-12-16-plan-bi-coeur.md §3).
 // Attentes bornées : `spins` itérations au plus (0 = sans limite) ; faux rendu en cas de dépassement.
-// Les cœurs ne partagent que la structure DualMailboxMem : le même code tourne des deux côtés.
 #pragma once
 
 #include <cstdint>
@@ -22,41 +25,42 @@
 
 namespace dual {
 
-constexpr uint32_t kMaxBoxes = 5;   // REQ-012
+constexpr uint32_t kMaxBoxes = 5;      // REQ-012
+constexpr uint32_t kSlots = 2;         // profondeur du pipeline
+constexpr uint32_t kPatchSide = 128;   // côté maximal d'une imagette (cote du classifieur HE)
+constexpr uint32_t kPatchBytes = kPatchSide * kPatchSide * 3;
+constexpr uint32_t kLogits = 16;       // codes int8 gardés par imagette (comme ChainResult::logits)
 
-struct Box {                        // 24 octets, champs de 4 octets (lisibles par la J-Link)
-    float x1, y1, x2, y2;           // pixels de l'image du détecteur
-    float score;
-    uint32_t det_index;             // rang de la détection côté HP (pour replacer la réponse)
+struct Request {                       // 64 octets
+    uint32_t frame;                    // numéro d'image
+    uint32_t n_boxes;                  // nombre d'imagettes publiées, <= kMaxBoxes
+    uint32_t patch_side;               // côté des imagettes carrées, <= kPatchSide
+    uint32_t reserved[5];
+    uint32_t patch_hash[kMaxBoxes];    // FNV-1a des octets de chaque imagette (contrôle d'intégrité côté HE)
+    uint32_t pad[3];
 };
 
-struct Request {
-    uint32_t frame;                 // numéro d'image
-    uint32_t n_boxes;               // <= kMaxBoxes
-    uint32_t image_addr;            // adresse de l'image RGB888 source dans la SRAM (vue par les deux cœurs)
-    uint32_t image_side;            // côté de l'image carrée, en pixels
-    uint32_t reserved[6];
-    Box boxes[kMaxBoxes];
-};
-
-constexpr uint32_t kLogits = 16;    // codes int8 gardés par imagette (comme ChainResult::logits)
-
-struct Response {                   // une entrée par boîte de la demande, dans le même ordre
-    uint32_t frame;                 // recopie de Request::frame
+struct Response {                      // une entrée par imagette, dans le même ordre
+    uint32_t frame;                    // recopie de Request::frame
     uint32_t n_boxes;
-    uint32_t status;                // 0 = ok, 1 = classifieur absent ou en échec, 2 = adresse d'image refusée
-    uint32_t crop_us;               // somme sur les boîtes
-    uint32_t classify_us;
-    uint32_t classified;            // boîtes réellement classées
-    int32_t class_id[kMaxBoxes];    // -1 : non classée
+    uint32_t status;                   // 0 = ok, 1 = classifieur absent ou en échec, 2 = imagette refusée
+    uint32_t crop_us;                  // réservé (le recadrage est fait par le HP)
+    uint32_t classify_us;              // somme sur les imagettes
+    uint32_t classified;               // imagettes réellement classées
+    int32_t class_id[kMaxBoxes];       // -1 : non classée
     float score[kMaxBoxes];
-    int32_t rect[kMaxBoxes][4];     // carré recadré : left, top, right, bottom
-    uint32_t patch_hash[kMaxBoxes]; // FNV-1a des octets de l'imagette
     int8_t logits[kMaxBoxes][kLogits];
-    uint8_t pad[12];
+    uint8_t pad[16];
 };
 
 static_assert(sizeof(Request) % 32 == 0 && sizeof(Response) % 32 == 0, "créneaux alignés sur les lignes de cache");
+
+struct alignas(32) Slot {
+    Request request;                              // écrit par le HP
+    Response response;                            // écrit par le HE
+    uint8_t patches[kMaxBoxes][kPatchBytes];      // écrites par le HP
+};
+static_assert(sizeof(Slot) % 32 == 0, "emplacements alignés sur les lignes de cache");
 
 struct alignas(32) Counter {
     uint32_t value;
@@ -64,9 +68,8 @@ struct alignas(32) Counter {
 };
 
 struct alignas(32) DualMailboxMem {
-    Counter req_seq, released_seq, done_seq, ack_seq;
-    Request request;
-    Response response;
+    Counter req_seq, done_seq, ack_seq;
+    Slot slots[kSlots];
 };
 
 class DualMailbox {
@@ -75,55 +78,64 @@ public:
 
     // À appeler par le HP avant de laisser démarrer le HE (le HE ne l'appelle pas).
     void reset() {
-        for (Counter* c : {&m_->req_seq, &m_->released_seq, &m_->done_seq, &m_->ack_seq}) store(*c, 0);
+        for (Counter* c : {&m_->req_seq, &m_->done_seq, &m_->ack_seq}) store(*c, 0);
         port::barrier();
     }
 
     // ---- HP ----
-    // Publie une demande. Attend que le HE ait libéré le créneau précédent.
-    bool post(const Request& r, uint32_t spins = 0) {
-        const uint32_t seq = m_->req_seq.value;   // écrit par nous seuls
-        if (!wait_eq(m_->released_seq, seq, spins)) return false;
-        m_->request = r;
-        port::clean(&m_->request, sizeof m_->request);
-        port::barrier();
-        store(m_->req_seq, seq + 1);
-        return true;
+    // Demandes en vol (publiées, réponse pas encore lue).
+    uint32_t in_flight() const { return m_->req_seq.value - m_->ack_seq.value; }
+
+    // Emplacement où écrire la prochaine demande ; nul si les deux sont pris (HP seul à s'en servir : appeler
+    // `poll_response` / `wait_response` puis `ack` libère l'ancien). Jamais en conflit avec le HE.
+    Slot* try_acquire() {
+        return in_flight() < kSlots ? &m_->slots[m_->req_seq.value % kSlots] : nullptr;
     }
-    // Attend la réponse à la plus ancienne demande non lue, la lit, l'acquitte (ordre conservé si plusieurs en vol).
-    bool wait_response(Response& out, uint32_t spins = 0) {
-        const uint32_t seq = m_->ack_seq.value + 1;   // écrit par nous seuls
-        if (!wait_eq(m_->done_seq, seq, spins)) return false;
-        port::invalidate(&m_->response, sizeof m_->response);
-        out = m_->response;
+    // Publie la demande préparée dans l'emplacement obtenu : `used_patches` imagettes de `patch_side` à nettoyer.
+    void publish(Slot* s, uint32_t used_patches) {
+        port::clean(&s->request, sizeof s->request);
+        for (uint32_t k = 0; k < used_patches && k < kMaxBoxes; ++k) port::clean(s->patches[k], kPatchBytes);
         port::barrier();
-        store(m_->ack_seq, seq);
-        return true;
+        store(m_->req_seq, m_->req_seq.value + 1);
+    }
+    // Réponse la plus ancienne si elle est prête (sinon nul). Elle reste lisible jusqu'à `ack()`.
+    const Slot* poll_response() {
+        const uint32_t seq = m_->ack_seq.value;   // écrit par nous seuls
+        if (load(m_->done_seq) == seq) return nullptr;
+        Slot* s = &m_->slots[seq % kSlots];
+        port::invalidate(&s->response, sizeof s->response);
+        return s;
+    }
+    const Slot* wait_response(uint32_t spins = 0) {
+        for (uint32_t n = 0;; ++n) {
+            if (const Slot* s = poll_response()) return s;
+            if (spins && n >= spins) return nullptr;
+        }
+    }
+    // Rend l'emplacement le plus ancien au HP en écriture.
+    void ack() {
+        port::barrier();
+        store(m_->ack_seq, m_->ack_seq.value + 1);
     }
 
     // ---- HE ----
-    // Attend une demande nouvelle, la copie dans `out`, libère le créneau.
-    bool take(Request& out, uint32_t spins = 0) {
-        const uint32_t last = m_->released_seq.value;   // écrit par nous seuls
+    // Attend la demande suivante ; l'emplacement est lu et écrit en place par le HE jusqu'à `complete()`.
+    Slot* take(uint32_t spins = 0) {
+        const uint32_t seq = m_->done_seq.value;   // écrit par nous seuls
         uint32_t n = 0;
-        while (load(m_->req_seq) == last) {
-            if (spins && ++n >= spins) return false;
+        while (load(m_->req_seq) == seq) {
+            if (spins && ++n >= spins) return nullptr;
         }
-        port::invalidate(&m_->request, sizeof m_->request);
-        out = m_->request;
-        port::barrier();
-        store(m_->released_seq, last + 1);
-        return true;
+        Slot* s = &m_->slots[seq % kSlots];
+        port::invalidate(&s->request, sizeof s->request);
+        port::invalidate(s->patches, sizeof s->patches);
+        return s;
     }
-    // Publie la réponse à la demande prise. Attend que le HP ait lu la réponse précédente.
-    bool complete(const Response& r, uint32_t spins = 0) {
-        const uint32_t seq = m_->done_seq.value;        // écrit par nous seuls
-        if (!wait_eq(m_->ack_seq, seq, spins)) return false;
-        m_->response = r;
-        port::clean(&m_->response, sizeof m_->response);
+    // Publie la réponse écrite dans `s->response`.
+    void complete(Slot* s) {
+        port::clean(&s->response, sizeof s->response);
         port::barrier();
-        store(m_->done_seq, seq + 1);
-        return true;
+        store(m_->done_seq, m_->done_seq.value + 1);
     }
 
 private:
@@ -135,13 +147,6 @@ private:
         __atomic_store_n(&c.value, v, __ATOMIC_RELEASE);
         port::clean(&c, sizeof c);
         port::barrier();
-    }
-    static bool wait_eq(const Counter& c, uint32_t v, uint32_t spins) {
-        uint32_t n = 0;
-        while (load(c) != v) {
-            if (spins && ++n >= spins) return false;
-        }
-        return true;
     }
     DualMailboxMem* m_;
 };

@@ -65,7 +65,7 @@ def registres(texte):
     return {nom: int(valeur, 16) for nom, valeur in re.findall(r"\b(PC|R\d+)\s*=\s*([0-9A-Fa-f]{8})", texte)}
 
 
-def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier):
+def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier, drain=None):
     """Une session J-Link : écrit chaque vue dans le tampon de la caméra et relit le résultat de la chaîne.
 
     Renvoie les octets de ``g_chain`` pour chaque vue. Le point d'arrêt est retiré et le cœur relancé à la fin,
@@ -88,6 +88,8 @@ def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier):
     print(f"point d'arrêt en 0x{arret:08X}, tampon d'image en 0x{tampon:08X} ({octets} octets)", flush=True)
 
     commandes = ["connect", "h", f"SetBP 0x{arret:08X} H", "g", "WaitHalt 5000", "regs"]
+    if drain is not None:   # bi-cœur pipeliné : le HP rend g_chain complet (réponses du HE lues) avant chaque arrêt
+        commandes += [f"w4 0x{drain:08X} 1"]
     for i, vue in enumerate(vues):
         (dossier / f"vue_{i}.bin").write_bytes(vue.tobytes())
         # noreset : sans cette option, loadbin réinitialise le cœur avant d'écrire
@@ -224,7 +226,7 @@ def main():
     for debut in range(0, len(vues), args.batch):
         with tempfile.TemporaryDirectory() as tmp:
             lus = rejouer(args.device, arret, adresse_resultat, taille_resultat, vues[debut:debut + args.batch],
-                          Path(tmp))
+                          Path(tmp), drain=table["g_dual_drain"][0] if "g_dual_drain" in table else None)
         for ligne, octets in zip(lignes[debut:], lus):
             carte = decoder_resultat(octets, 0, nb, logits)
             if carte["detections"] < 0:

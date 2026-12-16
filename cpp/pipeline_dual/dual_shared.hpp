@@ -16,10 +16,23 @@ struct alignas(32) DualShared {
     uint32_t version;
     uint32_t hp_boot;     // incrémenté par le HP à chaque démarrage
     uint32_t he_ready;    // incrémenté par le HE quand son modèle est prêt
-    uint32_t sync_mode;   // 0 pipeline, 1 séquentiel
+    uint32_t sync_mode;   // 0 pipeline (double tampon), 1 séquentiel
     uint32_t he_arena;    // octets d'arène utilisés par le classifieur sur le HE
     uint32_t he_served;   // réponses publiées par le HE (écrit par le HE seul)
-    uint32_t rtt_us;      // dernier aller-retour HP -> HE -> HP, en µs (écrit par le HP)
+    uint32_t rtt_us;      // dernier délai publication -> réponse lue, en µs (écrit par le HP)
+    // Paramètres du classifieur, écrits par le HE avant he_ready : le HP recadre à leur mesure
+    uint32_t patch_side;  // côté de l'imagette du classifieur
+    float crop_margin;    // marge de recadrage relative (kCropMargin du classifieur)
+    uint32_t reserved0[6];
+    // Statistiques du HP (écrites par lui seul)
+    uint32_t hp_posted;       // demandes publiées
+    uint32_t hp_collected;    // réponses lues
+    uint32_t hp_stalls;       // fois où le HP a dû attendre un emplacement libre
+    uint32_t hp_stall_us_max; // plus longue attente d'un emplacement
+    uint32_t e2e_us;          // dernière image : de la fin de capture à la réponse lue
+    uint32_t e2e_us_max;
+    uint32_t hp_crop_us;      // dernier recadrage des imagettes par le HP
+    uint32_t hp_dropped;      // demandes non envoyées (HE absent ou en retard)
     dual::DualMailboxMem box;   // boîte aux lettres HP -> HE -> HP (alignée sur 32 octets)
 };
 

@@ -44,7 +44,7 @@ if (ALIF_SUBSYSTEM STREQUAL "HP" AND DUAL_TRIAL)
     set(DUAL_TARGET pipeline_dual_hp)
 elseif (ALIF_SUBSYSTEM STREQUAL "HP")
     alif_add_runner(pipeline_dual_hp
-        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp dual_hp_boot.cpp
+        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
                 dual_hp_publish.cpp
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
@@ -53,7 +53,7 @@ elseif (ALIF_SUBSYSTEM STREQUAL "HP")
     set(DUAL_TARGET pipeline_dual_hp)
 else()
     alif_add_runner(pipeline_dual_he
-        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp ${CPP_DIR}/crop/crop.cpp
+        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp 
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00080000
         INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop)

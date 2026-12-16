@@ -212,6 +212,10 @@ int main() {
         }
 
 #ifdef DUAL_PUBLISH
+        // Réponses du HE déjà prêtes ; en rejeu (g_dual_drain), toutes celles de l'image précédente : g_chain est alors
+        // complet quand la J-Link s'arrête dans dual_run_chain
+        dual_poll();
+        if (g_dual_drain) dual_drain();
         // Point d'arrêt du rejeu (scripts/board/replay_chain.py) : R0 = image, R2 = résultat, comme run_chain
         dual_run_chain(rgb, nullptr, &g_chain);
 #endif
