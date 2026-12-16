@@ -216,8 +216,8 @@ donne le tableau des exemples HE / HP ; `alif_LowPowerDemo_StopMode` fait révei
 Le dépôt `dual_core_mhu` cité avant n'a pas été trouvé : nom retiré [POSÉ, à vérifier dans l'organisation]. Doc
 Alif ASRM0002 (mémoire partagée, §2.5 selon un extrait) : à lire, https://alifsemi.com/download/ASRM0002.
 *Résultat (MESURÉ, 2026-12-16, branche `orch/02`).* T6 : chaîne séquentielle HP + HE sur la carte, 48 images
-rejouées, résultats identiques à la référence HP seul. Par image : détecteur 59,0 ms ; HE : recadrage 15,7 ms et
-classification 21,8 ms. Latence de bout en bout **calculée** ≈ 97 ms (somme), **non mesurée**. T8 (pipelining) en
+rejouées, résultats identiques à la référence HP seul. Par image : détecteur 59,0 ms ; HE : recadrage 15 669 µs et
+classification 21 760 µs, par image (et non « ms par animal »). Latence de bout en bout **calculée** ≈ 97 ms (somme), **non mesurée**. T8 (pipelining) en
 cours. Ligne `bi-coeur` de `artifacts/mesures/TABLEAU.md`.
 *Mesure de décision.* img/s bout en bout et latence par image avec 0, 1 et 5 animaux ; résultats identiques au HP
 seul sur le rejeu (586 images). Gain espéré : cadence ≥ HP seul si HE ≤ 59 ms par image ; sinon limiter les
