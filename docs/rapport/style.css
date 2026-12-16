@@ -1,0 +1,45 @@
+/* Charte du rapport AIDGE MountAIn : A4, rigueur d'article, présentation de plaquette. */
+:root { --nuit:#14213d; --roche:#5c6670; --brume:#e8edf1; --neige:#f6f8fa;
+        --hp:#2a6f97; --he:#2d6a4f; --partage:#e07a1f; --alerte:#b23a48; }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin:0; font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif; color:var(--nuit);
+       font-size:10.5pt; line-height:1.45; counter-reset: page; }
+.page { position:relative; width:210mm; height:297mm; padding:24mm 20mm 22mm; overflow:hidden;
+        page-break-after:always; break-after:page; counter-increment: page; background:#fff; }
+.page:last-child { page-break-after:auto; break-after:auto; }
+/* en-tête et pied de page */
+.entete { position:absolute; top:10mm; left:20mm; right:20mm; font-size:8pt; color:var(--roche);
+          display:flex; justify-content:space-between; border-bottom:.3mm solid var(--brume); padding-bottom:2mm; }
+.pied { position:absolute; bottom:9mm; left:20mm; right:20mm; font-size:8pt; color:var(--roche);
+        display:flex; justify-content:space-between; }
+.pied .num::after { content: counter(page); font-weight:700; color:var(--nuit); }
+h1 { font-size:26pt; line-height:1.1; margin:0 0 4mm; letter-spacing:-.4pt; }
+h2 { font-size:17pt; margin:0 0 3mm; }
+.surtitre { font-size:9pt; letter-spacing:2pt; text-transform:uppercase; color:var(--hp); font-weight:700; margin-bottom:3mm; }
+.message { font-size:13pt; color:var(--roche); max-width:150mm; margin-bottom:8mm; }
+/* couverture */
+.couverture { padding:0; background:linear-gradient(160deg,#14213d 0%,#1d3557 55%,#2a6f97 100%); color:#fff; }
+.couverture .bloc { position:absolute; left:20mm; right:20mm; top:80mm; }
+.couverture h1 { font-size:40pt; }
+.couverture .sous { font-size:15pt; opacity:.9; max-width:140mm; }
+.couverture .crete { position:absolute; left:0; right:0; bottom:0; height:100mm; }
+.couverture .pied-couv { position:absolute; left:20mm; right:20mm; bottom:14mm; font-size:9pt; opacity:.85; display:flex; justify-content:space-between; }
+.couverture .tag { display:inline-block; border:.3mm solid rgba(255,255,255,.6); border-radius:3mm; padding:1mm 4mm; font-size:9pt; margin-right:3mm; }
+/* chiffres clés */
+.cles { display:grid; grid-template-columns:1fr 1fr; gap:6mm; margin:6mm 0; }
+.cle { background:var(--neige); border-left:1.6mm solid var(--hp); border-radius:2mm; padding:5mm 6mm; }
+.cle.he { border-left-color:var(--he); } .cle.pt { border-left-color:var(--partage); }
+.cle .val { font-size:34pt; font-weight:800; line-height:1; letter-spacing:-1pt; }
+.cle .val small { font-size:13pt; font-weight:600; color:var(--roche); letter-spacing:0; margin-left:1mm; }
+.cle .lib { margin-top:2mm; font-size:10pt; }
+.cle .src { margin-top:1.5mm; font-size:7.5pt; color:var(--roche); }
+.etq { display:inline-block; font-size:7pt; font-weight:700; letter-spacing:.6pt; color:#fff; border-radius:1mm;
+       padding:.2mm 1.6mm; margin-right:1.5mm; vertical-align:middle; }
+.etq.mesure { background:var(--hp); } .etq.pc { background:var(--he); } .etq.pose { background:var(--alerte); }
+.maquette { position:absolute; top:46mm; right:-22mm; transform:rotate(35deg); background:var(--alerte); color:#fff;
+            font-weight:800; letter-spacing:3pt; padding:1.5mm 24mm; font-size:11pt; opacity:.92; z-index:5; }
+figure { margin:4mm 0; } figure img { width:100%; display:block; }
+figcaption { font-size:8.5pt; color:var(--roche); margin-top:1.5mm; }
+.limite { border-left:1.2mm solid var(--alerte); background:#fbf0f1; padding:3mm 5mm; font-size:9pt; border-radius:1.5mm; }

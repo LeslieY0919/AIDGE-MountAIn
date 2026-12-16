@@ -73,3 +73,6 @@ CLAUDE.local.md
 
 # Divers
 .DS_Store
+
+# Rapport (PDF généré)
+/docs/rapport/sortie/

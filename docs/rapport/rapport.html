@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>AIDGE MountAIn — rapport</title>
+<link rel="stylesheet" href="style.css"></head><body>
+
+<!-- Page 1 : couverture (maquette) -->
+<section class="page couverture">
+  <svg class="crete" viewBox="0 0 210 100" preserveAspectRatio="none"><polygon fill="#ffffff" fill-opacity=".07" points="0,100 0,58 30,30 52,52 85,12 120,50 150,28 185,56 210,38 210,100"/><polygon fill="#ffffff" fill-opacity=".12" points="0,100 0,78 40,56 70,74 110,44 150,74 180,60 210,76 210,100"/></svg>
+  <div class="bloc">
+    <div class="surtitre" style="color:#9fd0ea">Challenge AIDGE 2026 · Défi n° 3 · MountAIn</div>
+    <h1>Voir et nommer les animaux des Alpes avec 8 Mo de SRAM</h1>
+    <p class="sous">Détection MegaDetector v6 et classification MobileNetV2 sur Alif Ensemble E7, avec la chaîne Eclipse AIDGE.</p>
+    <p style="margin-top:12mm"><span class="tag">MAQUETTE</span><span class="tag">CC BY 4.0</span><span class="tag">Édition du 2026-12</span></p>
+  </div>
+  <div class="pied-couv"><span>Rapport final — mise en page provisoire</span><span>Soutenance : 2027-01-14</span></div>
+</section>
+
+<!-- Page 2 : chiffres clés (valeurs factices) -->
+<section class="page">
+  <div class="entete"><span>AIDGE MountAIn · Rapport</span><span>Chiffres clés</span></div>
+  <div class="maquette">MAQUETTE</div>
+  <div class="surtitre">En un coup d'œil</div>
+  <h1>Un message par page</h1>
+  <p class="message">Valeurs factices : seule la mise en page est à juger. Chaque chiffre porte son étiquette et sa source.</p>
+  <div class="cles">
+    <div class="cle"><div class="val">0,0<small>img/s</small></div><div class="lib">Cadence de la chaîne, scène vide</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · source : FAITS.md §x (factice)</div></div>
+    <div class="cle he"><div class="val">000<small>ms</small></div><div class="lib">Latence de bout en bout, 5 animaux, au pire</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · source : FAITS.md §x (factice)</div></div>
+    <div class="cle pt"><div class="val">+0,0<small>pts</small></div><div class="lib">Rappel des animaux de 24 à 48 px</div>
+      <div class="src"><span class="etq pc">PC</span>référence TOSA · source : FAITS.md §x (factice)</div></div>
+    <div class="cle"><div class="val">—<small>mW</small></div><div class="lib">Consommation moyenne</div>
+      <div class="src"><span class="etq pose">POSÉ</span>non mesurée (factice)</div></div>
+  </div>
+  <figure><img src="figures/maquette-barres.svg" alt="Graphique factice">
+    <figcaption>Figure factice — thème matplotlib commun (palette, polices).</figcaption></figure>
+  <p class="limite"><b>Limite affichée.</b> Les limites et les pistes abandonnées s'écrivent dans ce bloc, avec leurs chiffres.</p>
+  <div class="pied"><span>CC BY 4.0 · Challenge AIDGE 2026</span><span class="num"></span></div>
+</section>
+
+<!-- Page 3 : schémas d'architecture -->
+<section class="page">
+  <div class="entete"><span>AIDGE MountAIn · Rapport</span><span>Architecture</span></div>
+  <div class="surtitre">Architecture</div>
+  <h2>Deux cœurs, deux modèles, une zone partagée</h2>
+  <figure><img src="figures/schema-chaine.svg"><figcaption>Chaîne et répartition HP / HE.</figcaption></figure>
+  <figure><img src="figures/schema-carte-memoire.svg"><figcaption>Carte mémoire du bi-cœur.</figcaption></figure>
+  <figure><img src="figures/schema-pipelining.svg"><figcaption>Pipelining à double tampon.</figcaption></figure>
+  <div class="pied"><span>CC BY 4.0 · Challenge AIDGE 2026</span><span class="num"></span></div>
+</section>
+</body></html>
