@@ -70,7 +70,30 @@ Chaque ligne = un état de la chaîne. « – » = non relevé dans les sources.
 
 Verdict 384 : « n'apporte rien », la quantification perd 5 points sur les pièges (79,4 → 74,5 %) [PC] (N:2026-12-09-resolution-dix-especes-miroir-vote.md).
 Coût du 512 contre le 416 : cadence −39 % (8,8 → 5,4 img/s, MESURÉ, source PISTES §4), gain +12,4 pts sur 24–48 px [PC, sous-jeu 150].
+
+**Rappel 24–48 px consolidé** [PC] : Missouri 1006 (97 boîtes, tailles ramenées à 416 px, ventilation `par_seuil_ref416`, seuil 0,25), sauf mention. Source : `artifacts/res/`.
+
+| Détecteur | Retrouvées / boîtes | Rappel 24–48 px | Vides signalées | Fichier |
+|---|---|---|---|---|
+| 512 int8 (TOSA, c62) | 61/97 | **62,89 %** | 87/329 = 26,4 % | `ct1006-tosa-int8-512-c62.json` |
+| 512 flottant (GPU) | 63/97 | **64,95 %** | 84/329 = 25,5 % | `ct1006-flot-gpu512.json` |
+| 416 flottant (ONNX plancher 8) | 50/97 | 51,55 % | 96/329 = 29,2 % | `fl-416.json` |
+| 416 int8 | 49/97 (sous-jeu 150) ; « 50 % » Missouri | 50,5 % ; 50 % | 23,7 % | pas de JSON 1006 en int8 : journal `20261215-185438-reference-pieges-photo.json` |
+| 320 int8 | – | « une fois sur deux » (≈ 50 %) | 19,2 % | pas de JSON : note 2026-12-08 |
+
+Lecture : pour le 416 int8 et le 320 int8 sur Missouri 1006, aucun JSON de ventilation `par_seuil_ref416` n'existe dans `artifacts/res/` (seuls `fl-416.json` en flottant et la référence sans détail) ; aucune évaluation relancée. Le 416 flottant est la seule ventilation 416 disponible ; à ne pas confondre avec l'int8.
+
+**Désambiguïsation des chiffres 24–48 px** :
+- **62,89 %** = 512 int8, 61/97, `par_seuil_ref416` ; **64,95 %** = 512 flottant GPU, 63/97, même ventilation, même jeu ; **66,67 %** = 512 flottant, voie ONNX plancher 8 (`20261216-043813-resolution-pieges-flottant-sq512.json`), non reproduit dans `artifacts/res/` (voir §7 n° 3), à ne pas citer ; **59,26 %** = 512 flottant en tailles natives (32/54, `par_seuil`) ; **65,0 %** = flottant, sous-jeu 150.
+- **« 50 % » du 416** = valeur de la référence 09/12 sur Missouri (int8), sans journal de détail ; **50,5 %** = 49/97 sur le sous-jeu 150 ; **51,55 %** = 416 flottant sur Missouri 1006 (50/97).
+- **« +12,4 points »** = 62,9 − 50,5, 512 contre 416 sur le **sous-jeu 150** (97 boîtes, int8), non sur Missouri 1006 ; sur Missouri 1006 en 512 : int8 62,89 % contre 416 flottant 51,55 % n'est pas une comparaison à conditions égales (+11,3 points, calculé, à titre indicatif).
 Rejeu carte, 48 images, 512 + terrain03 : 48/48 détections identiques, 43/43 espèces identiques, rappel 0,8958, chaîne 0,8333 [MESURÉ] (TAB §resolution-detecteur, 10:52).
+
+### 2.1 bis Décomposition du tour, arène HE et images v2 (512 + fond12)
+
+- **Décomposition du tour, scène vide** [MESURÉ] (`artifacts/mesures/20261217-001158-bi-coeur.json`, images v2, 40 lectures J-Link) : capture caméra 49 ms, prétraitement 9 ms, détecteur 104 ms, affichage 17 ms, reste 4 ms ; tour 183,05 ms, soit 5,39 img/s (49 + 9 + 104 + 17 = 179 ms, calculé ; 183,05 − 179 = 4 ms).
+- **Arène du classifieur HE `fond12`** [MESURÉ, cycle 62] : 264 592 o occupés (`he_arena` de `g_dual`, relu par J-Link), 524 288 o réservés (`ACTIVATION_BUF_SZ` 0x80000), estimation de Vela [PC] 258,0 Kio (264 192 o), 6,11 ms ; écart mesure/Vela +400 o (calculé) (AGENTS « Arène du classifieur HE »).
+- **Images v2** [MESURÉ, cycle 61] : HP `a03cf446bff6cd78…` 2 028 880 o, HE `fd378a5796f99470…` 838 064 o ; MRAM totale 2 028 880 + 838 064 = **2 866 944 o** (calculé, vérifié), soit 2,73 Mio sur 4,46 Mio visibles ; archive `artifacts/firmware/bicoeur-512-fond12-v2-2026-12-16/` (AGENTS « Correctif du magic périmé »).
 
 ### 2.2 Classifieur (MobileNetV2-0,5, entrée 128, HE)
 
@@ -184,7 +207,7 @@ Rejet par seuil de probabilité (piste 30, étape 3) : t = 0,15 rejette 7 fausse
 2. **Gain 24–48 px chiffré sur PC seulement** : +12,4 pts (512 contre 416) sur 97 boîtes du sous-jeu 150 (±1 boîte = ±1 point) ; le banc 586 n'a aucune boîte < 48 px ; carte : seule la cadence est mesurée en 512.
 3. **J4 non fait** : banc caméra réel, mode caméra, énergie ; seul l'affichage est validé à l'œil (PLAN J4). Le rejeu J-Link ne teste ni l'optique ni l'exposition.
 4. **Rappel 512 int8 sur Missouri 1006 non mesuré** ; seuls le flottant GPU (83,21 %) et le sous-jeu 150 (62,5 %) existent.
-5. **Images vides signalées = majorants** (annotation incomplète) ; 23,7 % en 416 ; audit à la main non fait (piste 24).
+5. **Images vides signalées = majorants** (annotation incomplète) ; 23,7 % en 416 ; audit à la main non fait (piste 24). **Le 512 en signale davantage** : 26,4 % (87/329) contre 23,7 % pour le 416 et 19,2 % pour le 320, avant le rejet du fond par le classifieur `fond12` ; ce sont des majorants dans les trois cas [PC].
 6. **Fonds alpins réels non mesurés** pour le rejet ; seuil réglé sur 10 fausses détections ; WSU = faune américaine, 94 cervidés et 29 vides signalés seulement dans la mesure `fond12` ; forte variance entre sites (perte de 19 % à −16 avec `fond11`).
 7. **Nuit / IR** : 201 images de nuit, aucune espèce alpine de nuit ; 64,2 % de top-1 ; heuristique « niveaux de gris » confond IR et noir et blanc diurne ; jeu équilibré de ≥ 100 images IR de 24–48 px manquant (PISTES §31).
 8. **Les espèces affichées sont celles de l'image N−1** (pipelining).
