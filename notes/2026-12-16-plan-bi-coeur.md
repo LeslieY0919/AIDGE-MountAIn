@@ -155,3 +155,39 @@ Contrainte : le HP ne doit pas rappeler `camera_wait()` (qui réécrit `rgb_imag
 Ordre conseillé : T0, T2 et T3 en parallèle (sur PC) ; puis T1 et T4 (premier flash à deux entrées, avec des
 images minuscules ; repli : reflasher l'image HP seule par `carte.py --hp`) ; puis T6, T7, T8. T5 peut glisser
 après T7.
+
+## 7. Tâche T1 faite : les deux images se construisent (2026-12-16, rien de flashé)
+
+Code dans `cpp/pipeline_dual/` : `dual.cmake` (`dual_enable()` : script d'édition de liens du SDK relu et découpé selon
+le §2, la génération échoue si un motif manque ; `dual_shared.ld` : zone partagée de 256 Kio à `0x02340000`),
+`dual_shared.{hpp,cpp}`, `dual_hp_boot.cpp` (le HP initialise la zone avant `main()`), `main_he.cpp`. Un seul
+`CMakeLists.txt`, deux builds (`build/pipeline_dual_hp`, `build/pipeline_dual_he`) ; l'en-tête du fichier donne les
+commandes. Le classifieur HE est généré dans `exports/npu/orch-02-2026-12-16-dual-he-classifieur-generated`
+(`python -m alif_aidge_sdk.gen_model --export-dir exports/npu/exp-classifieur-2026-12-16-he`).
+
+Écarts avec l'estimation :
+
+- **Le HP ne peut pas être `pipeline_runner` tel quel** : avec le classifieur il pèse 3,21 Mo, pour 2,97 Mio de MRAM
+  côté HP. L'image HP de T1 est donc `cpp/detector_runner` (détecteur 416 seul, caméra, LCD) ; la chaîne HP
+  sans classifieur, avec recadrage et mailbox, vient avec T6.
+- **Le HE n'appelle pas `board.cpp` du SDK** : cet objet réserve aussi le tampon LCD (768 000 o en SRAM0), plus que
+  les 512 Kio du HE. `main_he.cpp` appelle `platform_init()` et garde sa propre arène.
+
+Tailles réelles (ELF et `.map`), contre l'estimation du §2 :
+
+| Zone | HP estimé | HP réel | HE estimé | HE réel |
+|---|---|---|---|---|
+| MRAM (image) | ≈ 2,4 Mio avec image d'essai de 507 Kio, donc ≈ 1,95 Mio sans | 1 979 360 o (1,89 Mio), `0x80008000`–`0x801EB3E0` ; avec l'image d'essai : 2 498 528 o (2,38 Mio) | ≈ 1,0 Mio | 834 320 o (0,80 Mio), `0x80300000`–`0x803CBB10` |
+| MRAM disponible | 2,97 Mio | 2,97 Mio (`0x2F8000`) | 1,44 Mio | 1,44 Mio (`0x170000`) |
+| ITCM (code) | – | 49 648 o sur 256 Kio | – | 39 760 o sur 256 Kio |
+| DTCM (données, bss, tas, pile) | – | 21 208 o + tas 92 Kio + pile 32 Kio sur 1 Mio | – | 19 128 o + tas 32 Kio + pile 8 Kio sur 256 Kio |
+| SRAM0 | 2,99 Mio | 3 130 560 o (2,985 Mio) sur 3,25 Mio, reste 277 312 o | rien | 0 o sur 512 Kio |
+| Zone partagée | 256 Kio | 32 o utilisés (`g_dual`), `0x02340000` | idem | idem |
+| SRAM1 (arène) | 2 Mio | 2 Mio (`0x08000000`) | 512 Kio | 512 Kio (`0x08200000`) ; occupation à relever avec T4 |
+
+Contrôles : les `.map` donnent `MRAM 0x80008000/0x2F8000`, `SRAM0 0x02000000/0x340000`, `SRAM1 0x08000000/0x200000`
+(HP) et `MRAM 0x80300000/0x170000`, `SRAM0 0x02380000/0x80000`, `SRAM1 0x08200000/0x80000` (HE). Aucun recouvrement
+entre les sections des deux ELF, en MRAM comme en SRAM globale (hors `.bss.dual_shared`, volontairement commun) ; les
+deux images tiennent sous `MRAM_FIN` de `carte.py` (`0x80475C28`) et ne se recouvrent pas selon sa règle (HP finit
+à `0x801EB3E0`, HE commence à `0x80300000`). `carte.py flasher` n'a pas de mode à blanc : il n'a pas été lancé, sa
+règle a été rejouée à la main. Le contrôle systématique des deux ELF est la tâche T2.

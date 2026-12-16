@@ -1,0 +1,55 @@
+# Les deux images du bi-cœur HP + HE (REQ-024 à REQ-026), construites deux fois avec ce même projet :
+#   * HP : le détecteur (cpp/detector_runner : caméra, détecteur, décodage, LCD), sans classifieur : avec lui, l'image
+#     fait 3,21 Mo et ne tient pas dans les 2,97 Mio du HP ;
+#   * HE : le classifieur (U55-128), sans caméra ni LCD.
+# Squelette de la tâche T1 : la boîte aux lettres et la chaîne complète viennent ensuite. Plan : notes/2026-12-16-plan-bi-coeur.md.
+#
+#   source scripts/board/env.sh
+#   python -m alif_aidge_sdk.gen_model --export-dir <export> --out <export>/generated      # un par modèle, --target hp / he
+#   cmake -S cpp/pipeline_dual -B build/pipeline_dual_hp -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 \
+#         -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/<détecteur HP>/generated
+#   cmake -S cpp/pipeline_dual -B build/pipeline_dual_he -DALIF_SUBSYSTEM=HE -DTARGET_BOARD=AppKit-e7 \
+#         -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/<classifieur HE>/generated
+#   cmake --build build/pipeline_dual_hp -j8   # -> pipeline_dual_hp.mram.bin
+#   cmake --build build/pipeline_dual_he -j8   # -> pipeline_dual_he.mram.bin
+#   python scripts/board/carte.py flasher --hp .../pipeline_dual_hp.mram.bin --he .../pipeline_dual_he.mram.bin@0x80300000
+cmake_minimum_required(VERSION 3.21)
+
+get_filename_component(ALIF_SDK_DEFAULT "${CMAKE_CURRENT_LIST_DIR}/../../external/organisateur/alif_aidge_sdk" ABSOLUTE)
+set(ALIF_SDK "${ALIF_SDK_DEFAULT}" CACHE PATH "SDK du porteur (alif_aidge_sdk)")
+if (NOT EXISTS "${ALIF_SDK}/cmake/alif_runner.cmake")
+    message(FATAL_ERROR "ALIF_SDK = ${ALIF_SDK} : alif_aidge_sdk introuvable (option -DALIF_SDK=<chemin>)")
+endif()
+
+include(${ALIF_SDK}/cmake/alif_toolchain.cmake)
+project(pipeline_dual LANGUAGES C CXX ASM)
+include(${ALIF_SDK}/cmake/alif_runner.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../keep_debug/keep_debug.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/dual.cmake)
+
+set(MODEL_DIR "" CACHE PATH "Sortie d'alif-aidge-gen-model : détecteur pour HP, classifieur pour HE")
+set(DETECTION_MAX_DET "5" CACHE STRING "Détections retenues par image, au plus (REQ-012)")
+set(LCD_IMAGE_SCALE "1" CACHE STRING "Zoom entier de l'image du modèle sur le LCD (HP)")
+if (NOT MODEL_DIR)
+    message(FATAL_ERROR "Indiquer le modèle : -DMODEL_DIR=<export>/generated")
+endif()
+
+set(CPP_DIR ${CMAKE_CURRENT_LIST_DIR}/..)
+if (ALIF_SUBSYSTEM STREQUAL "HP")
+    alif_add_runner(pipeline_dual_hp
+        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp dual_hp_boot.cpp
+        MODEL_DIR ${MODEL_DIR}
+        ACTIVATION_BUF_SZ 0x00200000
+        INCLUDE_DIRS ${CPP_DIR}/yolov10_decode
+        DEFINES DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
+    set(DUAL_TARGET pipeline_dual_hp)
+else()
+    alif_add_runner(pipeline_dual_he
+        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp
+        MODEL_DIR ${MODEL_DIR}
+        ACTIVATION_BUF_SZ 0x00080000
+        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner)
+    set(DUAL_TARGET pipeline_dual_he)
+endif()
+dual_enable(${DUAL_TARGET})
+keep_debug_enable(${DUAL_TARGET})
