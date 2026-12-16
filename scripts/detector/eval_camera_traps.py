@@ -164,9 +164,11 @@ def preparer(args):
     seuil_especes = reglages["conf"] if reglages["conf"] in seuils else seuils[0]
     # Entrée non carrée (16:9) : région de même proportion au lieu du carré central ; hauteur = taille
     largeur = reglages["largeur"] if reglages["largeur"] != taille else None
-    classifieur = ExportTosa(args.classifier, args.cache_dir) if args.classifier and export else None
+    classifieur = ExportTosa(args.classifier, args.cache_dir) if args.classifier else None
+    # classify_detections ne lit du détecteur que les noms de classes : sans export int8 (--pt, --onnx), un substitut
+    det_io = export.io if export else {"params": {"classes": reglages["classes"]}}
     return {"sorties": sorties, "reglages": reglages, "taille": taille, "export": export, "largeur": largeur,
-            "seuils": seuils, "seuil_especes": seuil_especes, "classifieur": classifieur,
+            "seuils": seuils, "seuil_especes": seuil_especes, "classifieur": classifieur, "det_io": det_io,
             "dataset": args.dataset, "camera": args.camera, "miroir": args.miroir}
 
 
@@ -193,7 +195,7 @@ def traiter(e):
         detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
                             nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
         if classifieur and seuil == c["seuil_especes"]:
-            resultats = chain.classify_detections(vue, detections, lambda k: classifieur(k)[0], export.io,
+            resultats = chain.classify_detections(vue, detections, lambda k: classifieur(k)[0], c["det_io"],
                                                   classifieur.io, miroir=c["miroir"])
         else:
             resultats = [{"boite": d[:4].tolist(), "score": float(d[4]), "classe": reglages["classes"][int(d[5])],
@@ -211,7 +213,7 @@ def main():
     modele.add_argument("--pt", type=Path, help="les poids .pt du détecteur, flottant par torch (avec --taille)")
     ap.add_argument("--taille", type=int, default=416, help="entrée carrée du détecteur avec --pt (défaut 416)")
     ap.add_argument("--gpu", action="store_true", help="avec --pt : sur le GPU (tri rapide, cf. docs/autopilote)")
-    ap.add_argument("--classifier", type=Path, help="dossier d'export du classifieur (avec --detector)")
+    ap.add_argument("--classifier", type=Path, help="dossier d'export int8 du classifieur (détecteur int8 ou flottant)")
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de fetch_camera_traps.py (frames.jsonl)")
     ap.add_argument("--conf", type=float, nargs="+", help="seuils de confiance (défaut : celui du modèle)")
     ap.add_argument("--camera", action="store_true",
