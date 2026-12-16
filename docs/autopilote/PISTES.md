@@ -35,6 +35,11 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 19 | Pipelining HP / HE | ⚪ (après 10) | 02 | `exp/pipeline-bi-coeur` |
 | 20 | Rejet « espèce inconnue » | ⚪ | 04 | `exp/rejet-inconnu` |
 | 21 | Vote temporel et suivi des boîtes | 🟢 vote ; ⚪ suivi | 04 | `exp/suivi` |
+| 22 | Budget mémoire et protocole bi-cœur chiffrés | ⚪ priorité haute | 02 | `exp/bi-coeur-memoire` |
+| 23 | Zoom adaptatif sur le plein cadre caméra (SAHI déclenché) | ⚪ | 03 | `exp/zoom-adaptatif` |
+| 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
+| 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
+| 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
 
 ---
 
@@ -177,3 +182,115 @@ estimation sourcée (fiches Alif) et modes de veille entre deux images.
 *Référence.* Vote adopté (`-DPIPELINE_VOTE=ON -DVOTE_MIN_MARGIN=8`) : 72,2 % → 75,5 % d'espèces justes (PC).
 *Question.* Suivre les boîtes d'une image à l'autre (IoU) pour voter par animal et non par image ?
 *Agent.* 04.
+
+## 22. Budget mémoire et protocole bi-cœur chiffrés
+
+*Précise la piste 10, sans la remplacer.*
+*Question.* Quel découpage de SRAM0 (4 Mio), SRAM1 (2,5 Mio) et quel protocole MHU + boîtes en mémoire partagée
+tiennent à deux cœurs, et la cadence dépend-elle du HE ?
+*Référence à battre.* HP seul : 7,8–8,3 img/s ; par animal 4,7 ms recadrage + 7,1 ms classifieur (MESURÉ, TABLEAU
+`reference-chaine`). Arène détecteur 416 = 1 217 184 o ; arène classifieur ≈ 0,25 Mio (AGENTS.md, Vela).
+*Essai.* (1) Plan écrit avant tout code : zone image, arène HP, arène HE, mailbox (5 boîtes × quelques octets +
+compteur de séquence), adresses MRAM des deux images. (2) Estimation du classifieur sur HE : AGENTS.md donne un
+rapport HE/HP de 3 à 4 pour un même modèle, soit environ 20–30 ms par animal à 7,1 ms sur HP [POSÉ, à mesurer :
+Vela HE donne 6,1 ms NPU pour MobileNetV2-0.5 en 128, avant recadrage et miroir], donc 5 animaux ≈ 100–150 ms sur HE.
+(3) Recadrage sur HP (il lit l'image) ou HE (il lit la SRAM partagée, plus lent, cf. SRAM6–9 7 à 9 fois plus lents
+en écriture) : à mesurer. (4) Sources à lire : exemples bi-cœur MHU d'Alif, https://github.com/alifsemi
+(dépôts `alif_ensemble-cmsis-dfp`, exemples `dual_core_mhu`), à vérifier avant de les citer comme modèle.
+*Mesure de décision.* img/s bout en bout et latence par image avec 0, 1 et 5 animaux ; résultats identiques au HP
+seul sur le rejeu (586 images). Gain espéré : cadence ≥ HP seul si HE ≤ 59 ms par image ; sinon limiter les
+animaux classés par image au budget HE [POSÉ].
+*Coût.* Moyen à élevé (deux builds, MRAM, TOC) ; la carte est unique et verrouillée.
+*Valeur concours.* Maximale : REQ-024/025/026 sont des exigences, une chaîne mono-cœur ne les remplit pas.
+*Agent.* 02.
+
+## 23. Zoom adaptatif sur le plein cadre caméra
+
+*Précise les pistes 5 et 9 : elles ne disent pas d'où vient la résolution.*
+*Question.* Le détecteur voit aujourd'hui l'image réduite (1280 × 720 vers 416 : facteur 3,1, soit un animal de
+24 px à 416 qui en fait ≈ 74 px à la source). Un recadrage 416 × 416 pris dans le cadre natif, déclenché seulement
+là où le passage réduit est douteux, retrouve-t-il les petits animaux sans payer n tuiles à chaque image ?
+*Référence à battre.* 24–48 px retrouvés : ≈ 50 % (PC, mesuré en 320 ; à refaire en 416, jalon J2) ; détecteur
+416 = 59 ms.
+*Essai.* Passe 1 sur l'image réduite ; si une boîte a un score entre 0,15 et 0,25 (piste 5) ou si l'image
+précédente avait une détection, passe 2 sur le recadrage natif autour de cette zone, fusion NMS. Hors PC : 2 × 1
+tuiles fixes comme borne haute (2 × 59 ms ≈ 118 ms, ≈ 5 img/s [POSÉ]). Contrainte : la caméra doit fournir le plein
+cadre (piste 15) et la SRAM contenir l'image (1280 × 720 RGB565 = 1,76 Mio).
+*Source.* SAHI, Akyon et al., https://arxiv.org/abs/2202.06934 : inférence par tranches chevauchantes, gain en AP
+sur petits objets annoncé de quelques points (de l'ordre de +5 à +7 sans réentraînement, plus après), sur d'autres
+jeux et modèles : ordre de grandeur seulement, pas notre résultat.
+*Mesure de décision.* Rappel 24–48 px et global sur Missouri (PC), images vides signalées (ne doivent pas
+augmenter), puis img/s moyen sur la carte ≥ 1 (REQ-006) et si possible ≥ 5.
+*Coût.* Moyen (prétraitement, fusion, mémoire) ; pas d'entraînement.
+*Valeur concours.* Haute : c'est le point faible n° 1 du plan.
+*Agent.* 03.
+
+## 24. Faux positifs : audit de l'annotation, classe « fond », calibration du domaine
+
+*Précise les pistes 5 et 14.*
+*Question.* Les 23,7 % d'images vides signalées sont-ils de vraies fausses alarmes ? AGENTS.md les dit
+« majorants : l'annotation oublie des animaux ». Que peut-on retirer sans perdre de rappel ?
+*Référence à battre.* 23,7 % de 329 images vides, rappel 79,6 % (PC, int8, 416, seuil 0,25). Courbe du 2026-12-09 :
+0,30 donne 19,8 %, 0,35 donne 16,7 % ; flottant 29,2 % contre int8 23,7 % : le flottant fait pire, donc la
+quantification n'est pas seule en cause (note 2026-12-09, tableau de résolution).
+*Essai.* (1) Audit à la main des boîtes signalées sur les 329 images (ou un échantillon de 100) : combien sont de
+vrais animaux ? Sans cela, tout gain chiffré sur ce nombre est fragile. (2) Classifieur à classe « fond »
+entraînée sur les faux positifs du détecteur (négatifs difficiles) : coût HE nul de plus. (3) Rejet sur taille ou
+rapport d'aspect aberrants. (4) Étalonnage de la quantification avec images du domaine (pièges photo, nuit) : le
+SDK règle l'échelle sur une seule image (AGENTS.md) ; `sdk_eval_detector.py` en prend plusieurs, vérifier la
+diversité.
+*Mesure de décision.* Faux positifs vérifiés à la main (pas le majorant), rappel inchangé (± 0,5 point), même jeu.
+Gain espéré : sous 15 % mesuré à rappel égal [POSÉ] ; borne basse sûre = seuil 0,30 (−3,9 points, +perte de
+rappel à lire dans la note).
+*Coût.* Faible (audit) à moyen (classe fond : entraînement, agent 04).
+*Valeur concours.* Haute pour la vidéo : une fausse alarme sur scène vide se voit tout de suite.
+*Agent.* 03 (audit, seuil), 04 (classe fond).
+
+## 25. Nuit / IR : jeu d'essai du détecteur et du classifieur
+
+*Précise la piste 16, qui ne parle que du classifieur.*
+*Question.* Détecteur et classifieur tiennent-ils sur images nocturnes infrarouges en gris ? Le classifieur est
+connu fragile : « 72 % d'espèces justes » sur ces images contre ≈ 86 % ailleurs (note 2026-12-09, ligne 146), à
+relire pour la définition exacte du jeu.
+*Référence à battre.* Missouri : rappel et espèces séparés jour / nuit (aujourd'hui mélangés) : à produire,
+PC puis carte.
+*Essai.* (1) Séparer le jeu existant en jour / nuit (critère : saturation de l'image ≈ 0) et rapporter les deux
+rappels du détecteur, sans entraîner. (2) Augmentation du classifieur : conversion en gris aléatoire, bruit, flou
+(piste 3). (3) Vérifier ce que la caméra MT9M114 donne vraiment la nuit : filtre IR coupant ou non, éclairage
+IR : sans cela, le jeu d'essai peut ne pas ressembler à la caméra [POSÉ]. Jeux LILA BC : licence à vérifier un par
+un.
+*Mesure de décision.* Rappel et top-1 par condition, int8 ; jeu nuit ≥ 100 images annotées pour éviter une
+mesure fragile.
+*Coût.* Faible pour (1), moyen pour (2).
+*Valeur concours.* Moyenne à haute : REQ-031 (50 à 100 000 lux) et le terrain réel.
+*Agent.* 04.
+
+## 26. Dossier de démonstration : scénario et tableau avant/après
+
+*Précise la piste 17.*
+*Question.* Qu'est-ce qui convainc le jury en vidéo et en soutenance (14 janvier 2027) ?
+*Référence à battre.* État actuel : 7,8–8,3 img/s, 79,9 % de chaîne sur iNat, jamais une démonstration devant la
+vraie caméra (aucune détection vue par la caméra le 2026-12-08, scène vide).
+*Essai.* (1) Banc : images de tests projetées sur un écran devant la caméra (animaux de tailles diverses, scène
+vide, nuit), même scénario rejoué à chaque version. (2) Sur le LCD : nom, score, temps par étape, cœur utilisé
+(HP / HE). (3) Un tableau unique « avant/après » généré depuis `artifacts/mesures/`, chaque ligne avec sa
+commande rejouable. (4) Plan B filmé à l'avance si la carte tombe. Rappel : REQ-023 impose les temps sur la
+console série.
+*Mesure de décision.* Scénario de 3 minutes sans intervention, rappel ≥ 70 % sur le banc (REQ-017), cadence
+affichée, énergie estimée (piste 18).
+*Coût.* Faible à moyen ; dépend du banc (agent 05) et du bi-cœur (22).
+*Valeur concours.* Haute pour la note, nulle sinon : à caler sur le calendrier (livrables 2026-12-31).
+*Agent.* 05.
+
+---
+
+## Fragilités relevées (veille, 2026-12-16)
+
+- **Images vides** : 23,7 % est un majorant (annotation incomplète) ; ne pas conclure sur des écarts de quelques
+  points avant l'audit de la piste 24.
+- **Petits animaux** : les 50 % de 24–48 px viennent du 320 ; la référence 416 reste à refaire, d'où le gain de 4
+  points global (75,6 vers 79,6) ne doit pas se lire comme un gain sur les petits.
+- **Nuit** : le jeu Missouri mêle jour et nuit ; 72 % d'espèces justes sur un sous-jeu dont la taille n'est pas
+  rappelée ici (voir note) : intervalle de confiance large probable.
+- **Rejeu J-Link** : il remplace l'image de la caméra ; il ne teste ni l'optique, ni l'exposition, ni la chaîne
+  de capture.
