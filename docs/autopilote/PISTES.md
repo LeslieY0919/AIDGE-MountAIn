@@ -76,6 +76,10 @@ QAT si la PTQ d'Aidge le permet ; augmentation « piège photo » (flou, bruit, 
 (`scripts/detector/eval_camera_traps.py`).
 *Mesure de décision.* Rappel 24–48 px et global ; img/s sur la carte ≥ 1 (REQ-006).
 *Agent.* 03.
+*Verdict (2026-12-16, PC, partiel).* 512 carré retenu comme candidat : int8 TOSA sur 70 des 150 images du sous-jeu,
+rappel 24–48 px 49,1 % contre 37,7 % en 416 (+11,3 points), images vides signalées 2/15 contre 2/15. Vela 101 ms,
+arène 1 797 Kio, MRAM 1 645 Kio. Critère atteint sur cet échantillon, à confirmer sur les 150 images.
+Détails : [notes/2026-12-16-resolution-416-512.md](../../notes/2026-12-16-resolution-416-512.md).
 
 ## 5. Analyse approfondie après détection
 
@@ -130,6 +134,9 @@ ou par lot ?
 Combien de rappel pour le même coût ?
 *Essai.* Export ONNX non carré du détecteur (vérifier les ancres et le décodeur C++ / Python), Vela, puis carte.
 *Agent.* 03.
+*Verdict (2026-12-16, PC).* Pas de gain sur le jeu flottant des pièges photo : 512×288 retrouve 47,7 % des animaux de
+24–48 px, contre 50,5 % pour le 416 carré (`artifacts/mesures/`, étiquette PC). Non retenue en int8 ; le 16:9 reste à mesurer si le besoin
+revient. Détails : [notes/2026-12-16-resolution-416-512.md](../../notes/2026-12-16-resolution-416-512.md).
 
 ## 13. SRAM6–9 pour l'arène
 

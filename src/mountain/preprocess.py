@@ -95,15 +95,30 @@ def square_crop_box(
     return left, top, left + side, top + side
 
 
-def board_box(box: tuple[float, float, float, float], width: int, height: int, size: int) -> list[float] | None:
-    """Boîte d'une image ``width`` × ``height`` dans le repère de ``board_view`` (carré central réduit à ``size``),
-    bornée à la vue ; ``None`` si elle en sort pour plus de la moitié de sa surface."""
-    cote = min(width, height)
-    gauche, haut = (width - cote) // 2, (height - cote) // 2
-    echelle = size / cote
+def board_geometry(width: int, height: int, size: int, largeur: int | None = None) -> tuple[int, int, int, int, float]:
+    """Région de l'image ``width`` × ``height`` que voit la carte : ``(gauche, haut, largeur, hauteur, échelle)``.
+
+    Entrée carrée (``largeur`` absent) : carré central, réduit à ``size``. Entrée ``size`` (hauteur) × ``largeur`` :
+    plus grande région de même proportion, centrée (image 16:9 entière pour 512 × 288) ; ``échelle`` est le
+    nombre de pixels de la vue par pixel de l'image.
+    """
+    if largeur is None:
+        cote = min(width, height)
+        return (width - cote) // 2, (height - cote) // 2, cote, cote, size / cote
+    cw, ch = (width, round(width * size / largeur)) if width * size <= height * largeur else (round(height * largeur / size), height)
+    return (width - cw) // 2, (height - ch) // 2, cw, ch, size / ch
+
+
+def board_box(box: tuple[float, float, float, float], width: int, height: int, size: int,
+              largeur: int | None = None) -> list[float] | None:
+    """Boîte d'une image ``width`` × ``height`` dans le repère de ``board_view`` (carré central réduit à ``size``,
+    ou région ``size`` × ``largeur``), bornée à la vue ; ``None`` si elle en sort pour plus de la moitié de sa
+    surface."""
+    gauche, haut, cw, ch, echelle = board_geometry(width, height, size, largeur)
+    vw, vh = (size, size) if largeur is None else (largeur, size)
     x1, y1, x2, y2 = box
-    visible = [min(max((x1 - gauche) * echelle, 0), size), min(max((y1 - haut) * echelle, 0), size),
-               min(max((x2 - gauche) * echelle, 0), size), min(max((y2 - haut) * echelle, 0), size)]
+    visible = [min(max((x1 - gauche) * echelle, 0), vw), min(max((y1 - haut) * echelle, 0), vh),
+               min(max((x2 - gauche) * echelle, 0), vw), min(max((y2 - haut) * echelle, 0), vh)]
     surface = (x2 - x1) * (y2 - y1) * echelle * echelle
     if (visible[2] - visible[0]) * (visible[3] - visible[1]) < 0.5 * surface:
         return None
@@ -140,7 +155,7 @@ def camera_resize(carre: np.ndarray, size: int) -> np.ndarray:
 
 
 def board_view(img: str | Path | Image.Image, size: int, box: tuple[float, float, float, float] | None = None,
-               camera: bool = False) -> tuple[np.ndarray, list[float] | None]:
+               camera: bool = False, largeur: int | None = None) -> tuple[np.ndarray, list[float] | None]:
     """Image telle que la carte la voit : carré central, réduit à ``size`` ; ``[size, size, 3]`` en uint8.
 
     La caméra de la carte livre directement une image carrée à la taille d'entrée du détecteur (cf. REQ-007).
@@ -154,6 +169,11 @@ def board_view(img: str | Path | Image.Image, size: int, box: tuple[float, float
     if not isinstance(img, Image.Image):
         img = Image.open(img)
     img = img.convert("RGB")
+    if largeur is not None:
+        # Entrée non carrée : ``size`` est la hauteur ; ``[size, largeur, 3]`` (pas de mode caméra : à mesurer)
+        gauche, haut, cw, ch, _ = board_geometry(img.width, img.height, size, largeur)
+        vue = np.asarray(img.crop((gauche, haut, gauche + cw, haut + ch)).resize((largeur, size), Image.BILINEAR))
+        return vue, (None if box is None else board_box(box, img.width, img.height, size, largeur))
     cote = min(img.size)
     gauche, haut = (img.width - cote) // 2, (img.height - cote) // 2
     carre = img.crop((gauche, haut, gauche + cote, haut + cote))

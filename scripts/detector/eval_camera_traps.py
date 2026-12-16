@@ -16,11 +16,19 @@
 # La différence entre les deux est ce que coûte la quantification, sur des boîtes tracées à la main.
 # --conf accepte plusieurs seuils : chaque image n'est inférée qu'une fois.
 #
+# --liste FICHIER.json : ne garde que les images de la liste « images » (scripts/detector/tirer_sous_jeu.py).
+# --jobs N : N processus en parallèle, un par image (le modèle de référence TOSA n'emploie qu'un cœur) ; même
+#            résultat qu'en série, image par image, l'ordre du jeu est conservé.
+# --cache-dir DIR : cache exact des sorties du modèle de référence TOSA (clé = empreinte du modèle + codes
+#            d'entrée) ; une relance ou un second seuil ne recalcule rien.
+#
 #   python scripts/detector/eval_camera_traps.py --detector exports/npu/<détecteur> [--classifier exports/npu/<c>] \
 #       --dataset data/datasets/camera_traps/missouri --conf 0.25 0.23 --out <fichier.json>
 #   python scripts/detector/eval_camera_traps.py --onnx models/detector/<modèle>.onnx --dataset ... --conf 0.25 0.23
 import argparse
+import hashlib
 import json
+import multiprocessing
 import os
 import sys
 import time
@@ -31,37 +39,67 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from mountain import chain, config  # noqa: E402
 from mountain.preprocess import board_box, board_view  # noqa: E402
+
+#: Taille de référence des côtés ventilés (``par_seuil_ref``) : un animal de 24 à 48 px est vu ainsi dans le carré
+#: central réduit à 416 px, quelle que soit l'entrée essayée.
+REF_PX = 416
 from mountain.yolov10_decode import decode  # noqa: E402
+
+
+def cotes_a_la_reference(e):
+    """Plus petit côté de chaque boîte annotée, à la taille de référence : celui qu'aurait l'animal dans le carré
+    central de l'image réduit à ``REF_PX``. Indépendant de l'entrée du détecteur et de ce que sa vue rogne."""
+    return [min(b[2] - b[0], b[3] - b[1]) * REF_PX / min(e["largeur"], e["hauteur"]) for b in e["boites"]]
 
 
 class ExportTosa:
     """Un export du SDK exécuté par le modèle de référence TOSA : codes int8 NHWC en entrée et en sortie."""
 
-    def __init__(self, dossier):
+    def __init__(self, dossier, cache=None):
         import tosa_reference_model
 
         self.execute = tosa_reference_model.run
         self.tosa = (Path(dossier) / "model.tosa").read_bytes()
         self.io = json.loads((Path(dossier) / "model_io.json").read_text(encoding="utf-8"))
+        # Cache exact : le modèle de référence TOSA est déterministe, un résultat en cache est identique à un recalcul
+        self.cache = Path(cache) if cache else None
+        self.empreinte = hashlib.sha1(self.tosa).hexdigest()[:16]
 
     def __call__(self, codes):
-        sorties, statut = self.execute(self.tosa, [np.ascontiguousarray(codes)], verbosity="LOW")
+        codes = np.ascontiguousarray(codes)
+        fichier = None
+        if self.cache:
+            cle = hashlib.sha1(codes.tobytes() + str(codes.shape).encode()).hexdigest()[:20]
+            fichier = self.cache / f"{self.empreinte}_{cle}.npz"
+            if fichier.exists():
+                try:
+                    with np.load(fichier) as z:
+                        return [z[f"s{k}"] for k in range(len(z.files))]
+                except Exception:
+                    pass   # fichier tronqué par un arrêt : recalculer
+        sorties, statut = self.execute(self.tosa, [codes], verbosity="LOW")
         if statut.name != "TOSA_VALID":
             raise RuntimeError(f"modèle de référence TOSA : {statut.name}")
-        return [np.asarray(s) for s in sorties]
+        sorties = [np.asarray(s) for s in sorties]
+        if fichier is not None:
+            self.cache.mkdir(parents=True, exist_ok=True)
+            tmp = fichier.with_name(f"{fichier.stem}.{multiprocessing.current_process().pid}.tmp.npz")
+            np.savez(tmp, **{f"s{k}": a for k, a in enumerate(sorties)})
+            tmp.replace(fichier)
+        return sorties
 
 
-def detecteur_int8(dossier):
+def detecteur_int8(dossier, cache=None):
     """(fonction vue -> sorties déquantifiées nommées, réglages du décodeur, taille d'entrée, export)."""
-    export = ExportTosa(dossier)
-    taille = export.io["input"]["shape_nchw"][2]
+    export = ExportTosa(dossier, cache)
+    taille = export.io["input"]["shape_nchw"][2]   # hauteur ; la largeur est dans shape_nchw[3]
     p = export.io["params"]
 
     def sorties(vue):
         return chain.detector_outputs(export(chain.image_codes(vue, export.io)), export.io, taille)
 
     return sorties, {"classes": p["classes"], "conf": p["conf_threshold"], "nms_iou": p["nms_iou"],
-                     "plancher": p["cls_logit_floor"]}, taille, export
+                     "plancher": p["cls_logit_floor"], "largeur": export.io["input"]["shape_nchw"][3]}, taille, export
 
 
 def detecteur_flottant(onnx_path):
@@ -78,14 +116,64 @@ def detecteur_flottant(onnx_path):
     session = onnxruntime.InferenceSession(str(onnx_path), options, providers=["CPUExecutionProvider"])
     entree = session.get_inputs()[0]
     noms = [s.name for s in session.get_outputs()]
-    post = config.detector()["postprocess"]
 
     def sorties(vue):
         x = (vue.astype(np.float32) / 255.0).transpose(2, 0, 1)[None]
         return {nom: t[0].transpose(1, 2, 0) for nom, t in zip(noms, session.run(None, {entree.name: x}))}
 
+    post = config.detector()["postprocess"]
     return sorties, {"classes": list(config.detector()["model"]["classes"]), "conf": float(post["conf_threshold"]),
-                     "nms_iou": float(post["iou_threshold"]), "plancher": plancher}, entree.shape[2], None
+                     "nms_iou": float(post["iou_threshold"]), "plancher": plancher,
+                     "largeur": entree.shape[3]}, entree.shape[2], None
+
+
+def preparer(args):
+    """Modèles, seuils et réglages communs à toutes les images. Appelé une fois par processus."""
+    sorties, reglages, taille, export = (detecteur_int8(args.detector, args.cache_dir) if args.detector
+                                         else detecteur_flottant(args.onnx))
+    seuils = sorted(set(args.conf or [reglages["conf"]]), reverse=True)
+    # Les espèces sont données à un seul seuil (le classifieur coûte cher) : celui du modèle, celui du firmware,
+    # s'il fait partie des seuils essayés ; sinon le plus haut
+    seuil_especes = reglages["conf"] if reglages["conf"] in seuils else seuils[0]
+    # Entrée non carrée (16:9) : région de même proportion au lieu du carré central ; hauteur = taille
+    largeur = reglages["largeur"] if reglages["largeur"] != taille else None
+    classifieur = ExportTosa(args.classifier, args.cache_dir) if args.classifier and export else None
+    return {"sorties": sorties, "reglages": reglages, "taille": taille, "export": export, "largeur": largeur,
+            "seuils": seuils, "seuil_especes": seuil_especes, "classifieur": classifieur,
+            "dataset": args.dataset, "camera": args.camera, "miroir": args.miroir}
+
+
+#: Contexte du processus courant (rempli par main en série, par _init_worker en parallèle)
+CONTEXTE = {}
+
+
+def _init_worker(args):
+    CONTEXTE.update(preparer(args))
+
+
+def traiter(e):
+    """Une image : None si un animal sort du carré central, sinon [(seuil, ligne)] pour chaque seuil."""
+    c = CONTEXTE
+    taille, largeur, reglages, export, classifieur = c["taille"], c["largeur"], c["reglages"], c["export"], c["classifieur"]
+    references = [board_box(b, e["largeur"], e["hauteur"], taille, largeur) for b in e["boites"]]
+    if any(r is None for r in references):
+        return None
+    vue, _ = board_view(c["dataset"] / e["image_entiere"], taille, camera=c["camera"], largeur=largeur)
+    cotes_ref = cotes_a_la_reference(e)
+    nommees, empreinte = c["sorties"](vue), chain.empreinte_vue(vue)
+    sortie = []
+    for seuil in c["seuils"]:
+        detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
+                            nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
+        if classifieur and seuil == c["seuil_especes"]:
+            resultats = chain.classify_detections(vue, detections, lambda k: classifieur(k)[0], export.io,
+                                                  classifieur.io, miroir=c["miroir"])
+        else:
+            resultats = [{"boite": d[:4].tolist(), "score": float(d[4]), "classe": reglages["classes"][int(d[5])],
+                          "espece": None} for d in detections]
+        sortie.append((seuil, {"image": e["image_entiere"], "categorie": e["categorie"], "espece": e["espece"],
+                               "empreinte_vue": empreinte, **chain.noter_boites(resultats, references, cotes_ref)}))
+    return sortie
 
 
 def main():
@@ -101,48 +189,64 @@ def main():
                          "RGB565) au lieu de la réduction filtrée de Pillow : mountain.preprocess.camera_resize")
     ap.add_argument("--miroir", action="store_true",
                     help="classe aussi l'imagette retournée gauche-droite (firmware -DPIPELINE_FLIP=ON)")
+    ap.add_argument("--liste", type=Path, help="JSON à clé « images » : ne traite que ces images (tirer_sous_jeu.py)")
     ap.add_argument("--max-images", type=int, help="pour un essai : nombre d'images, au plus")
+    ap.add_argument("--jobs", type=int, default=1, help="processus en parallèle (un cœur chacun, défaut 1)")
+    ap.add_argument("--cache-dir", type=Path, help="cache exact des sorties du modèle de référence TOSA")
+    ap.add_argument("--duree", type=float, help="secondes : au-delà, arrêt propre sans --out (relancer, le cache "
+                                                "reprend là où on s'est arrêté)")
     ap.add_argument("--out", type=Path, help="fichier JSON du résultat")
     args = ap.parse_args()
 
-    sorties, reglages, taille, export = (detecteur_int8(args.detector) if args.detector
-                                         else detecteur_flottant(args.onnx))
-    seuils = sorted(set(args.conf or [reglages["conf"]]), reverse=True)
-    classifieur = ExportTosa(args.classifier) if args.classifier and export else None
-    # Les espèces sont données à un seul seuil (le classifieur coûte cher) : celui du modèle, celui du firmware,
-    # s'il fait partie des seuils essayés ; sinon le plus haut
-    seuil_especes = reglages["conf"] if reglages["conf"] in seuils else seuils[0]
+    ctx = preparer(args)   # en parallèle, le processus principal n'infère pas : il ne garde que les réglages
+    seuils, seuil_especes, export, classifieur = (ctx["seuils"], ctx["seuil_especes"], ctx["export"],
+                                                  ctx["classifieur"])
+    taille, largeur, reglages = ctx["taille"], ctx["largeur"], ctx["reglages"]
     images = [json.loads(l) for l in (args.dataset / "frames.jsonl").read_text(encoding="utf-8").splitlines()]
+    if args.liste:
+        garder = set(json.loads(args.liste.read_text(encoding="utf-8"))["images"])
+        images = [e for e in images if e["image_entiere"] in garder]
     if args.max_images:
         images = images[::max(1, len(images) // args.max_images)][:args.max_images]
-    print(f"{len(images)} images, entrée {taille} px, seuils {seuils}", flush=True)
+    print(f"{len(images)} images, entrée {taille}" + (f" x {largeur}" if largeur else "") + f" px, seuils {seuils}, "
+          f"{args.jobs} processus", flush=True)
 
     lignes, ecartees, debut = {seuil: [] for seuil in seuils}, 0, time.time()
-    for i, e in enumerate(images):
-        references = [board_box(b, e["largeur"], e["hauteur"], taille) for b in e["boites"]]
-        if any(r is None for r in references):
+    if args.jobs > 1:
+        pool = multiprocessing.Pool(args.jobs, initializer=_init_worker, initargs=(args,))
+        suite = pool.imap(traiter, images, chunksize=1)
+    else:
+        CONTEXTE.update(ctx)
+        suite = map(traiter, images)
+    traitees = 0
+    for sortie in suite:
+        if args.duree and time.time() - debut > args.duree:
+            break   # relancer la même commande : le cache garde ce qui est fait
+        traitees += 1
+        if sortie is None:
             ecartees += 1   # un animal sort du carré central
-            continue
-        vue, _ = board_view(args.dataset / e["image_entiere"], taille, camera=args.camera)
-        nommees, empreinte = sorties(vue), chain.empreinte_vue(vue)
-        for seuil in seuils:
-            detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
-                                nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
-            if classifieur and seuil == seuil_especes:
-                resultats = chain.classify_detections(vue, detections, lambda c: classifieur(c)[0], export.io,
-                                                      classifieur.io, miroir=args.miroir)
-            else:
-                resultats = [{"boite": d[:4].tolist(), "score": float(d[4]), "classe": reglages["classes"][int(d[5])],
-                              "espece": None} for d in detections]
-            lignes[seuil].append({"image": e["image_entiere"], "categorie": e["categorie"], "espece": e["espece"],
-                                  "empreinte_vue": empreinte, **chain.noter_boites(resultats, references)})
-        if (i + 1) % 100 == 0:
-            print(f"  {i + 1}/{len(images)}, {(time.time() - debut) / (i + 1):.2f} s par image", flush=True)
+        else:
+            for seuil, ligne in sortie:
+                lignes[seuil].append(ligne)
+        if traitees % 20 == 0:
+            print(f"  {traitees}/{len(images)}, {(time.time() - debut) / traitees:.2f} s par image", flush=True)
+    if args.jobs > 1:
+        if traitees < len(images):
+            pool.terminate()
+        else:
+            pool.close()
+        pool.join()
+    if traitees < len(images):
+        print(f"durée atteinte : {traitees}/{len(images)} images, relancer la même commande", flush=True)
+        return
 
-    resultat = {"modele": str(args.detector or args.onnx), "flottant": export is None, "taille": taille,
+    resultat = {"largeur": largeur, "modele": str(args.detector or args.onnx), "flottant": export is None, "taille": taille,
                 "reduction": "camera" if args.camera else "pillow",
-                "jeu": str(args.dataset), "images": len(images) - ecartees, "ecartees_hors_champ": ecartees,
-                "par_seuil": {str(seuil): chain.bilan_boites(lignes[seuil]) for seuil in seuils}}
+                "jeu": str(args.dataset), "liste": str(args.liste) if args.liste else None,
+                "images": len(images) - ecartees, "ecartees_hors_champ": ecartees,
+                "secondes": round(time.time() - debut, 1),
+                "par_seuil": {str(seuil): chain.bilan_boites(lignes[seuil]) for seuil in seuils},
+                "par_seuil_ref416": {str(seuil): chain.bilan_boites(lignes[seuil], "cotes_ref") for seuil in seuils}}
     if classifieur:
         # Espèce donnée aux animaux retrouvés dont le classifieur connaît l'espèce, au seuil seuil_especes
         resultat["classes_du_classifieur"] = list(classifieur.io["params"]["classes"])
