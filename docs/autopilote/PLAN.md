@@ -43,9 +43,10 @@ SETOOLS avec la carte.
 ### J1 — Les deux cœurs (agent 02)
 
 - [ ] Détecteur sur HP, classifieur sur HE (U55-128), boîtes échangées par mémoire partagée + MHU (REQ-024/025/026).
+      T6 mesurée sur carte (2026-12-16, séquentielle : 48 images identiques au HP seul) ; ne pas cocher avant T7 (586 images).
 - [ ] Découpage MRAM/SRAM des deux images, TOC à deux entrées, flash en une commande.
 - [ ] Mesure : cadence, latence de bout en bout, résultats identiques au HP seul sur le rejeu.
-- [ ] Pipelining : le HP détecte l'image n+1 pendant que le HE classe l'image n.
+- [ ] Pipelining : le HP détecte l'image n+1 pendant que le HE classe l'image n. (T8 en cours.)
 
 ### J2 — Petits animaux (agent 03)
 
@@ -57,8 +58,9 @@ SETOOLS avec la carte.
 
 ### J3 — Classifieur et robustesse (agent 04)
 
-- [ ] Top-1 int8 ≥ 85 % sur alpes10 (aujourd'hui 83,8 %), sans perdre de vitesse sur le HE.
-- [ ] Robustesse nuit / infrarouge et flou : jeu d'essai sous licence libre, augmentation, mesure.
+- [ ] Top-1 int8 ≥ 85 % sur alpes10 (aujourd'hui 83,8 % ; `terrain03` 84,6 % sur le test, PC), sans perdre de vitesse sur le HE.
+- [ ] Robustesse nuit / infrarouge et flou : jeu d'essai sous licence libre, augmentation, mesure. (`terrain03` adopté :
+      nuit 64,2 % contre 54,2 % pour l'élève, PC, 201 images ; jeu à élargir, licences LILA BC non vérifiées.)
 - [ ] Rejet « inconnu » (seuil sur la marge) pour ne pas nommer une espèce hors liste.
 
 ### J4 — Terrain (agent 05)

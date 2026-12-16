@@ -23,19 +23,19 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 7 | Affichage | ⚪ | 05 | `exp/affichage` |
 | 8 | Disque externe | ⚪ (faible priorité) | 05 | – |
 | 9 | Analyse récursive / tuiles | ⚪ | 03 | `exp/tuiles` |
-| 10 | HP + HE, deux modèles | ⚪ priorité haute | 02 | `exp/bi-coeur` |
+| 10 | HP + HE, deux modèles | 🟡 T6 validée sur carte (séquentiel) ; T8 en cours | 02 | `exp/bi-coeur` |
 | 11 | Plusieurs animaux par image | 🟢 5 détections ; ⚪ coût mesuré | 02 / 03 | – |
 | 12 | Entrée non carrée 16:9 | ⚪ priorité haute | 03 | `exp/entree-16x9` |
 | 13 | SRAM6–9 pour l'arène | ⚪ | 03 | `exp/sram-etendue` |
 | 14 | Seuil de confiance 0,25 / 0,30 | ⚪ | 03 | `exp/seuil` |
 | 15 | Mode caméra adapté | ⚪ | 05 | `exp/mode-camera` |
-| 16 | Images de nuit / infrarouge | ⚪ | 04 | `exp/nuit-ir` |
+| 16 | Images de nuit / infrarouge | 🟢 `terrain03` adopté (nuit 64,2 %) | 04 | `exp/nuit-ir` |
 | 17 | Banc caméra réel | ⚪ | 05 | `exp/banc-camera` |
 | 18 | Énergie | ⚪ | 05 | `exp/energie` |
-| 19 | Pipelining HP / HE | ⚪ (après 10) | 02 | `exp/pipeline-bi-coeur` |
+| 19 | Pipelining HP / HE | 🟡 T8 en cours (après 10) | 02 | `exp/pipeline-bi-coeur` |
 | 20 | Rejet « espèce inconnue » | ⚪ | 04 | `exp/rejet-inconnu` |
 | 21 | Vote temporel et suivi des boîtes | 🟢 vote ; ⚪ suivi | 04 | `exp/suivi` |
-| 22 | Budget mémoire et protocole bi-cœur chiffrés | ⚪ priorité haute | 02 | `exp/bi-coeur-memoire` |
+| 22 | Budget mémoire et protocole bi-cœur chiffrés | 🟡 plan et T6 mesurés sur carte | 02 | `exp/bi-coeur-memoire` |
 | 23 | Zoom adaptatif sur le plein cadre caméra (SAHI déclenché) | ⚪ | 03 | `exp/zoom-adaptatif` |
 | 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
@@ -152,6 +152,12 @@ temps de capture et de prétraitement ?
 
 *Question.* Les pièges photo de nuit sont en niveaux de gris IR : le classifieur entraîné sur iNat en couleur
 tient-il ? Jeux libres (LILA BC : licences à vérifier une par une).
+*Verdict (2026-12-16, PC, int8, élève g0 contre `terrain03`).* **Adopté : `terrain03`** (élève distillé + augmentation
+terrain `--terrain 0.3`). Test alpes10 : 84,6 % (g0 : 83,8 %). Nuit / IR (201 images) : 64,2 % contre 54,2 % (+10
+points). Jour iNat (6 espèces) : 83,1 % contre 81,5 %. **Abandonné : `terrain05`** (83,6 % sur le test, 63,2 % de
+nuit). Source : `notes/2026-12-16-classifieur-regenere-et-augmentation-terrain.md` ; mesures
+`artifacts/mesures/` (`classifieur-terrain03`, `classifieur-nuit-jour-*-terrain03`). Reste : jeu de nuit à ~200 images
+(taille à élargir, piste 25).
 *Agent.* 04.
 
 ## 17. Banc caméra réel
@@ -195,8 +201,17 @@ compteur de séquence), adresses MRAM des deux images. (2) Estimation du classif
 rapport HE/HP de 3 à 4 pour un même modèle, soit environ 20–30 ms par animal à 7,1 ms sur HP [POSÉ, à mesurer :
 Vela HE donne 6,1 ms NPU pour MobileNetV2-0.5 en 128, avant recadrage et miroir], donc 5 animaux ≈ 100–150 ms sur HE.
 (3) Recadrage sur HP (il lit l'image) ou HE (il lit la SRAM partagée, plus lent, cf. SRAM6–9 7 à 9 fois plus lents
-en écriture) : à mesurer. (4) Sources à lire : exemples bi-cœur MHU d'Alif, https://github.com/alifsemi
-(dépôts `alif_ensemble-cmsis-dfp`, exemples `dual_core_mhu`), à vérifier avant de les citer comme modèle.
+en écriture) : à mesurer. (4) Sources, vérifiées par recherche le 2026-12-16 (résumés des pages, dépôts non ouverts) : sur
+https://github.com/alifsemi, `alif_ensemble-vscode-multicore` est un projet multicœur « Hello » : le HE lit les
+commandes de la console et les transmet au HP par MHU, avec deux paires de MHU (SESS requises). `ensemble_SDK`
+donne le tableau des exemples HE / HP ; `alif_LowPowerDemo_StopMode` fait réveiller HP par HE via MHU. Ces exemples
+échangent des commandes courtes, pas une zone de boîtes : rien ne prouve encore la mémoire partagée de la piste 22.
+Le dépôt `dual_core_mhu` cité avant n'a pas été trouvé : nom retiré [POSÉ, à vérifier dans l'organisation]. Doc
+Alif ASRM0002 (mémoire partagée, §2.5 selon un extrait) : à lire, https://alifsemi.com/download/ASRM0002.
+*Résultat (MESURÉ, 2026-12-16, branche `orch/02`).* T6 : chaîne séquentielle HP + HE sur la carte, 48 images
+rejouées, résultats identiques à la référence HP seul. Par image : détecteur 59,0 ms ; HE : recadrage 15,7 ms et
+classification 21,8 ms. Latence de bout en bout **calculée** ≈ 97 ms (somme), **non mesurée**. T8 (pipelining) en
+cours. Ligne `bi-coeur` de `artifacts/mesures/TABLEAU.md`.
 *Mesure de décision.* img/s bout en bout et latence par image avec 0, 1 et 5 animaux ; résultats identiques au HP
 seul sur le rejeu (586 images). Gain espéré : cadence ≥ HP seul si HE ≤ 59 ms par image ; sinon limiter les
 animaux classés par image au budget HE [POSÉ].
@@ -216,9 +231,12 @@ là où le passage réduit est douteux, retrouve-t-il les petits animaux sans pa
 précédente avait une détection, passe 2 sur le recadrage natif autour de cette zone, fusion NMS. Hors PC : 2 × 1
 tuiles fixes comme borne haute (2 × 59 ms ≈ 118 ms, ≈ 5 img/s [POSÉ]). Contrainte : la caméra doit fournir le plein
 cadre (piste 15) et la SRAM contenir l'image (1280 × 720 RGB565 = 1,76 Mio).
-*Source.* SAHI, Akyon et al., https://arxiv.org/abs/2202.06934 : inférence par tranches chevauchantes, gain en AP
-sur petits objets annoncé de quelques points (de l'ordre de +5 à +7 sans réentraînement, plus après), sur d'autres
-jeux et modèles : ordre de grandeur seulement, pas notre résultat.
+*Source.* F. C. Akyon, S. O. Altinuc, A. Temizel, « Slicing Aided Hyper Inference and Fine-tuning for Small Object
+Detection », https://arxiv.org/abs/2202.06934 (vérifié le 2026-12-16 sur le résumé). Gains publiés, en AP, sur VisDrone
+et xView (images aériennes), détecteurs FCOS, VFNet, TOOD : inférence seule +6,8, +5,1 et +5,3 ; avec fine-tuning
+par tranches, cumul +12,7, +13,4 et +14,5. Le résumé écrit « % » sans dire points ou relatif : lire le texte
+intégral avant de citer. Ordre de grandeur sur d'autres jeux et modèles, pas notre résultat (le « +5 à +7 » de la
+fiche précédente ne vaut que pour l'inférence seule). Code : https://github.com/obss/sahi.
 *Mesure de décision.* Rappel 24–48 px et global sur Missouri (PC), images vides signalées (ne doivent pas
 augmenter), puis img/s moyen sur la carte ≥ 1 (REQ-006) et si possible ≥ 5.
 *Coût.* Moyen (prétraitement, fusion, mémoire) ; pas d'entraînement.
