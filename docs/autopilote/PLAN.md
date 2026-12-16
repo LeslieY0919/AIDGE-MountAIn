@@ -41,6 +41,10 @@ terrain** (vraie caméra, nuit, énergie), **faux positifs** sur images vides.
       carte, 0 image aux octets différents). (a) (classifieur 10 espèces KL, référence) : chaîne 77,82 % en TOSA et
       sur la carte, 586/586 identique (MESURÉ, `artifacts/mesures/20261216-104042-banc-600-classifieur.json`).
       Remarque : l'ensemble de 586 images n'est pas les 600 du critère ; mesures PC dans `artifacts/mesures/`.
+- [x] Référence TOSA 512 + terrain03 sur les 586 images (PC, 2026-12-16, `artifacts/banc/exp-512-terrain03-f2dcb8f1/chain.json`,
+      mesure `artifacts/mesures/20261216-131339-banc-600-tosa-terrain512.json`) : chaîne 80,38 %, animal retrouvé 90,1 %,
+      espèce juste si retrouvé 89,2 %. Contre 416 + terrain03 (chaîne 81,40 %, animal retrouvé 91,5 %, espèce juste 89,0 %) :
+      **−1,0 point** de chaîne, animal retrouvé −1,4 point ; le 512 coûte 5,4 img/s contre 8,8 img/s sur la carte (bi-cœur).
 
 Bloquant humain : installer SEGGER J-Link, brancher la carte sur PRG USB (J2), lancer une fois `tools-config` de
 SETOOLS avec la carte.
