@@ -40,6 +40,10 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
 | 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
+| 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | ⚪ | 03 | `exp/tuiles-2x512` |
+| 28 | 640 carré avec arène en SRAM6–9 | ⚪ | 03 | `exp/640-sram-etendue` |
+| 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | ⚪ | 03 | `exp/deux-passes` |
+| 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | ⚪ | 03 / 04 | `exp/seuil-fond` |
 
 ---
 
@@ -308,6 +312,115 @@ affichée, énergie estimée (piste 18).
 *Coût.* Faible à moyen ; dépend du banc (agent 05) et du bi-cœur (22).
 *Valeur concours.* Haute pour la note, nulle sinon : à caler sur le calendrier (livrables 2026-12-31).
 *Agent.* 05.
+
+---
+
+## 27. Tuiles 2×512 sur image 16:9 (SAHI-like)
+
+*Question.* Découper l'image caméra 1280 × 720 en 2 tuiles chevauchantes de 512 × 512 (décalage horizontal de 256 px, chevauchement 256 px), lancer le détecteur 512 sur chacune, puis fusionner les boîtes par NMS : combien de rappels gagnés sur 24–48 px pour quel coût en latence ?
+
+*Référence à battre.* Détecteur 512 carré unique : 62,9 % de rappel 24–48 px (PC, int8 TOSA, 150 images pièges photo, seuil 0,25) ; 104 ms NPU (MESURÉ, carte HP) ; 5,4 img/s en bi-cœur complet.
+
+*Essai.* Export du détecteur 512 existant ; prétraitement : deux recadrages 512 (gauche 0–512, droite 512–1024 avec chevauchement) depuis le cadre natif 1280×720 RGB565 (1,76 Mio). 2 × 104 ms = 208 ms NPU ; + recadrages CPU (≈ 10 ms d'après AGENTS.md, SRAM1 1421 Mo/s écriture). Total estimé NPU + CPU : 220–240 ms ; cadence ≈ 4–4,5 img/s. Arène inchangée (1 840 800 o, réutilisée séquentiellement). MRAM inchangée.
+
+*Source.* SAHI (Akyon et al., arXiv:2202.06934, vérifié 2026-12-16) : sur VisDrone et xView (aérien), inférence seule +5,1 à +6,8 AP ; +12,7 à +14,5 AP avec fine-tuning. Pas de réentraînement ici : gain attendu inférence seule. Ordre de grandeur comparable sur d'autres jeux/modèles, pas notre résultat.
+
+*Mémoire.* Arène 1,84 Mo dans SRAM1 (OK, < 2,5 Mo). Image caméra 1,76 Mo dans SRAM0 (OK, < 4 Mo). Pas de SRAM étendue nécessaire.
+
+*Latence estimée.* 220–240 ms (NPU ×2 + recadrages) → cadence 4,2–4,5 img/s (REQ-006 ≥ 1 tenue, REQ-003 ≤ 1000 ms tenue).
+
+*Gain attendu.* +5 à +7 points de rappel 24–48 px (PC, inférence seule SAHI) : 62,9 % → ~68–70 %. Globale estimée +3 à +4 points.
+
+*Risque.* Chevauchement imparfait : animal coupé à la jointure → boîte fragmentée → perte. NMS sur boîtes de deux inférences : seuil IoU 0,45 (REQ-011) peut ne pas fusionner si les boîtes sont très différentes. Fausses alarmes : 2× passages → potentiellement 2× FP sur bandes vides.
+
+*Mesure qui tranche.* Rappel 24–48 px et global sur 150 images pièges photo (PC, int8 TOSA) + img/s sur carte (bi-cœur, scène vide). Si rappel < 65 % ou img/s < 3 → abandon.
+
+*Coût.* Faible (pas de réentraînement, modèle existant, prétraitement seul). Code : ~150 lignes C++ recadrage + NMS fusion.
+
+*Valeur concours.* Haute : attaque le point faible n° 1 (petits animaux) sans réentraînement.
+
+*Agent / branche.* 03 / `exp/tuiles-2x512`.
+
+---
+
+## 28. 640 carré avec arène en SRAM6–9
+
+*Question.* Monter le détecteur à 640 × 640 (facteur 2,0 vs 1280 → animal 24 px à 640 = 48 px natif) en plaçant l'arène d'activation dans SRAM6–9 (5,25 Mio, cadencée 160 MHz, 7 à 9× plus lente en écriture CPU que SRAM1) : la latence NPU reste-t-elle acceptable ?
+
+*Référence à battre.* 512 : 104 ms NPU (carte), arène 1 840 800 o, rappel 24–48 px 62,9 % (PC). Vela 512 = 101,2 ms, arène 1,84 Mio.
+
+*Essai.* Export détecteur 640 (ONNX existant ou généré depuis YOLOv10n ReLU sans PSA, même famille). Vela sur 640 (YOLOv10n ReLU sans PSA, tableau AGENTS.md) : 63,3 ms NPU estimé, pic SRAM 2,54 Mio. 2,54 Mio > 2,5 Mio (SRAM1) → **arène ne tient pas en SRAM1**. Il faut la placer en SRAM6–9 (SRAM8 = 2 Mio seul insuffisant, SRAM6B+7+8 = 3,5 Mio contigus possible). Débit NPU vers SRAM6–9 : inconnu (mesure `cpp/sram_probe` = CPU seulement). Alif AWPR0003 modélise la mémoire modem à 0,200 × horloge + 53 cycles latency vs SRAM 0,889 × horloge + 5 cycles : facteur ~4–5 plus lent côté NPU aussi [POSÉ].
+
+*Mémoire.* Arène 2,54 Mio → SRAM6B (1 Mio) + SRAM7 (0,5 Mio) + SRAM8 (2 Mio) contigus = 3,5 Mio disponibles (script `extended_sram.ld` le permet). Poids 1,65 Mio dans MRAM (OK). Image caméra 1,76 Mio dans SRAM0 (OK).
+
+*Latence estimée.* Si NPU ralenti ×4–5 : 63 ms → 250–315 ms NPU seul. + capture/prétraitement/affichage ≈ 60 ms → tour 310–375 ms. Cadence 2,7–3,2 img/s (REQ-006 tenue, REQ-003 tenue).
+
+*Gain attendu.* Rappel 24–48 px estimé +8 à +12 points vs 512 (extrapolation 320→416 +4,1 pts, 416→512 +12,4 pts : rendement décroissant mais 640 voit 48 px natif pour un animal de 24 px à 512). Cible : 70–75 % rappel 24–48 px.
+
+*Risque.* **NPU ralenti par SRAM lente non mesuré** : le facteur ×4–5 est une hypothèse Alif, pas un chiffre carte. Si NPU ×2 seulement : tour ~170 ms, 5,9 img/s (très bon). Si ×8 : tour > 500 ms, < 2 img/s (limite). Consommation SRAM6–9 (REQ-034 ≤ 150 mW) : coût statique à mesurer. Arène discontinue (3 blocs) : Vela doit accepter une arène non contiguë (TFLM `arena_buffer` unique) → risque bloquant.
+
+*Mesure qui tranche.* Temps NPU sur carte avec arène en SRAM8 (2 Mio contigus, mesurable seul) vs SRAM1. Si NPU > 200 ms → abandon. Vérifier contiguïté arène Vela avant d'investir.
+
+*Coût.* Moyen (script lien, `extended_sram`, export 640). Pas de réentraînement.
+
+*Valeur concours.* Haute si NPU < 200 ms (70 %+ rappel petits animaux, 2+ img/s). Moyenne sinon.
+
+*Agent / branche.* 03 / `exp/640-sram-etendue`.
+
+---
+
+## 29. Deux passes : plein champ 512 + zoom natif sur zones douteuses
+
+*Question.* Passe 1 : détecteur 512 sur l'image réduite (coût 104 ms). Si aucune boîte > 0,25 OU si au moins une boîte a un score entre 0,15 et 0,25 (zone douteuse), passe 2 : recadrer 512 × 512 dans le cadre natif 1280×720 autour de cette zone (facteur 2,5 ×, animal 24 px à 512 = 60 px natif), relancer le même détecteur 512, fusionner par NMS. Coût payé **seulement sur les images douteuses**.
+
+*Référence à battre.* 512 unique : 104 ms, 62,9 % rappel 24–48 px. Images douteuses estimées : 20–30 % (seuil 0,15–0,25 peu fréquent sur pièges photo, à mesurer).
+
+*Essai.* Même export 512. Passe 2 : recadrage CPU natif 512 (SRAM0, 1,76 Mio dispo) → NPU 104 ms. Image vide (0 détection) : pas de passe 2. Image claire (> 0,25) : pas de passe 2. Image douteuse : 1 passe 2.
+
+*Mémoire.* Arène 1,84 Mo SRAM1 (réutilisée). Image complète 1,76 Mo SRAM0. Recadrage 512 × 512 RGB565 = 0,5 Mio dans SRAM0 ou SRAM1.
+
+*Latence estimée.*
+- Scène vide / claire (70–80 %) : 104 ms (inchangé) → 9,6 img/s théorique, 5,4 img/s bi-cœur réel (inchangé).
+- Image douteuse (20–30 %) : 2 × 104 = 208 ms NPU + recadrage → 220–240 ms → 4,2–4,5 img/s sur ces images.
+- **Moyenne pondérée** (25 % douteuses) : 0,75 × 104 + 0,25 × 220 = 133 ms NPU → ~7,5 img/s théoriques, ~4,3 img/s bi-cœur (REQ-006 et REQ-003 tenues).
+
+*Gain attendu.* Rappel 24–48 px sur images douteuses : zoom natif voit l'animal à 60 px vs 24 px → gain local estimé +15 à +20 points (SAHI zoom déclenché). Global : +3 à +5 points (0,25 × 15–20) → 66–68 % rappel 24–48 px. Fausses alarmes : passe 2 seulement si score 0,15–0,25 → n'ajoute pas de FP sur images vides pures.
+
+*Risque.* Détection de la zone douteuse : boîte 0,15–0,25 mal localisée → recadrage décalé → animal raté. Solution : élargir le recadrage (ex. 768 × 768 natif → 307 × 307 à 512, arène 1,05 Mio, toujours OK) ou prendre plusieurs recadrages chevauchants (coût ×2–3). Coordination HP/HE : passe 2 ajoute de la latence avant classification → `e2e_us` variable.
+
+*Mesure qui tranche.* Rappel 24–48 px par classe d'image (vide, claire, douteuse) sur 150 images pièges photo (PC) + img/s moyen sur carte bi-cœur (scène mixte). Si gain global < +3 pts ou img/s < 4 → abandon.
+
+*Coût.* Faible (logique conditionnelle, modèle unique, pas de SRAM étendue).
+
+*Valeur concours.* Très haute : gain ciblé sur les cas difficiles, coût payé seulement quand nécessaire, cadence préservée sur le gros des images.
+
+*Agent / branche.* 03 / `exp/deux-passes`.
+
+---
+
+## 30. Seuil 0,15 + classe « fond » au classifieur (sans tuile)
+
+*Question.* Abaisser le seuil de confiance du détecteur de 0,25 à 0,15 (REQ-010) pour capter plus de petites boîtes, puis envoyer **toutes** les boîtes 0,15–0,25 au classifieur HE avec une 11ᵉ classe « fond » (entraînée sur les faux positifs du détecteur). Le classifieur rejette le fond : pas de nom affiché, pas de FP visible. Coût HE seulement sur les boîtes basses.
+
+*Référence à battre.* Seuil 0,25 : rappel 24–48 px 62,9 % (512, PC), FP images vides 10/49 = 20,4 %. Seuil 0,30 (note 2026-12-16) : rappel 24–48 px 48,5 % (-14,4 pts), FP 19,8 %. Flottant à 0,25 : FP 29,2 % (pire qu'int8).
+
+*Essai.* Export détecteur inchangé. Classifieur : réentraîner MobileNetV2-0.5 128 11 classes (10 espèces + fond) avec dataset iNat + échantillons de FP du détecteur (négatifs difficiles). Export HE inchangé (arène ~0,25 Mio). Temps classifieur par imagette : 7,1 ms × 2 (miroir) = 14,2 ms (mesuré). Si 2 boîtes 0,15–0,25 par image → +28 ms HE.
+
+*Mémoire.* Arène classifieur ~0,25 Mio dans SRAM1 HE (OK, budget 0,5 Mio). Poids +1 classe : ~0,7 Mo MRAM (inchangé, < 1 Mo). Pas de SRAM étendue.
+
+*Latence estimée.* HP : 104 ms (inchangé). HE : 7,1 ms × 2 par animal (miroir). Si 3 animaux détectés (dont 1–2 en 0,15–0,25) : +14 à +28 ms HE. Bi-cœur pipeliné : HE en parallèle, `hp_stalls` = 0 si HE < détecteur (104 ms). 5 animaux = 71 ms HE < 104 ms → **cadence inchangée** (5,4 img/s). Latence `e2e_us` +14–28 ms par boîte basse.
+
+*Gain attendu.* Rappel 24–48 px : seuil 0,15 vs 0,25. Note 2026-12-16 : 0,30 perd 2 pts vs 0,25 en 416 (48,5 % vs 50,5 %). Extrapolation inverse : 0,15 gagne ~2–4 pts sur 24–48 px. + classe fond retire les FP visibles (le classifieur dit « fond » → pas d'affichage). Cible : rappel 65–67 %, FP affichés < 10 % images vides.
+
+*Risque.* Classe « fond » doit être bien séparée : si classifieur confond fond/espèce → faux noms (pire que FP). Entraînement : faut-il des milliers de FP ? (Piste 24 : audit FP → échantillons). Temps HE : si 5 boîtes 0,15–0,25 → 71 ms HE, encore < 104 ms HP → OK. Mais si HE ralentit (autre modèle) → goulot.
+
+*Mesure qui tranche.* Top-1 11 classes int8 sur test alpes10 + matrice de confusion fond/espèces (PC) + rappel 24–48 px et FP affichés sur 150 images pièges photo (PC, int8 TOSA, seuil détecteur 0,15) + img/s bi-cœur carte.
+
+*Coût.* Moyen (réentraînement classifieur, agent 04, données FP à collecter). Pas de réentraînement détecteur.
+
+*Valeur concours.* Haute : attaque FP visibles (vidéo) et rappel petits animaux, sans coût HP, cadence préservée par pipelining.
+
+*Agent / branche.* 03 (seuil) / 04 (classe fond) / `exp/seuil-fond`.
 
 ---
 
