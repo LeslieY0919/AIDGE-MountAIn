@@ -76,9 +76,9 @@ QAT si la PTQ d'Aidge le permet ; augmentation « piège photo » (flou, bruit, 
 (`scripts/detector/eval_camera_traps.py`).
 *Mesure de décision.* Rappel 24–48 px et global ; img/s sur la carte ≥ 1 (REQ-006).
 *Agent.* 03.
-*Verdict (2026-12-16, PC, partiel).* 512 carré retenu comme candidat : int8 TOSA sur 70 des 150 images du sous-jeu,
-rappel 24–48 px 49,1 % contre 37,7 % en 416 (+11,3 points), images vides signalées 2/15 contre 2/15. Vela 101 ms,
-arène 1 797 Kio, MRAM 1 645 Kio. Critère atteint sur cet échantillon, à confirmer sur les 150 images.
+*Verdict (2026-12-16, PC, définitif sur PC).* 512 carré adopté comme candidate : int8 TOSA sur les 150 images du
+sous-jeu, rappel 24–48 px 62,9 % contre 50,5 % en 416 (+12,4 points), images vides signalées 10/49 pour les deux.
+Vela 101 ms contre 59 ms, arène 1 797 Kio, MRAM 1 645 Kio. Reste : mesure sur carte du 512 (temps, img/s).
 Détails : [notes/2026-12-16-resolution-416-512.md](../../notes/2026-12-16-resolution-416-512.md).
 
 ## 5. Analyse approfondie après détection
