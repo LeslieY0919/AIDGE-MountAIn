@@ -211,6 +211,10 @@ int main() {
             continue;
         }
 
+#ifdef DUAL_PUBLISH
+        // Point d'arrêt du rejeu (scripts/board/replay_chain.py) : R0 = image, R2 = résultat, comme run_chain
+        dual_run_chain(rgb, nullptr, &g_chain);
+#endif
         const uint64_t t0 = board::cycles();
         if (CAMERA_FLIP_VERTICAL) image::flip_vertical(rgb, kImg, kImg, 3);
         image::rgb888_to_codes(rgb, kImg * kImg, g_lut, input->data.int8);

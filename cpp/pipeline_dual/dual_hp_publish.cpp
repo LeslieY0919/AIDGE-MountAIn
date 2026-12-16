@@ -65,3 +65,7 @@ bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, 
     c.classify_us = rsp.classify_us;
     return true;
 }
+
+__attribute__((noinline)) void dual_run_chain(uint8_t* rgb, const void* reserved, DualChain* out) {
+    asm volatile("" ::"r"(rgb), "r"(reserved), "r"(out) : "memory");
+}

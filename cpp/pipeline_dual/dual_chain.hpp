@@ -38,3 +38,9 @@ struct DualChain {
 // Renvoie false si le HE est absent ou muet : `out` garde alors les détections, sans espèce.
 bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, int count, int animal_class,
                   uint32_t frame, uint32_t preprocess_us, uint32_t detect_us, uint32_t decode_us);
+
+extern "C" DualChain g_chain;   // défini dans dual_hp_publish.cpp
+
+// Point d'arrêt du rejeu par la J-Link (même contrat que run_chain de pipeline_runner : R0 = image RGB888, R2 =
+// résultat). Ne fait rien ; appelé juste après la capture, avant le prétraitement du détecteur.
+void dual_run_chain(uint8_t* rgb, const void* reserved, DualChain* out);

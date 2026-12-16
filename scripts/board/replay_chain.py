@@ -170,6 +170,8 @@ def main():
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de build_dataset_inat.py, avec frames_test.jsonl")
     ap.add_argument("--detector", type=Path, required=True, help="dossier d'export du détecteur (model_io.json)")
     ap.add_argument("--classifier", type=Path, required=True, help="dossier d'export du classifieur")
+    ap.add_argument("--axf", help="nom du .axf dans --build (défaut : pipeline_runner.axf ; bi-cœur : pipeline_dual_hp.axf)",
+                    default="pipeline_runner.axf")
     ap.add_argument("--frames", type=Path, help="fichier des images à rejouer (défaut : <dataset>/frames_test.jsonl)")
     ap.add_argument("--reference", type=Path,
                     help="résultat de sdk_eval_chain.py (ou de eval_camera_traps.py) pour les mêmes exports")
@@ -184,10 +186,10 @@ def main():
     taille = det_io["input"]["shape_nchw"][2]
     classes, especes = det_io["params"]["classes"], cls_io["params"]["classes"]
 
-    table = symboles(args.build / "pipeline_runner.axf")
+    table = symboles(args.build / args.axf)
     entrees = [adresse for nom, (adresse, _) in table.items() if "run_chain" in nom]
     if len(entrees) != 1 or "g_chain" not in table:
-        sys.exit("run_chain ou g_chain introuvable dans pipeline_runner.axf")
+        sys.exit("run_chain ou g_chain introuvable dans " + args.axf)
     arret = entrees[0] & ~1   # sans le bit Thumb
     adresse_resultat, taille_resultat = table["g_chain"]
     nb, logits = disposition(taille_resultat - 28)
