@@ -36,14 +36,13 @@
   <div class="deux">
     <div>
       <h2>Exigences</h2>
-      <p><b>Tenues :</b> REQ-002, 003, 006, 012, 016, 017 (sous réserve), 018, 019, 020, 024, 025, 026.</p>
-      <p><b>Partielle :</b> REQ-033 (24 × 24 px : 62,9 % des animaux de 24 à 48 px en 512, PC).</p>
+      <p><b>Tenues :</b> REQ-002, 003, 006, 012, 016, 017, 018, 019, 020, 024, 025, 026.</p>
+      <p><b>Partielle :</b> REQ-033 (24 × 24 px : 62,89 % des animaux de 24 à 48 px en 512 int8, PC).</p>
       <p><b>Non mesurée :</b> REQ-034 (consommation ≤ 150 mW), faute d'instrument de mesure du courant.</p>
     </div>
     <div>
-      <h2>À confirmer</h2>
-      <p class="confirmer">Rappel du 512 en int8 sur les 1 006 images Missouri : [À CONFIRMER]</p>
-      <p class="note">Repères disponibles : 79,6 % pour le 416 en int8 (PC) ; 83,21 % pour le 512 en flottant sur GPU (PC).</p>
+      <h2>Rappel du 512 en int8</h2>
+      <p><b>81,31 %</b> (557/685) des animaux des 1 006 images Missouri, contre 83,21 % en flottant sur GPU : −1,9 point. <span class="etq pc">PC</span>Proxy de rappel à seuil 0,25, pas un mAP (FAITS §2.1). Repère : 79,6 % en 416 int8.</p>
       <h2>Images de référence</h2>
       <p>Images v2 archivées : HP <code>a03cf446bff6cd78…</code> (2 028 880 o), HE <code>fd378a5796f99470…</code> (838 064 o). Arène du classifieur HE : <b>264 592 o</b> occupés sur 524 288 o réservés (Vela : 258,0 Kio), <span class="etq mesure">MESURÉ</span>carte.</p>
     </div>
@@ -81,8 +80,8 @@
     <tr><td>REQ-003</td><td>≤ 1 000 ms par image</td><td>tenue</td><td>331 ms au pire avec 5 animaux · page performances</td></tr>
     <tr><td>REQ-006</td><td>≥ 1 img/s</td><td>tenue</td><td>5,4 img/s en scène vide</td></tr>
     <tr><td>REQ-016</td><td>top-1 ≥ 80 %</td><td>tenue</td><td>83,7 % en int8 (PC)</td></tr>
-    <tr><td>REQ-017</td><td>rappel ≥ 70 %</td><td>tenue, sous réserve</td><td>rappel du 512 en int8 sur Missouri : [À CONFIRMER]</td></tr>
-    <tr><td>REQ-033</td><td>boîte ≥ 24 × 24 px</td><td>partielle</td><td>62,9 % des animaux de 24 à 48 px (PC)</td></tr>
+    <tr><td>REQ-017</td><td>rappel ≥ 70 %</td><td>tenue</td><td>81,31 % en 512 int8 sur Missouri (PC)</td></tr>
+    <tr><td>REQ-033</td><td>boîte ≥ 24 × 24 px</td><td>partielle</td><td>62,89 % des animaux de 24 à 48 px en 512 int8 (PC)</td></tr>
     <tr><td>REQ-034</td><td>≤ 150 mW</td><td><b>non mesurée</b></td><td>aucun instrument de mesure du courant</td></tr>
   </table>
   <p class="limite"><b>Lecture honnête.</b> Les cibles viennent du cahier des charges ; les valeurs obtenues portent leur étiquette dans les pages suivantes. Le tableau complet est à la page des exigences.</p>
@@ -132,16 +131,16 @@
 <section class="page redige" data-section="Détecteur">
   <div class="surtitre">Détecteur · résolution</div>
   <h1>Monter en résolution</h1>
-  <p class="message">Passer de 416 à 512 px gagne +12,4 points sur les animaux de 24 à 48 px, au prix de −39 % de cadence.</p>
+  <p class="message">Passer de 416 à 512 px gagne +12,4 points sur les animaux de 24 à 48 px (sous-jeu de 150 images), au prix de −39 % de cadence.</p>
   <table>
     <tr><th>Entrée</th><th>Détecteur <span class="etq mesure">MESURÉ</span></th><th>Arène <span class="etq mesure">MESURÉ</span></th><th>Cadence <span class="etq mesure">MESURÉ</span></th><th>Rappel Missouri, int8 / flottant <span class="etq pc">PC</span></th><th>24–48 px <span class="etq pc">PC</span></th></tr>
     <tr><td>320</td><td>31,2 ms</td><td>722 592 o</td><td>12,7 img/s</td><td>75,6 / 76,5 %</td><td>≈ 50 %</td></tr>
     <tr><td>384</td><td>47,9 ms</td><td>1 037 984 o</td><td>9,3 img/s</td><td>74,5 / 79,4 %</td><td>–</td></tr>
     <tr><td>416</td><td>59,0 ms</td><td>1 217 184 o</td><td>7,8 à 8,3 img/s</td><td>79,6 / 80,3 %</td><td>50,5 %</td></tr>
-    <tr><td><b>512</b></td><td>104 ms</td><td>1 840 800 o</td><td>5,4 img/s</td><td>[À CONFIRMER] / 83,21 %</td><td>62,9 %</td></tr>
+    <tr><td><b>512</b></td><td>104 ms</td><td>1 840 800 o</td><td>5,4 img/s</td><td>81,31 / 83,21 %</td><td>62,9 %</td></tr>
   </table>
   <p class="note">Source : FAITS §2.1. Rappel sur les pièges photo de Missouri (1 006 images, 685 animaux) ; les 24–48 px du 416 et du 512 viennent d'un sous-jeu de 150 images (97 boîtes). Les jeux diffèrent : ne pas comparer deux colonnes entre elles.</p>
-  <figure><img src="figures/modeles-gain-cout.svg" alt="Coût et gain du 512"><figcaption>Figure 4 — Le prix et le gain du 512. Cadence : 8,8 → 5,4 img/s (−39 %). Rappel 24–48 px : 50,5 → 62,9 % (49/97 contre 61/97). FAITS §2.1, §3.1.</figcaption></figure>
+  <figure><img src="figures/modeles-gain-cout.svg" alt="Coût et gain du 512"><figcaption>Figure 4 — Le prix et le gain du 512. Cadence : 8,8 → 5,4 img/s (−39 %). Rappel 24–48 px, sous-jeu 150 : 50,5 → 62,9 % (49/97 contre 61/97). FAITS §2.1, §3.1.</figcaption></figure>
   <div class="deux">
     <div>
       <h2>Pourquoi 512</h2>
@@ -149,9 +148,8 @@
       <p><b>384</b> n'apporte rien : la quantification y perd 5 points sur les pièges (79,4 → 74,5 %).</p>
     </div>
     <div>
-      <h2>Ce que l'on ne sait pas</h2>
-      <p class="confirmer">Rappel du 512 en int8 sur les 1 006 images Missouri : [À CONFIRMER]</p>
-      <p>Repères : 79,6 % en 416 int8 ; 83,21 % en 512 flottant (GPU).</p>
+      <h2>Même jeu, mêmes boîtes</h2>
+      <p>Sur Missouri 1006, 97 boîtes de 24 à 48 px (même ventilation) : 416 flottant <b>51,55 %</b> (50/97) ; 512 flottant <b>64,95 %</b> (63/97) ; 512 int8 <b>62,89 %</b> (61/97). Le +12,4 points vient du sous-jeu de 150 images seul (62,9 contre 50,5 %, int8). <span class="etq pc">PC</span></p>
     </div>
   </div>
   <p class="limite"><b>Limite.</b> Le gain est établi sur PC, sur 97 boîtes : une boîte de plus ou de moins déplace le résultat d'un point. Sur la carte, seules la cadence et la latence sont mesurées en 512. Les autres résolutions et stratégies (16:9, tuiles 2×2, deux passes, 640) sont écartées, chiffres à l'appui, à la page des pistes abandonnées.</p>
@@ -274,24 +272,24 @@
     <tr><td>006</td><td>≥ 1 img/s</td><td class="ok">tenue</td><td>5,4 img/s (scène vide), 4,58 img/s (5 animaux)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>012</td><td>≤ 5 détections</td><td class="ok">tenue</td><td>5 animaux traités, 146 demandes pour 146 réponses, 0 perte</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>016</td><td>top-1 ≥ 80 %</td><td class="ok">tenue</td><td>83,7 % en int8 (85,0 % avec miroir), 10 espèces</td><td><span class="etq pc">PC</span></td></tr>
-    <tr><td>017</td><td>rappel ≥ 70 %</td><td class="ok">tenue, sous réserve</td><td>banc 586 : 88,91 % ; Missouri 1006 en 416 int8 : 79,6 % ; en 512 int8 : <span class="confirmer">[À CONFIRMER]</span> (flottant : 83,21 %)</td><td><span class="etq pc">PC</span></td></tr>
-    <tr><td>018</td><td>perte int8 ≤ 5 pts</td><td class="ok">tenue (proxy, pas un mAP)</td><td>détecteur 320 : 91,6 % contre 93,2 % en flottant ; 416 : −1,1 pt. En 512 : <span class="confirmer">[À CONFIRMER]</span></td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>017</td><td>rappel ≥ 70 %</td><td class="ok">tenue</td><td>banc 586 : 88,91 % ; Missouri 1006 en 416 int8 : 79,6 % ; en 512 int8 : 81,31 % (557/685 ; flottant : 83,21 %)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>018</td><td>perte int8 ≤ 5 pts</td><td class="ok">tenue (proxy, pas un mAP)</td><td>détecteur 320 : 91,6 % contre 93,2 % en flottant ; 416 : −1,1 pt. 512, Missouri 1006 : 81,31 % contre 83,21 % (−1,9 pt global, −2,1 pts sur 24–48 px ; proxy de rappel, pas un mAP)</td><td><span class="etq pc">PC</span></td></tr>
     <tr><td>019, 020</td><td>poids int8, NPU</td><td class="ok">tenues</td><td>rejeu de 48 images : 58/58 décisions identiques à TOSA ; détecteur 512 : 104 ms de NPU (Vela : 101,2 ms)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>024, 025</td><td>HP, HE</td><td class="ok">tenues</td><td>détecteur 104 ms sur le HP ; classification 88,05 ms sur le HE</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>026</td><td>mémoire partagée</td><td class="ok">tenue</td><td>aller-retour 3,7 µs, 1 000 échanges, 0 erreur ; zone de 492 160 o</td><td><span class="etq mesure">MESURÉ</span></td></tr>
-    <tr><td>033</td><td>boîte ≥ 24×24 px</td><td class="part">partielle</td><td>animaux de 24 à 48 px retrouvés : 62,9 % en 512, 50,5 % en 416</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>033</td><td>boîte ≥ 24×24 px</td><td class="part">partielle</td><td>animaux de 24 à 48 px retrouvés, Missouri 1006 : 62,89 % en 512 int8 (61/97), 64,95 % en flottant, contre 51,55 % en 416 flottant (50/97) ; sous-jeu 150 : 62,9 contre 50,5 %</td><td><span class="etq pc">PC</span></td></tr>
     <tr><td>034</td><td>≤ 150 mW</td><td class="non">non mesurée</td><td>aucun instrument de mesure du courant (décision du 2026-12-16)</td><td>–</td></tr>
   </table>
   <div class="trois">
     <div class="carte"><h3>Mémoire</h3>
-      <p>MRAM : 2 866 576 o pour 4,5 Mo permis. SRAM : arène du détecteur 1 840 800 o. Le tampon capteur ≤ 1,5 Mo n'est <b>pas tenu</b> avec une image pleine de 1,76 Mio (<span class="etq mesure">MESURÉ</span>FAITS §1.2).</p></div>
+      <p>MRAM : 2 866 944 o (images v2) pour 4,5 Mo permis. SRAM : arène du détecteur 1 840 800 o. Le tampon capteur ≤ 1,5 Mo n'est <b>pas tenu</b> avec une image pleine de 1,76 Mio (<span class="etq mesure">MESURÉ</span>FAITS §1.2).</p></div>
     <div class="carte"><h3>Partielles</h3>
       <p>REQ-023 : temps lus par la J-Link, pas sur la console (cavaliers J15, geste humain). REQ-028 : une commande pour le banc mono-cœur, quatre pour l'image bi-cœur.</p></div>
     <div class="carte"><h3>Non mesurées</h3>
       <p>REQ-031 et REQ-032 (lumière, température) : aucun banc. REQ-035 (reprise NPU) et REQ-036 (init caméra) : ni mise en œuvre ni chronométrage relevés.</p></div>
   </div>
   <p class="limite"><b>REQ-034, franchement.</b> La consommation n'a jamais été mesurée : le laboratoire ne dispose d'aucun instrument de courant. Une mesure sur nos images inclurait le sous-système de débogage, absent d'un firmware de production, et le firmware ne met aucune veille entre deux images. REQ-030 (AGPL v3) n'est pas vérifiée : elle dépend de la licence d'Ultralytics (voir « Données et licences »).</p>
-  <p class="note">Sources : FAITS §1.1 et §1.2. Le rappel et la perte int8 du 512 sur les pièges Missouri sont en cours de mesure.</p>
+  <p class="note">Sources : FAITS §1.1 et §1.2. Rappel et perte int8 du 512 : proxy de rappel sur Missouri 1006, pas un mAP.</p>
 </section>
 
 <section class="page redige" data-section="Pistes">
@@ -308,7 +306,7 @@
   </div>
   <table>
     <tr><th>Piste</th><th>Chiffre qui a tranché</th><th>Étiq.</th></tr>
-    <tr><td><b>4</b> · Résolution 512 carré</td><td>+12,4 pts sur 24–48 px ; vides inchangées (10/49) ; coût : −39 % de cadence</td><td><span class="etq pc">PC</span><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td><b>4</b> · Résolution 512 carré</td><td>+12,4 pts sur 24–48 px (sous-jeu 150) ; même ventilation sur Missouri 1006 : 416 flottant 51,55 % contre 512 flottant 64,95 % et int8 62,89 % ; vides inchangées (10/49) ; coût : −39 % de cadence</td><td><span class="etq pc">PC</span><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td><b>10, 19</b> · Bi-cœur pipeliné</td><td>tour de 112 ms ; <code>hp_stalls</code> 0 : le HE ne bloque plus le HP</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td><b>11</b> · Plusieurs animaux</td><td>5 détections par image ; latence de bout en bout 331 ms au plus</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td><b>16</b> · <code>terrain03</code></td><td>nuit 64,2 contre 54,2 % (+10 pts) ; test 84,6 contre 81,5 % à conditions égales (+3,06 pts)</td><td><span class="etq pc">PC</span></td></tr>
@@ -396,7 +394,6 @@
       <ul>
         <li><b>Consommation (REQ-034).</b> Aucun instrument ; sans veille entre deux images.</li>
         <li><b>Banc caméra réel.</b> Mode caméra, énergie : l'étape J4 n'est pas faite. Seul l'affichage est validé à l'œil.</li>
-        <li><b>Rappel 512 int8</b> sur Missouri 1006 : <span class="confirmer">[À CONFIRMER]</span>, mesure en cours.</li>
         <li><b>Fonds alpins réels</b> pour le rejet du fond : réglage sur dix fausses détections seulement, WSU est de la faune américaine.</li>
       </ul>
     </div>
@@ -404,7 +401,7 @@
       <h2>Établi sur PC seulement</h2>
       <ul>
         <li><b>+12,4 points</b> sur 24–48 px : 97 boîtes, ±1 boîte = ±1 point. Le banc 586 n'a aucune boîte sous 48 px. Sur la carte, seule la cadence est mesurée.</li>
-        <li><b>Images vides signalées :</b> majorants, l'annotation oublie des animaux ; audit à la main non fait.</li>
+        <li><b>Images vides signalées :</b> majorants (l'annotation oublie des animaux, audit à la main non fait), et en hausse avec la résolution : 26,4 % en 512 contre 23,7 % en 416 et 19,2 % en 320, avant le rejet du fond.</li>
         <li><b>Nuit / IR :</b> 201 images, aucune espèce alpine ; 64,2 % de top-1.</li>
       </ul>
     </div>

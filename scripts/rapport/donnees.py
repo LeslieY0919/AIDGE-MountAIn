@@ -26,7 +26,7 @@ TOUR = {
                  recadrage_ms=(23.9, "MESURÉ", "FAITS §1.2 REQ-013")),
 }
 # Décomposition mesurée du tour, scène vide, configuration v2 (HP a03cf446, 40 lectures J-Link de g_stats) :
-# artifacts/mesures/20261217-001158-bi-coeur.json ; AGENTS « Décomposition du tour 512 ». Pas encore dans FAITS.md.
+# artifacts/mesures/20261217-001158-bi-coeur.json ; FAITS §2.1 bis.
 TOUR_V2 = dict(capture_ms=(49, "MESURÉ", "20261217-001158-bi-coeur.json"), prepro_ms=(9, "MESURÉ", "idem"),
                detecteur_ms=(104, "MESURÉ", "idem"), affichage_ms=(17, "MESURÉ", "idem"),
                reste_ms=(4, "MESURÉ", "idem"), tour_ms=(183.05, "MESURÉ", "idem"))
@@ -37,22 +37,11 @@ E2E = dict(moy_ms=(320, "MESURÉ", "FAITS §1.1 REQ-003"), max_ms=(331, "MESURÉ
 CALCULES = {
     "69,7": "182,7 − 104 − 9 (reste du tour en scène vide)",
     "78,7": "215,6 − 104 − 9 − 23,9 (reste du tour avec 5 animaux)",
-    "2 866 944": "2 028 880 + 838 064 (MRAM HP + HE, images v2)",
 }
 
-# Valeurs fournies par l'orchestrateur (cycle 63) et lues dans AGENTS.md « Bi-cœur », pas encore dans FAITS.md.
-# À reprendre dans FAITS.md par l'agent 06 ; le contrôle lexical les accepte en attendant.
-HORS_FAITS = {
-    "49": "capture caméra, ms, scène vide, v2 (artifacts/mesures/20261217-001158-bi-coeur.json ; AGENTS)",
-    "17": "affichage, ms, scène vide, v2 (idem)",
-    "183,05": "tour de boucle, ms, scène vide, v2 (idem)",
-    "264 592": "arène du classifieur HE fond12 occupée, MESURÉ cycle 62 (AGENTS « Arène du classifieur HE »)",
-    "524 288": "arène réservée ACTIVATION_BUF_SZ 0x80000 (AGENTS)",
-    "258,0": "estimation de Vela de l'arène HE, Kio (AGENTS)",
-    "2 028 880": "image HP v2, MESURÉ cycle 61 (AGENTS « Correctif du magic périmé »)",
-    "838 064": "image HE v2, MESURÉ cycle 61 (AGENTS)",
-    "03": "préfixe du hachage a03cf446… de l'image HP v2",
-}
+# Valeurs présentes dans les pages mais absentes de FAITS.md : aucune depuis la consolidation du cycle 66
+# (décomposition du tour, arène HE et images v2 sont dans FAITS §2.1 bis). Toute entrée doit porter sa raison.
+HORS_FAITS: dict[str, str] = {}
 
 
 def v(t):
