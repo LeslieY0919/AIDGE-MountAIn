@@ -35,7 +35,7 @@ Statuts : **tenue** / **non tenue** / **non mesurée** / **partielle**. Configur
 | REQ | Statut | Valeur / remarque | Étiq. | Source |
 |---|---|---|---|---|
 | REQ-004 SRAM ≤ 8 Mo | tenue | arène détecteur 1 840 800 o (scène vide, 512) ; zone partagée 492 160 o ; image caméra 1280×720 RGB565 = 1,76 Mio (PISTES §23) ; total non relevé en un seul chiffre | MESURÉ / POSÉ (total) | TAB §resolution-detecteur ; AGENTS ; PISTES §23 |
-| REQ-005 MRAM ≤ 4,5 Mo | tenue | HP 2 028 800 o + HE 837 776 o = 2 866 576 o (somme calculée) ; `dual_mem_check.py` OK | MESURÉ | AGENTS « fond12 » |
+| REQ-005 MRAM ≤ 4,5 Mo | tenue | images v2 : HP 2 028 880 o + HE 838 064 o = 2 866 944 o (somme calculée, §2.1 bis ; v1 : 2 866 576 o) ; `dual_mem_check.py` OK | MESURÉ | AGENTS « fond12 » |
 | REQ-101 à 105 (budgets §2) | tenue (la correspondance REQ ↔ poste n'est pas lue dans les sources) | arène détecteur 1 840 800 o ≤ 2,5 Mo ; poids détecteur 1 645 Kio (Vela) ≤ 3 Mo ; poids classifieur `fond12` 683,3 Kio (Vela) ≤ 1 Mo ; arène classifieur : 258 Kio (Vela, alpes10) ≤ 512 Ko ; tampon capteur ≤ 1,5 Mo : **non tenu si image 1280×720 RGB565 pleine (1,76 Mio)**, contournement non documenté ici | PC (Vela) / MESURÉ (arène 512) | TAB §resolution-vela-sq512, §rejet-fond (17:35), §socle ; PISTES §23 |
 | REQ-007 redimensionnement | tenue | prétraitement 9 ms (512) | MESURÉ | TAB §resolution-detecteur (10:52) |
 | REQ-008/009 boîtes et scores | tenue | rejeu 48 images : 0 octet de différence avec TOSA 512 + terrain03 | MESURÉ | TAB §resolution-detecteur (10:52) |
@@ -206,7 +206,7 @@ Rejet par seuil de probabilité (piste 30, étape 3) : t = 0,15 rejette 7 fausse
 1. **REQ-034 non mesurée** : aucun instrument ; la consommation mesurée sur nos images inclurait le sous-système de débogage (`PD_DBSS`), absent d'un firmware de production ; aucune veille entre deux images (N:2026-12-16-mesure-energie.md).
 2. **Gain 24–48 px chiffré sur PC seulement** : +12,4 pts (512 contre 416) sur 97 boîtes du sous-jeu 150 (±1 boîte = ±1 point) ; le banc 586 n'a aucune boîte < 48 px ; carte : seule la cadence est mesurée en 512.
 3. **J4 non fait** : banc caméra réel, mode caméra, énergie ; seul l'affichage est validé à l'œil (PLAN J4). Le rejeu J-Link ne teste ni l'optique ni l'exposition.
-4. **Rappel 512 int8 sur Missouri 1006 non mesuré** ; seuls le flottant GPU (83,21 %) et le sous-jeu 150 (62,5 %) existent.
+4. **Résolu (cycle 65)** : rappel 512 int8 sur Missouri 1006 = 81,31 % (557/685), PC, `artifacts/mesures/20261217-005643-ct1006-tosa-int8-512.json` (§2.1) ; le flottant GPU (83,21 %) et le sous-jeu 150 (62,5 %) restent des mesures distinctes.
 5. **Images vides signalées = majorants** (annotation incomplète) ; 23,7 % en 416 ; audit à la main non fait (piste 24). **Le 512 en signale davantage** : 26,4 % (87/329) contre 23,7 % pour le 416 et 19,2 % pour le 320, avant le rejet du fond par le classifieur `fond12` ; ce sont des majorants dans les trois cas [PC].
 6. **Fonds alpins réels non mesurés** pour le rejet ; seuil réglé sur 10 fausses détections ; WSU = faune américaine, 94 cervidés et 29 vides signalés seulement dans la mesure `fond12` ; forte variance entre sites (perte de 19 % à −16 avec `fond11`).
 7. **Nuit / IR** : 201 images de nuit, aucune espèce alpine de nuit ; 64,2 % de top-1 ; heuristique « niveaux de gris » confond IR et noir et blanc diurne ; jeu équilibré de ≥ 100 images IR de 24–48 px manquant (PISTES §31).
