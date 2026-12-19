@@ -45,7 +45,7 @@ from mountain.preprocess import board_box, board_view  # noqa: E402
 #: central réduit à 416 px, quelle que soit l'entrée essayée.
 REF_PX = 416
 _CACHE_DEFAUT = paths.ARTIFACTS / "cache_tosa"
-from mountain.yolov10_decode import decode  # noqa: E402
+from mountain.yolov10_decode import decode, iou  # noqa: E402
 
 
 def cotes_a_la_reference(e):
@@ -169,7 +169,41 @@ def preparer(args):
     det_io = export.io if export else {"params": {"classes": reglages["classes"]}}
     return {"sorties": sorties, "reglages": reglages, "taille": taille, "export": export, "largeur": largeur,
             "seuils": seuils, "seuil_especes": seuil_especes, "classifieur": classifieur, "det_io": det_io,
-            "dataset": args.dataset, "camera": args.camera, "miroir": args.miroir}
+            "dataset": args.dataset, "camera": args.camera, "miroir": args.miroir,
+            "tta": args.tta_miroir}
+
+
+def fusion_miroir(nommees, nommees_m, largeur_vue, seuil, reglages, mode):
+    """Détection en miroir (TTA, annexe « Qualité ») : décode la vue et la vue retournée gauche-droite, remet les
+    boîtes du miroir dans le repère de la vue, puis fusionne.
+
+    ``union`` : les deux listes au seuil, puis NMS (REQ-011) ; ``moyenne`` : les deux listes à un seuil bas
+    (0,05), score d'une boîte = moyenne de son score et de celui de la meilleure boîte de même classe de l'autre
+    vue (IoU > 0,5 ; 0 si aucune), seuil appliqué au score moyen, puis NMS. Rend au plus 5 boîtes (REQ-012)."""
+    bas = seuil if mode == "union" else min(seuil, 0.05)
+    a, b = (decode(n, conf=bas, max_det=100, cls_floor=reglages["plancher"], nms_iou=reglages["nms_iou"])
+            for n in (nommees, nommees_m))
+    b = b.copy()
+    b[:, [0, 2]] = largeur_vue - b[:, [2, 0]]
+    if mode == "union":
+        toutes = [d for d in np.concatenate([a, b])]
+    else:
+        toutes = []
+        for x, y in ((a, b), (b, a)):
+            for d in x:
+                meilleur = max((o[4] for o in y if o[5] == d[5] and iou(o[:4], d[:4]) > 0.5), default=0.0)
+                e = d.copy()
+                e[4] = (d[4] + meilleur) / 2
+                if e[4] > seuil:
+                    toutes.append(e)
+    toutes.sort(key=lambda r: -r[4])
+    gardees = []
+    for d in toutes:
+        if len(gardees) == chain.MAX_DETECTIONS:
+            break
+        if all(g[5] != d[5] or iou(g[:4], d[:4]) <= reglages["nms_iou"] for g in gardees):
+            gardees.append(d)
+    return np.array(gardees).reshape(-1, 6)
 
 
 #: Contexte du processus courant (rempli par main en série, par _init_worker en parallèle)
@@ -190,10 +224,14 @@ def traiter(e):
     vue, _ = board_view(c["dataset"] / e["image_entiere"], taille, camera=c["camera"], largeur=largeur)
     cotes_ref = cotes_a_la_reference(e)
     nommees, empreinte = c["sorties"](vue), chain.empreinte_vue(vue)
+    nommees_m = c["sorties"](np.ascontiguousarray(vue[:, ::-1])) if c["tta"] else None
     sortie = []
     for seuil in c["seuils"]:
-        detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
-                            nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
+        if c["tta"]:
+            detections = fusion_miroir(nommees, nommees_m, vue.shape[1], seuil, reglages, c["tta"])
+        else:
+            detections = decode(nommees, conf=seuil, max_det=chain.MAX_DETECTIONS, cls_floor=reglages["plancher"],
+                                nms_iou=reglages["nms_iou"], max_candidates=chain.MAX_CANDIDATES)
         if classifieur and seuil == c["seuil_especes"]:
             resultats = chain.classify_detections(vue, detections, lambda k: classifieur(k)[0], c["det_io"],
                                                   classifieur.io, miroir=c["miroir"])
@@ -221,6 +259,8 @@ def main():
                          "RGB565) au lieu de la réduction filtrée de Pillow : mountain.preprocess.camera_resize")
     ap.add_argument("--miroir", action="store_true",
                     help="classe aussi l'imagette retournée gauche-droite (firmware -DPIPELINE_FLIP=ON)")
+    ap.add_argument("--tta-miroir", choices=["union", "moyenne"],
+                    help="détecte aussi sur la vue retournée gauche-droite et fusionne (annexe « Qualité »)")
     ap.add_argument("--liste", type=Path, help="JSON à clé « images » : ne traite que ces images (tirer_sous_jeu.py)")
     ap.add_argument("--max-images", type=int, help="pour un essai : nombre d'images, au plus")
     ap.add_argument("--jobs", type=int, default=1, help="processus en parallèle (un cœur chacun, défaut 1)")
@@ -276,7 +316,7 @@ def main():
         print(f"durée atteinte : {traitees}/{len(images)} images, relancer la même commande", flush=True)
         return
 
-    resultat = {"largeur": largeur, "modele": str(args.detector or args.onnx or args.pt), "flottant": export is None, "taille": taille,
+    resultat = {"tta_miroir": args.tta_miroir, "largeur": largeur, "modele": str(args.detector or args.onnx or args.pt), "flottant": export is None, "taille": taille,
                 "reduction": "camera" if args.camera else "pillow",
                 "jeu": str(args.dataset), "liste": str(args.liste) if args.liste else None,
                 "images": len(images) - ecartees, "ecartees_hors_champ": ecartees,
