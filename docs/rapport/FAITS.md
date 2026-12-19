@@ -17,7 +17,7 @@ Statuts : **tenue** / **non tenue** / **non mesurée** / **partielle**. Configur
 |---|---|---|---|---|---|
 | REQ-002 | entrée ≥ 320×320 | tenue | 512×512 par défaut (HP) | MESURÉ | TAB §resolution-detecteur (2026-12-16 10:52) ; AGENTS « Bi-cœur » |
 | REQ-003 | ≤ 1 000 ms / image | tenue | 5 animaux : `e2e_us` 320 ms en moyenne, 331 ms au plus (fond12 : moy. 320, max 331) ; scène vide : tour 182,7 ms | MESURÉ | TAB §bicoeur-512-fond12 (18:01, 18:02) ; AGENTS « fond12 » |
-| REQ-006 | ≥ 1 img/s | tenue | 5,4 img/s (scène vide), 4,58 img/s (5 animaux) | MESURÉ | TAB §bicoeur-512-fond12 (18:01, 18:02) |
+| REQ-006 | ≥ 1 img/s | tenue | 9,06 img/s sur la v6.3 en 512 (scène vide), 12,45 img/s en 416 « Rapide » ; version d'origine du 512 : 5,4 img/s (scène vide), 4,58 img/s (5 animaux) | MESURÉ | TAB §bicoeur-512-fond12 (18:01, 18:02) ; AGENTS « v6.3 », « Rapide 416 sur v6.3 » |
 | REQ-012 | ≤ 5 détections / image | tenue | 5 animaux traités sur l'image d'essai (selftest), 146 demandes / 146 réponses, 0 perte ; limite de 5 aussi dans le rejeu (`max-per-class 5`) | MESURÉ | AGENTS « Latence 0 / 5 animaux » ; TAB §resolution-detecteur (10:52) |
 | REQ-016 | top-1 ≥ 80 % | tenue | top-1 int8 `fond12` 83,7 % (85,0 % avec miroir, celui du firmware), test 10 espèces ; `terrain03` 84,59 % (flottant 85,39 %) | PC | PISTES §30 (verdict fond12) ; TAB §classifieur-terrain03, §rejet-fond (17:35) |
 | REQ-017 | rappel ≥ 70 % | tenue, sous réserve | banc 586 : animal retrouvé 88,91 % (512 + fond12) ; Missouri 1006, 416 int8 : 79,6 % ; sous-jeu 150 (enrichi en petits), 512 : 62,5 % ; 512 int8 sur Missouri 1006 : **81,31 %** (flottant GPU 83,21 %) [PC, TAB §ct1006-tosa-int8-512] | PC | TAB §rejet-fond (17:41), §reference-pieges-photo, §res (08:05), §resolution-pieges-flottant-sq512 |
@@ -69,7 +69,7 @@ Chaque ligne = un état de la chaîne. « – » = non relevé dans les sources.
 | 512 | 104 ms [MESURÉ] (Vela 101,2) | 1 840 800 o [MESURÉ] | 5,4 img/s, tour 182 ms [MESURÉ] | **81,31 % int8** (557/685) / 83,21 % flottant GPU [PC, c62, 2026-12-17] ; sous-jeu 150 int8 : 62,5 % [PC] | **62,89 % int8** (61/97, ventilation réf. 416, Missouri 1006) / 64,95 % flottant (63/97) [PC] ; sous-jeu 150 : 62,9 % | **87/329 = 26,4 % int8** / 84/329 = 25,5 % flottant [PC] ; sous-jeu 150 : 10/49 | TAB §resolution-detecteur ; TAB §resolution-pieges-flottant-sq512 |
 
 Verdict 384 : « n'apporte rien », la quantification perd 5 points sur les pièges (79,4 → 74,5 %) [PC] (N:2026-12-09-resolution-dix-especes-miroir-vote.md).
-Coût du 512 contre le 416 : cadence −39 % (8,8 → 5,4 img/s, MESURÉ, source PISTES §4), gain +12,4 pts sur 24–48 px [PC, sous-jeu 150].
+Coût du 512 contre le 416 à l'origine : cadence −39 % (8,8 → 5,4 img/s, MESURÉ, source PISTES §4) ; la v6.3 porte le 512 à 9,06 img/s, gain +12,4 pts sur 24–48 px [PC, sous-jeu 150].
 
 **Rappel 24–48 px consolidé** [PC] : Missouri 1006 (97 boîtes, tailles ramenées à 416 px, ventilation `par_seuil_ref416`, seuil 0,25), sauf mention. Source : `artifacts/res/`.
 
@@ -156,9 +156,13 @@ Rejeu des 586 images sur la carte (T7, image T8) : rappel 91,47 %, chaîne 77,82
 
 ### 2.5 Annexes en cours (provisoire)
 
-**« Rapide » (MESURÉ, carte, étape 1, HE v6.1b `fd378a57…`)** : détecteur 416 : tour 79,8 ms, **12,45 img/s** (image HP `a6461d16…`), contre 109,0 ms et 9,2 img/s en 512 ; détecteur 320 : tour 79,4 ms, 12,46 img/s. Attente caméra 31,0 ms (416) et 51,4 ms (320). `hp_stalls` et `hp_dropped` à 0. Rejeu 48 : 48/48 détections identiques à la référence TOSA, 0 octet d'écart. Chaîne carte / référence TOSA : 79,2 % / 79,2 % en 416. Le tour est borné par la caméra (≈ 79,5 ms), non par le NPU (Vela : 59 ms en 416, 31 ms en 320). Gain 512 → 416 : −29,2 ms, +36 % de cadence. Source : `notes/2026-12-19-annexe-rapide.md`, `artifacts/mesures/TABLEAU.md` §annexe-rapide.
+**« Rapide » 416 sur v6.3 (MESURÉ, carte, cycle 115)** : HE v6.3 `4c812b8d…` ; images dans `artifacts/firmware/rapide-416-v6.3-2026-12-19/`. Scène vide : tour 79,75 ms, **12,45 img/s**, `hp_stalls` et `hp_dropped` à 0. Selftest 4 animaux : tour 94,8 ms, 10,5 img/s, `e2e_us` 187,7 ms (216 au plus), HE 66,6 ms. Rejeu 48 : 58 boîtes, rappel 0,8958, chaîne 0,7917, identique à l'octet au rejeu v6.1b. Contre la référence TOSA reclassée avec miroir : décisions et espèces 58/58, codes 52/58 (écarts de recadrage de 4 à 12 codes). Plafond d'environ 79,5 ms, en 416 comme en 320 : il vient de l'enchaînement capture/redimensionnement, non du capteur. Remplace les chiffres « Rapide » mesurés sur la v6.1/HE v6.1b (79,8 ms, 79,2 %). Source : AGENTS « Rapide 416 sur v6.3 », `notes/2026-12-19-annexe-rapide.md`, `artifacts/res/comparer_rapide416_v63.json`.
 
-**« Qualité » (PC, E1, int8 TOSA, Missouri 1006, réduction caméra)** : détecteur 640 contre 512. Au seuil 0,25 : animaux retrouvés 550/685 contre 549/685 (global), 66/97 contre 63/97 sur 24 à 48 px (68,04 % contre 64,95 %, +3,1 points), images vides signalées 67/329 contre 81/329. Au seuil 0,15 : 570/685 contre 561/685, 69/97 contre 64/97, vides 91/329 contre 112/329. Le gain global est négligeable (+1 animal sur 685) ; le gain porte sur les petits animaux et sur les vides. **Non mesuré sur la carte** : l'image 640 n'est pas construite (coût NPU estimé +95 ms, POSÉ, non repris dans le rapport). Source : `notes/2026-12-19-annexe-qualite.md` §E1, `artifacts/mesures/TABLEAU.md` §qualite-e1-int8-640-512.
+Note sur 109,0 et 109,65 ms : ce sont deux mesures de deux versions (v6.2, v6.3), non une contradiction ; l'écart de 0,65 ms est celui de deux relevés de scène vide.
+
+**« Qualité » 640 (en cours, PC)** : détecteur 640 contre 512, int8 TOSA, Missouri 1006, réduction caméra. Au seuil 0,25 : animaux retrouvés 550/685 contre 549/685 (global), 66/97 contre 63/97 sur 24 à 48 px (+3,1 points), images vides signalées 67/329 contre 81/329. Au seuil 0,15 : 570/685 contre 561/685, 69/97 contre 64/97, vides 91/329 contre 112/329. Contrepartie : l'int8 fait perdre au 640 de grands plans, rejeu 48 : 39/48 contre 43/48 en flottant [PC ; chiffre transmis par la tâche de l'orchestrateur du cycle 118, source écrite à confirmer]. **Non mesuré sur la carte** : image 640 non construite ; le « +95 ms » est POSÉ et non repris. Source : `notes/2026-12-19-annexe-qualite.md` §E1, TAB §qualite-e1-int8-640-512.
+
+**Seuil de détection (PC)** : 0,25 gardé, 0,15 écarté. Avec le rejet `fond12`, Missouri : au seuil 0,25 549 → 433 animaux sur 685, vides 81 → 28 sur 329 ; au seuil 0,15 561 → 434 sur 685, vides 112 → 38 sur 329. Le seuil 0,15 gagne 1 animal pour 10 vides de plus. Source : `notes/2026-12-19-seuil-et-rejet.md`.
 
 ## 3. Pistes : adoptées et abandonnées
 

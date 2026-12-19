@@ -137,10 +137,10 @@
     <tr><td>320</td><td>31,2 ms</td><td>722 592 o</td><td>12,7 img/s</td><td>75,6 / 76,5 %</td><td>≈ 50 %</td></tr>
     <tr><td>384</td><td>47,9 ms</td><td>1 037 984 o</td><td>9,3 img/s</td><td>74,5 / 79,4 %</td><td>–</td></tr>
     <tr><td>416</td><td>59,0 ms</td><td>1 217 184 o</td><td>7,8 à 8,3 img/s</td><td>79,6 / 80,3 %</td><td>50,5 %</td></tr>
-    <tr><td><b>512</b></td><td>104 ms</td><td>1 840 800 o</td><td>5,4 img/s</td><td>81,31 / 83,21 %</td><td>62,9 %</td></tr>
+    <tr><td><b>512</b></td><td>104 ms</td><td>1 840 800 o</td><td>9,06 img/s (v6.3, tour 109,65 ms)</td><td>81,31 / 83,21 %</td><td>62,9 %</td></tr>
   </table>
   <p class="note">Source : FAITS §2.1. Rappel sur les pièges photo de Missouri (1 006 images, 685 animaux) ; les 24–48 px du 416 et du 512 viennent d'un sous-jeu de 150 images (97 boîtes). Les jeux diffèrent : ne pas comparer deux colonnes entre elles.</p>
-  <figure><img src="figures/modeles-gain-cout.svg" alt="Coût et gain du 512"><figcaption>Figure 4 — Le prix et le gain du 512. Cadence : 8,8 → 5,4 img/s (−39 %). Rappel 24–48 px, sous-jeu 150 : 50,5 → 62,9 % (49/97 contre 61/97). FAITS §2.1, §3.1.</figcaption></figure>
+  <figure><img src="figures/modeles-gain-cout.svg" alt="Coût et gain du 512"><figcaption>Figure 4 — Le prix et le gain du 512. Cadence : 8,8 img/s en 416 (version d'origine) ; en 512, 5,4 img/s à l'origine, 9,06 img/s sur la v6.3. Rappel 24–48 px, sous-jeu 150 : 50,5 → 62,9 % (49/97 contre 61/97). FAITS §2.1, §3.1.</figcaption></figure>
   <div class="deux">
     <div>
       <h2>Pourquoi 512</h2>
@@ -257,7 +257,7 @@
     <p><b>5 animaux.</b> En v6.2, la conversion Helium de l'imagette côté HE fait passer la classification de 86,65 à 82,70 ms ; la latence de bout en bout vaut 273,7 ms en moyenne, 302 ms au plus. <span class="etq mesure">MESURÉ</span> <b>Robustesse (REQ-035).</b> Après un reset du HE seul, la v6.1b reprenait en 1,23 à 4,31 s ; la v6.3 reprend 10 fois sur 10 en 0,43 / 0,485 / 0,64 s (min / moy / max). <span class="etq mesure">MESURÉ</span></p>
   </div>
   <figure><img src="figures/perf-resolutions.svg" alt="Détecteur par résolution"><figcaption>Figure 9 — Coût du détecteur selon la résolution d'entrée. <span class="etq mesure">MESURÉ</span>carte, FAITS §2.1.</figcaption></figure>
-  <p>Passer de 416 à 512 coûte 39 % de cadence (8,8 → 5,4 img/s, <span class="etq mesure">MESURÉ</span>) ; la contrepartie, +12,4 points sur les animaux de 24 à 48 px, est établie sur PC seulement (FAITS §3.1, §6 point 2).</p>
+  <p>À l'origine, passer de 416 à 512 coûtait 39 % de cadence (8,8 → 5,4 img/s) ; la v6.3 ramène le 512 à 9,06 img/s (<span class="etq mesure">MESURÉ</span>) ; la contrepartie, +12,4 points sur les animaux de 24 à 48 px, est établie sur PC seulement (FAITS §3.1, §6 point 2).</p>
   <p class="limite"><b>Lire avec prudence.</b> En scène vide, <code>e2e_us</code> n'est pas défini. Les chiffres de la v6.2 sur 5 animaux et ceux de la v6.3 en scène vide viennent de deux mesures distinctes.</p>
 </section>
 
@@ -315,7 +315,7 @@
     <tr><td>Miroir de l'imagette</td><td>espèce sur une image : 66,2 → 72,2 % (151 animaux des pièges)</td><td><span class="etq pc">PC</span></td></tr>
   </table>
   <div class="deux">
-    <p><b>Ce que le coût a de commun.</b> La résolution se paie en cadence et en arène : 5,4 img/s et 1 840 800 o en 512, contre 8,8 img/s en 416. Les gains du classifieur, eux, ne coûtent rien au HP.</p>
+    <p><b>Ce que le coût a de commun.</b> La résolution se paie en cadence et en arène : 9,06 img/s (v6.3) et 1 840 800 o en 512, contre 12,45 img/s en 416 sur la même v6.3 (annexe « Rapide »). Les gains du classifieur, eux, ne coûtent rien au HP.</p>
     <p><b>La démarche.</b> Aucune piste n'est adoptée sur un seul chiffre favorable : la classe « fond » a d'abord été essayée à −16 (<code>fond11</code>), puis corrigée à −8 quand la forêt de WSU a montré 19 % d'animaux perdus.</p>
   </div>
   <p class="limite"><b>Limite.</b> Le gain de la piste 4 repose sur 97 boîtes : une boîte de plus ou de moins vaut un point. Il n'est pas confirmé sur la carte, où seule la cadence est mesurée (FAITS §6 point 2).</p>
@@ -423,14 +423,14 @@
 <section class="page redige" data-section="Annexes en cours">
   <div class="surtitre">Annexes en cours · provisoire</div>
   <h1>Deux variantes à l'étude</h1>
-  <p class="message">Un profil « Rapide » à 12,45 img/s est mesuré sur la carte ; un profil « Qualité » en 640 gagne sur les petits animaux, sur PC seulement. Section provisoire.</p>
+  <p class="message">Un profil « Rapide » à 12,45 img/s est mesuré sur la carte (v6.3) ; un profil « Qualité » en 640 gagne sur les petits animaux mais perd de grands plans en int8, sur PC seulement. Section en cours.</p>
   <div class="deux">
-    <div class="carte"><h3>Rapide : détecteur 416</h3>
-      <p><b>12,45 img/s</b> (tour de 79,8 ms) contre 9,2 img/s en 512 : −29,2 ms, +36 %. Le 320 ne fait pas mieux (79,4 ms) : la caméra borne le tour, pas le NPU. Rejeu de 48 images : 48/48 détections identiques à TOSA ; chaîne 79,2 % contre 79,2 %. <span class="etq mesure">MESURÉ</span>FAITS §2.5.</p></div>
-    <div class="carte"><h3>Qualité : détecteur 640</h3>
-      <p>Missouri 1006, int8 TOSA, seuil 0,25 : 24–48 px, 66/97 contre 63/97 en 512 (+3,1 points) ; images vides signalées 67/329 contre 81/329 ; global 550/685 contre 549/685, soit un gain négligeable. <span class="etq pc">PC</span>FAITS §2.5.</p></div>
+    <div class="carte"><h3>Rapide : détecteur 416 (v6.3)</h3>
+      <p><b>12,45 img/s</b> en scène vide (tour 79,75 ms). Avec 4 animaux (selftest) : tour 94,8 ms, <code>e2e_us</code> 187,7 ms (216 au plus), HE 66,6 ms. Rejeu de 48 images : rappel 0,8958, chaîne 0,7917 ; contre la référence TOSA avec miroir, décisions et espèces 58/58, codes 52/58. Plafond d'environ 79,5 ms : il vient de l'enchaînement capture/redimensionnement, non du capteur. <span class="etq mesure">MESURÉ</span>FAITS §2.5.</p></div>
+    <div class="carte"><h3>Qualité : détecteur 640 (en cours)</h3>
+      <p>Au seuil 0,25, int8 TOSA, Missouri 1006 : 24–48 px, 66/97 contre 63/97 en 512 ; global 550/685 contre 549/685. Mais l'int8 fait perdre au 640 des grands plans : rejeu 48, 39/48 contre 43/48 en flottant. <span class="etq pc">PC</span>FAITS §2.5.</p></div>
   </div>
-  <p class="limite"><b>Provisoire.</b> L'image 640 n'est pas encore construite : sa cadence et sa latence sur la carte ne sont pas mesurées. Le gain porte sur les petits animaux et sur les fausses alarmes, non sur le rappel global.</p>
+  <p class="limite"><b>En cours.</b> L'image 640 n'est pas construite : aucun chiffre de cadence ni de latence sur la carte. <b>Seuil de détection :</b> 0,25 est gardé, 0,15 écarté. Avec le rejet du fond, 0,15 retrouve 434 animaux sur 685 contre 433, et signale 38 images vides sur 329 contre 28. <span class="etq pc">PC</span>FAITS §2.5.</p>
   <p class="note">Sources : FAITS §2.5.</p>
 </section>
 
