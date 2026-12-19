@@ -62,7 +62,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
 | 47 | 4 registres AE/AWB manquants pour capteur réduit (prospection 3) | ⚪ non commencée | 02 | – |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
-| 49 | Recadrage Helium sur HE (P3 audit, agent 09) | 🟡 en validation carte | 09 | – |
+| 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | 🟡 en validation carte | 02 | – |
 
 ---
 
