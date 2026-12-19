@@ -224,6 +224,20 @@ Attendus : `npu_ms` ≈ 31 (sram1), `arena_used` 722 592 ; la console de l'image
 par image) : `python scripts/bench/mesures.py ajouter --sujet qualite-e0-debit-npu --etiquette MESURÉ --titre "Banc E0, détecteur 320, arène SRAM<n>" --m npu_ms=<moyenne> --m arena_used=722592 --m image_sha=<sha> --commande "<la ligne lire_banc_e0.py>"`.
 Note : `lire_banc_e0.py` et le flash des trois images n'ont pas été essayés (carte non touchée) ; le .axf et les symboles, si.
 
+### E0 — résultats sur la carte (cycle 103, MESURÉ)
+
+Détecteur 320 (arène 1 Mio, 722 592 o occupés), 40 lectures J-Link par image (`lire_banc_e0.py`, 40 images distinctes) ; `npu_ms` constant sur les 40 lectures. `lire_banc_e0.py` ne relève pas le tour : seul `npu_ms` est mesuré.
+
+| Banc de l'arène | Adresse | npu_ms | Rapport à SRAM1 | sha256 image |
+|---|---|---|---|---|
+| SRAM1 (référence) | `0x08000000` | 31 | 1,00 | `2ae94c18…` |
+| SRAM0 | `0x02000000` | 31 | 1,00 | `8f1f3717…` |
+| SRAM8 | `0x63200000` | 272 | 8,8 | `de3fb533…` |
+
+- SRAM8 est bien sous tension et lisible (l'image tourne, arène occupée relue) mais le NPU y est 8,8 fois plus lent (cadence 160 MHz de SRAM6–9, cf. `cpp/sram_probe/README.md`). Le message « power_on 0x0 » n'a pas été lu (pas de console) ; la mise sous tension est établie par le résultat, pas par ce message.
+- Résolution de `npu_ms` : 1 ms ; sur 31 ms, le rapport SRAM0/SRAM1 est 1,00 ± 0,03.
+- **Verdict E3** : plan A (arène en SRAM0) validé, rapport ≤ 1,05. Plan B (SRAM8) abandonné : 8,8 ≫ 1,5. Le 640 (arène 3,4 Mio) ne tient que dans SRAM0 (4 Mio) sans perte de débit mesurée ; SRAM1 (2,5 Mio) est trop petit. Reste : confirmer à 3,4 Mio que la zone partagée HP/HE et les autres sections tiennent dans SRAM0 (155 Kio + zone partagée à déplacer, cf. §3). Carte remise sur la v6.1b (HP `8b5d0e8e78e55a8b`, HE `fd378a5796f99470`, relus par `carte.py statut`).
+
 ### E1 — commande unique (cycle 102)
 
 ```
