@@ -15,6 +15,7 @@ extern "C" {
 #include CMSIS_device_header
 #include "crop.hpp"
 #include "dual_shared.hpp"
+#include "he_resume.hpp"
 #include "image_convert.hpp"
 #include "model_io.hpp"
 #ifdef DUAL_HE_FAST_PREPROCESS
@@ -45,6 +46,7 @@ image::QuantLut g_lut;
 constexpr size_t kPatchBytes = kPatch * kPatch * 3;
 
 uint32_t to_us(uint32_t cycles) { return static_cast<uint32_t>(static_cast<uint64_t>(cycles) * 1000000u / SystemCoreClock); }
+uint32_t to_ms(uint32_t cycles) { return static_cast<uint32_t>(static_cast<uint64_t>(cycles) * 1000u / SystemCoreClock); }
 
 uint32_t fnv1a(const uint8_t* bytes, size_t count) {
     uint32_t hash = 2166136261u;
@@ -156,7 +158,17 @@ bool hp_same_boot(uint32_t boot) { return hp_boot_id() == boot; }
 int main() {
     if (platform_init() != 0) return 1;
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;   // le compteur tourne depuis dual_he_boot.cpp (constructeur, avant la plateforme)
+    // Repère de démarrage (R2) : durée constructeur -> ici (plateforme), estimée avec l'horloge actuelle (le profil
+    // d'alimentation peut la changer pendant platform_init : ordre de grandeur, pas une mesure précise).
+    const uint32_t plat_ms = to_ms(DWT->CYCCNT);
+    const uint32_t t_main = DWT->CYCCNT;
+    // he_ready = 0 tout de suite : la zone est NOLOAD, il valait 1 depuis le démarrage précédent, et le HP publiait dans le
+    // vide pendant tout le chargement du modèle. he_boot + 1 dit « le HE a redémarré » (he_ready ne le dit pas).
+    dual::port::invalidate(&g_dual, 64);
+    dual::he_enter_main(g_dual, plat_ms);
+    dual::port::clean(&g_dual, 64);
+    dual::port::barrier();
     printf("HE : classifieur %u octets, arène %u octets\n", static_cast<unsigned>(g_model_data_len),
            static_cast<unsigned>(sizeof g_arena));
     // Poignée de main robuste (REQ-035) : la zone est NOLOAD, un magic périmé survit à un reset. Le HP écrit donc
@@ -164,6 +176,7 @@ int main() {
     // l'identifiant de démarrage avec le magic ; s'il change (ou si le magic tombe), il abandonne ce qu'il fait et
     // refait la poignée de main, quel que soit l'ordre de redémarrage des cœurs.
     bool inited = false, ok = false;
+    uint32_t init_ms = 0;
     for (;;) {
         uint32_t boot;
         while ((boot = hp_boot_id()) == 0) {
@@ -171,6 +184,7 @@ int main() {
         if (!inited) {
             g_lut.init(model::kInputPixelScale, model::kInputZeroPoint);
             ok = g_classifier.init(g_model_data, g_arena, sizeof g_arena);
+            init_ms = to_ms(DWT->CYCCNT - t_main);
             inited = true;
         }
         if (!hp_same_boot(boot)) continue;   // le HP a redémarré pendant l'init : recommencer
@@ -182,13 +196,15 @@ int main() {
         g_dual.crop_margin = C::kCropMargin;
         dual::port::barrier();
         if (!hp_same_boot(boot)) continue;
-        if (ok) g_dual.he_ready = 1;
-        dual::port::clean(&g_dual, 64);
-        dual::port::barrier();
         // Le HP a remis les compteurs à zéro : relire done_seq en SRAM (take() le lit sans invalidation, il resterait
         // sur la valeur du démarrage précédent et servirait des demandes fantômes).
         dual::port::invalidate(&g_dual.box.done_seq, sizeof g_dual.box.done_seq);
         dual::DualMailbox box(&g_dual.box);
+        // Demandes publiées avant ce démarrage (le HP les voyait « prêtes ») : refermées sans les classer, PUIS he_ready = 1
+        // (he_resume.hpp). Le HP ne publie plus depuis he_enter_main() : aucune demande ne peut arriver pendant ce nettoyage.
+        dual::he_become_ready(g_dual, box, init_ms, ok);
+        dual::port::clean(&g_dual, 64);
+        dual::port::barrier();
         while (hp_same_boot(boot)) {
             dual::Slot* slot = box.take(kPollSpins);   // rend la main de temps en temps : voir si le HP a redémarré
             if (!slot) continue;
@@ -196,6 +212,11 @@ int main() {
             serve(slot, ok);
             box.complete(slot);
             g_dual.he_served = g_dual.he_served + 1;
+            // Compteurs du HE (ligne 1 de g_dual) vers la SRAM tout de suite : en write-back ils ne partaient qu'à
+            // l'invalidation suivante (nettoyage global au prochain invoke), d'où une reprise vue trop tard.
+            // (sauf si le HP vient de redémarrer : il a remis ces compteurs à zéro, la poignée de main jette notre copie)
+            if (hp_same_boot(boot)) dual::port::clean(&g_dual.patch_side, 32);
+            dual::port::barrier();
         }
     }
 }

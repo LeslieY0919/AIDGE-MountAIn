@@ -396,3 +396,86 @@ Images : HP `8b5d0e8e78e55a8b…` 2 030 528 o, HE `a30ece3101bd0664…` 837 920 
 - Reste : repère de démarrage du HE (compteur écrit par le HE au boot) pour séparer ses 2 composantes ; réduire le
   délai si la republication du HP en est la cause.
 - Scripts ajoutés : `r6_hp_seul.py`, `r2_reset_he.py`, `r2_he_ready.py`.
+
+## R2 — correctif (cycle 107, branche `exp/reprise-he`, tests hôte verts, NON validé sur la carte)
+
+Tâche sur PC seulement (la carte était prise). Aucune mesure carte ici : tout ce qui suit sur le matériel est une
+**hypothèse classée**, à départager par les repères ajoutés au HE.
+
+### Causes, classées par vraisemblance
+
+| # | Hypothèse | Scénario précis | Ce qui plaide pour / contre |
+|---|---|---|---|
+| **H1** | **NPU du HE laissé en vol par le reset** (même mécanisme que R6 sur le HP) | Le reset J-Link du HE tombe pendant une inférence (le HE sert ~75 % du temps en selftest). Le reset du cœur ne remet pas l'Ethos-U à zéro : l'inférence finit pendant le redémarrage, l'IRQ reste levée. `arm_ethosu_npu_init()` active l'IRQ **avant** `ethosu_init()` : le HE entre dans `ethosu_irq_handler` avec un pilote non initialisé et reste dans `FaultDump`. Aucune classification, jamais (donc pas de `he_boot_ms`, pas de `he_ready_boot`). | Pour : « le suivant pas du tout en 15 s » (cycle 102), « 72 s sans classification » (cycle 85) ; le HP faisait 14 fautes sur 14 sans le calme (R6), et **le HE n'a pas le `--wrap`** (il est dans `dual_hp_boot.cpp`, lié au HP seul). Contre : 6 reprises sur 6 au cycle 93 (le NPU n'est occupé qu'une partie du service : ~20 % → 6/6 sains arrive 26 % du temps). Non prouvé sur le HE. |
+| **H2** | **Démarrage du HE long et variable** (plateforme) | `platform_init()` du HE passe par `services_init`, `SERVICES_synchronize_with_se`, `SERVICES_set_run_cfg` (profil d'alimentation, 160 MHz), l'attente du `HWSEM` puis `arm_ethosu_npu_init`, avant `g_classifier.init()`. Ces échanges avec le Secure Enclave ne sont pas bornés par notre code ; un reset du HE seul les rejoue alors que le HP tourne. | Pour : 1,23 à 4,31 s sur 6 essais, variable, bien au-delà de la republication. Contre : aucune durée mesurée ; rien d'autre ne l'explique côté HE. **Hors de portée sans mesure** : seules les nouvelles mesures `plateforme_s` / `modele_s` tranchent (un contournement par `--wrap` d'un appel SE n'est pas justifié avant). |
+| **H3** | **`he_ready` hérité et demandes périmées** | `he_ready` vaut 1 depuis l'ancien démarrage (zone NOLOAD). Pendant le démarrage du HE (≥ 1 s), le HP publie deux demandes, remplit les deux emplacements, attend 300 ms, les abandonne, devient « suspect » et jette les images. Au retour, le HE **classe d'abord ces deux demandes périmées** (~90 ms chacune), puis le HP, qui purge les orphelines, republie à l'image suivante. Si le chargement du modèle échoue (`ok` faux), `he_ready` reste à 1 par héritage. | Surcoût de republication modélisé : **330 ms** contre **110 ms** après correctif (test S6). Ne suffit pas à lui seul à expliquer 4,3 s. |
+| **H4** | **Cache write-back du HE : compteurs et `done_seq` vus trop tard ou périmés** | `he_classified` / `he_served` sont écrits dans le cache du HE (observé en write-back, R4) et ne partent vers la SRAM qu'au prochain nettoyage global (premier `invoke` du service suivant) : la première classification n'est **vue** qu'une image plus tard (+0,1 à 0,2 s) et la mesure du script s'arrête sur ce signal. Après un reset, `done_seq` lu par `take()` sans invalidation peut aussi être périmé. | Surtout un artefact de mesure, plus un défaut de reprise ; `done_seq` est toutefois relu en SRAM par la poignée de main (cycle 61). |
+| **H5** | Réponse à moitié écrite, `done_seq` non avancé | Reset pendant `serve()` : la demande reste en attente ; le HE la reclasse en entier au retour (~90 ms perdus) alors que le HP l'a abandonnée. | Même famille que H3 ; pas de blocage, seulement du temps. |
+
+Écartées par lecture du code : `boot_id` (ligne de cache propre, jamais écrite par le HE : l'invalidation ne perd rien) ;
+démarrage du HP (le reset du HE seul ne touche pas `dual_hp_boot.cpp` ; **à confirmer** : le script lit `hp_boot` avant/après,
+question laissée ouverte au cycle 85) ; échéance de 300 ms du HP (bornée, purge des orphelines FIFO correcte, testée par `host_he_watch`).
+
+### Correctifs (HP inchangé : sha identique à la v6.2)
+
+1. **Repères de démarrage écrits par le HE** (`DualShared`, mêmes octets qu'`reserved0[4]`, ligne 1, nettoyés vers la SRAM) :
+   `he_boot` (+1 à l'entrée de `main()`), `he_boot_ms` (bits 0-15 : constructeur → `main()` = plateforme ; bits 16-31 :
+   `main()` → prêt = modèle, via le DWT lancé par un constructeur de `dual_he_boot.cpp` avant `platform_init()`),
+   `he_ready_boot` (= `he_boot` quand ce démarrage-ci est prêt), `he_stale` (demandes périmées refermées). `lire_dual.py` les expose.
+2. **`he_ready = 0` dès l'entrée de `main()`** (`he_enter_main`) : le HP cesse de publier dans le vide (image sans espèce,
+   `hp_dropped`, comme pour tout HE absent). Plus de remplissage des emplacements ni de 300 ms de blocage (H3).
+3. **Demandes périmées refermées avant `he_ready = 1`** (`drain_stale` : réponse d'état 4, sans imagette lue ni classification) ;
+   le HP les acquitte déjà (orphelines, ou réponse d'état ≠ 0 sans espèce) : **aucun changement HP** (H3, H5). `he_ready_boot`
+   puis `he_ready` en dernier ; jamais « prêt » par héritage si le classifieur a échoué.
+4. **NPU du HE calmé avant l'activation de son IRQ** (`dual_he_boot.cpp`, `--wrap=arm_ethosu_npu_init`, option CMake
+   `DUAL_HE_NPU_CALM` ON ; séquence de `npu_calm.hpp` : `CMD = 0x0E` puis effacement du NVIC en attente, la même que le HP) (H1).
+   Vérifié dans le `.axf` : `__wrap_arm_ethosu_npu_init` appelé par `platform_init`, écrit `0x400E1008` et `ICPR1` bit 23.
+5. **Compteurs du HE nettoyés vers la SRAM après chaque service** (ligne 1 seule, jamais la ligne 0 du HP ; omis si le HP a
+   redémarré) et `done_seq` relu en SRAM par `take_pending()` (H4).
+
+### Tests (`tests/check_mailbox_cpp.py`, dans `verifier.py`)
+
+`build/host_mailbox/host_he_resume` (nouveau ; `host_he_watch` et `host_he_resume` sont désormais exécutés, `host_he_watch` n'était que compilé) :
+
+| Test | Scénario |
+|---|---|
+| S1 | deux demandes en vol au reset : refermées en état 4 dans l'ordre, `in_flight` à 0, la demande suivante est servie (état 0) |
+| S2 | demandes déjà abandonnées par le HP : deux orphelines purgées, soupçon levé, publication de nouveau possible |
+| S3 | réponse à moitié écrite, `done_seq` non avancé : réponse remplacée par l'état 4, `frame` conservé |
+| S4 | reset après `complete()`, avant la lecture par le HP : réponse intacte, rien refermé (`he_stale` 0) |
+| S5 | repères : `he_ready` 0 à l'entrée, `he_ready_boot` ≠ `he_boot` jusqu'au prêt, bornes 16 bits, classifieur en échec → jamais prêt |
+| S6 | chronologie à la milliseconde (vraie boîte, vrai `HeWatch`, HP à 110 ms par image, service 90 ms) : reprise **1 310 ms** après correctif contre **1 530 ms** avant pour un démarrage de 1,2 s ; borne démarrage + 310 ms, vérifiée aussi pour un démarrage de 2,5 s et trois instants de reset |
+| S7 | NPU en vol (maquette de H1) : faute sans calme, aucune faute avec calme, que l'inférence finisse avant ou après |
+| `test_r2_phases.py` | analyse des phases du script (HE bloqué avant `main()`, `he_ready` hérité non pris pour « prêt ») |
+
+Limites : l'hôte ne modélise pas le cache (S4/H4) ni la durée réelle de `platform_init` ; S7 est une maquette de l'hypothèse, pas une preuve sur le HE.
+
+### Images (sans option)
+
+HP `0183bb0d0516b562…` 2 030 800 o (**identique** à la v6.2) ; HE `4c812b8d704823a3…` 839 040 o (v6.2 : `8d29792725894c6a…`, 838 400 o).
+`dual_mem_check.py` OK ; archive `artifacts/firmware/bicoeur-512-fond12-v6.3-reprise-he-2026-12-19/`. `verifier.py` vert (7/7).
+
+### Protocole carte (prêt, à lancer par l'orchestrateur quand la carte est libre)
+
+1. `python scripts/board/carte.py statut`, puis flasher HP selftest + HE correctif : le HP de test existe (`build/pipeline_dual_hp_st_he`, code HP
+   identique) :
+   `python scripts/board/carte.py flasher --hp build/pipeline_dual_hp_st_he/pipeline_dual_hp.mram.bin --he build/pipeline_dual_he/pipeline_dual_he.mram.bin@0x80300000 --note "R2 : HE v6.3 + HP selftest"`
+2. **10 resets du HE seul** (≈ 3 min) :
+   `python scripts/board/r2_reset_he.py --axf build/pipeline_dual_hp_st_he/pipeline_dual_hp.axf --n 10 --sortie artifacts/res/r2_reset_he_c108.json`
+   Critère : **10/10 repris en moins de 2 s** (reset → `he_classified` augmente), `hp_boot` inchangé, `he_boot` +1 à chaque reset.
+   Le script sépare `plateforme_s`, `modele_s`, `republication_s` ; biais : le chrono part à la fin de la commande J-Link (reset un peu avant, ≤ ~0,3 s).
+3. **Lecture du résultat** : (a) un essai « bloqué avant main() » = H1 non traitée (regarder le PC par J-Link, `FaultDump`) ;
+   (b) `plateforme_s` > 1,5 s = H2, le démarrage seul dépasse le budget (décider alors d'un contournement des services SE, avec mesure) ;
+   (c) `republication_s` > 0,3 s = revoir le HP. Enregistrer par `mesures.py ajouter --sujet bi-coeur --etiquette MESURÉ`.
+4. Si 10/10 : remettre la scène vide (images HP/HE de la v6.3 sans selftest, `carte.py flasher`), `lire_dual.py --n 40` (tour ≈ 109 ms, `hp_stalls`/`hp_dropped` 0, `he_boot_ms` lisible),
+   puis **rejeu 48 images** `replay_chain.py` : **58/58** contre `artifacts/res/rejeu_fond12_c61.json` (HE modifié : mêmes boîtes, espèces et logits exigés).
+5. Si le critère est tenu et le rejeu identique, adopter la v6.3 comme référence ; sinon la v6.2 reste en place (`carte.py flasher` des images archivées).
+
+### Verdict carte (cycle 108, MESURÉ, carte laissée sur la v6.3)
+
+- **10 resets du HE seul** (HP selftest `st_he` + HE v6.3 `4c812b8d`, `artifacts/res/r2_reset_he_c108.json`) : **10/10 repris**, reprise 0,43 / 0,485 / 0,64 s (min / moy / max). `hp_boot` inchangé (+0) et `he_boot` +1 à chaque reset ; `he_stale` +1 ou +2 (demandes périmées refermées), `hp_dropped` +1 sur 2 essais seulement. **REQ-035 tenue** (critère 2 s).
+- Phases : `plateforme_s` 0,43–0,64 s (≪ 1,5 s : le démarrage de la plateforme ne dépasse pas le budget) ; `modele_s` et `republication_s` mesurés à 0,0 s, sous la résolution de scrutation du script. Le HE donne lui-même `he_boot_ms` : plateforme 7 ms, modèle 4 ms. Le délai mesuré inclut donc surtout le reset J-Link et la latence de lecture, et non le démarrage lui-même. Biais connu : le chrono part à la fin de la commande J-Link.
+- Cause de l'ancien 1,2–4,3 s : non isolée. Les correctifs (`he_ready = 0` tôt, demandes périmées refermées, NPU calmé) suppriment le mal ; je n'ai pas mesuré lequel y contribue (pas de build par correctif).
+- Les valeurs absolues de `he_boot`, `he_stale` lues sur scène vide sont aléatoires (zone NOLOAD, jamais remise à zéro) : seuls les écarts comptent.
+- **Images v6.3 sans option** (HP `0183bb0d`, HE `4c812b8d`) : rejeu 48 images (`artifacts/res/rejeu_v63.json`) : 58 boîtes, boîtes, espèces et logits **identiques** à `rejeu_fond12_c61.json` (0 ligne différente hors temps). Scène vide (`lire_v63_vide.json`, 40 lectures) : tour 109,65 ms (9,06 img/s), détecteur 105 ms, `hp_stalls` 0, `hp_dropped` 0.
+- **Décision proposée : adopter la v6.3** comme référence de la carte (carte laissée dessus). AGENTS.md pas modifié.

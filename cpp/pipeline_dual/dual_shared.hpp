@@ -25,7 +25,13 @@ struct alignas(32) DualShared {
     float crop_margin;    // marge de recadrage relative (kCropMargin du classifieur)
     uint32_t he_rejected;   // imagettes rejetées comme « fond » (DUAL_REJET_MARGE ; écrit par le HE seul, remis à 0 par le HP au boot)
     uint32_t he_classified; // imagettes classées par le HE depuis le démarrage (écrit par le HE seul)
-    uint32_t reserved0[4];
+    // Repères de démarrage du HE (R2, REQ-035) : écrits par le HE seul, sur la ligne 1 (nettoyée vers la SRAM par le HE).
+    // `he_ready` reste à 1 après un reset du HE seul : seuls ces quatre champs séparent le démarrage du HE de la
+    // republication par le HP. Le HP ne les touche pas (même position qu'avant : reserved0[4]).
+    uint32_t he_boot;        // compteur de démarrages du HE : +1 à l'entrée de main(), plateforme (SE, NPU) initialisée
+    uint32_t he_boot_ms;     // ms estimées : bits 0-15 constructeur -> main() (plateforme), bits 16-31 main() -> prêt (modèle)
+    uint32_t he_ready_boot;  // = he_boot quand le HE est prêt de CE démarrage (he_ready = 1 écrit juste après)
+    uint32_t he_stale;       // demandes périmées abandonnées au démarrage du HE (réponse « état 4 », jamais classées)
     // Statistiques du HP (écrites par lui seul)
     uint32_t hp_posted;       // demandes publiées
     uint32_t hp_collected;    // réponses lues

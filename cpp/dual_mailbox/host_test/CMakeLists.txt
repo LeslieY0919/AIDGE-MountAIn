@@ -18,3 +18,7 @@ target_compile_options(host_mailbox PRIVATE -Wall -Wextra -Werror)
 add_executable(host_he_watch host_he_watch.cpp)
 target_include_directories(host_he_watch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_options(host_he_watch PRIVATE -Wall -Wextra -Werror)
+
+add_executable(host_he_resume host_he_resume.cpp)
+target_include_directories(host_he_resume PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_options(host_he_resume PRIVATE -Wall -Wextra -Werror)

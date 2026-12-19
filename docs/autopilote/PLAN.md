@@ -20,7 +20,7 @@ Point de départ (configuration du 2026-12-09, mesurée par l'équipe sur la car
 | Pièges photo, animaux de 24 à 48 px retrouvés | ≈ 50 % | PC (mesuré en 320, à refaire en 416) |
 | Pièges photo, images vides signalées | 23,7 % | PC |
 
-**Référence carte actuelle (2026-12-19, v6.1, MESURÉ) : tour 109,6 ms (9,1 img/s), détecteur 105 ms, `hp_stalls`/`hp_dropped` = 0, rejeu 48 images 58/58 décisions et espèces, codes 54/58. REQ-035 non tenue : reprise du HE en 1,23 à 4,31 s (5 cas sur 6 > 2 s).**
+**Référence carte actuelle (2026-12-19, v6.1, MESURÉ) : tour 109,6 ms (9,1 img/s), détecteur 105 ms, `hp_stalls`/`hp_dropped` = 0, rejeu 48 images 58/58 décisions et espèces, codes 54/58. REQ-035 non tenue sur la v6.1 (reprise du HE en 1,23 à 4,31 s) ; **tenue par la v6.3** (cycle 111 : 10/10 resets du HE seul repris en 0,43–0,64 s ; HP `0183bb0d…` + HE `4c812b8d…`, nouvelle référence de la carte).**
 
 Points faibles à attaquer, par valeur : **petits animaux** (24–48 px), **un seul cœur** utilisé, **aucune mesure
 terrain** (vraie caméra, nuit, énergie), **faux positifs** sur images vides.

@@ -131,6 +131,17 @@ public:
         port::invalidate(s->patches, sizeof s->patches);
         return s;
     }
+    // Demande en attente, sans attendre et sans lire les imagettes (démarrage du HE : abandon des demandes périmées,
+    // cf. he_resume.hpp). Relit done_seq en SRAM : le HE en est l'unique écrivain, mais après un reset son cache est
+    // vide ou périmé, jamais sûr.
+    Slot* take_pending() {
+        port::invalidate(&m_->done_seq, sizeof m_->done_seq);
+        const uint32_t seq = m_->done_seq.value;
+        if (load(m_->req_seq) == seq) return nullptr;
+        Slot* s = &m_->slots[seq % kSlots];
+        port::invalidate(&s->request, sizeof s->request);
+        return s;
+    }
     // Publie la réponse écrite dans `s->response`.
     void complete(Slot* s) {
         port::clean(&s->response, sizeof s->response);

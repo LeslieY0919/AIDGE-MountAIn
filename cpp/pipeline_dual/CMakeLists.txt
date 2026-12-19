@@ -230,13 +230,22 @@ else()
             list(APPEND DUAL_HE_PRE_DEFINES DUAL_HE_MIRROR_MVE=1)
         endif()
     endif()
+    # R2 (REQ-035) : NPU du HE calmé avant l'activation de son IRQ (dual_he_boot.cpp), comme le HP depuis la v6.1 (R6)
+    option(DUAL_HE_NPU_CALM "HE : calmer l'Ethos-U avant d'activer son IRQ (reset du HE seul pendant une inférence)" ON)
+    set(DUAL_HE_BOOT_DEFINES "")
+    if (DUAL_HE_NPU_CALM)
+        set(DUAL_HE_BOOT_DEFINES DUAL_HE_NPU_CALM=1)
+    endif()
     alif_add_runner(pipeline_dual_he
-        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp ${DUAL_HE_PRE_SOURCES}
+        SOURCES main_he.cpp dual_he_boot.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp ${DUAL_HE_PRE_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00080000
-        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR}
-        DEFINES ${DUAL_REJET_DEFINES} ${DUAL_HE_PRE_DEFINES})
+        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop ${CPP_DIR}/dual_mailbox ${CMAKE_CURRENT_LIST_DIR}
+        DEFINES ${DUAL_REJET_DEFINES} ${DUAL_HE_PRE_DEFINES} ${DUAL_HE_BOOT_DEFINES})
     set(DUAL_TARGET pipeline_dual_he)
+    if (DUAL_HE_NPU_CALM)
+        target_link_options(pipeline_dual_he PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")
+    endif()
 endif()
 dual_enable(${DUAL_TARGET})
 keep_debug_enable(${DUAL_TARGET})
