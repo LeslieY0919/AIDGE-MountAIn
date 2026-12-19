@@ -480,3 +480,16 @@ python scripts/detector/eval_camera_traps.py --detector exports/npu/orch-01-2026
 
 Durées sur ce poste : export + Vela ≈ 1,5 min ; évaluation du sous-jeu ≈ 12 à 25 min (relancer la commande, le cache
 reprend). Vela HE : 256 → 60,41 ms, 320 → 99,26 ms (`--target he`, sorties `…-rapide-sq256-he`, `…-sq320-he`).
+
+## Rejeu 416 v6.3
+
+Cycle 116 (PC, `scripts/board/comparer_rejet_tosa.py --classifier exports/npu/fond12-2026-12-16-he --marge -8`, sans
+changement du script : `board_view` suit la taille du rejeu, 416 ici, et la marge de recadrage 0,1 est celle du
+classifieur, indépendante de la résolution). Le défaut du script est `fond11` : **toujours passer `--classifier`**.
+Résultat (`artifacts/res/comparer_rapide416_v63.json`) : 58 boîtes, **décisions de rejet 58/58, espèces 58/58, codes
+identiques 52/58** ; contrôle 512 (`rejeu_v63.json`) : 58/58, 58/58, 54/58. L'hypothèse est **confirmée** : les
+« 0/58 logits » venaient de la référence sans miroir (le firmware moyenne droite et miroir). Reste un écart de 6 boîtes
+en 416 (4 en 512), de 4 à 12 codes au plus, qui ne change aucune espèce ni décision ; même nature que les écarts de
+recadrage déjà connus en 512 (images 115712460_195297397, 108883153_183409848, 125278894_212442002, 102872499_172056870,
+101953828_170336627, 118694031_200568116). Les boîtes elles-mêmes sont identiques (vérifiées à part par l'orchestrateur).
+La référence à comparer au rejeu est donc à régénérer avec `--miroir` (ou à remplacer par ce script).
