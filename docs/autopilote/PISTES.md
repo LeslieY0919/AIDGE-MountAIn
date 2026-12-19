@@ -52,11 +52,16 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
 | 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ non commencée | 02 | `exp/reprise-defaut` (non commencée) |
-| 39 | Affichage sous le NPU (audit boucle HP, piste 1) | 🟡 en cours | 01 | `exp/affichage-sous-npu` |
+| 39 | Affichage sous le NPU (audit boucle HP, piste 1) | 🟡 en cours d'adoption (v5) | 01 | `exp/affichage-sous-npu` |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ⚪ non commencée | 02 | – |
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ⚪ non commencée | 02 | – |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
+| 44 | Passe Aidge Rescale L1+L2 (prospection 3) | ⚪ non commencée | 03 | – |
+| 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
+| 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
+| 47 | 4 registres AE/AWB manquants pour capteur réduit (prospection 3) | ⚪ non commencée | 02 | – |
+| 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
 
 ---
 
@@ -878,7 +883,93 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 ---
 
-## Capteur réduit (spécification `notes/2026-12-19-spec-capteur-reduit.md`)
+## 37 bis. Vela 5.2 (PC, lecture code agent 03) — **Écarté**
+
+*Verdict (2026-12-19, MESURÉ).* Sur la carte, le détecteur 512 compilé par Vela 5.2 reste à 104 ms, comme avec 5.1 (`artifacts/mesures/20261219-052744-detecteur-vela52.json`, rejeu 58/58). Le gain « 101 → 71 ms » annoncé venait de l'estimateur de Vela, pas du flux de commandes (mêmes opérateurs, même flux quasi identique, `notes/2026-12-19-prospection-3.md` § 1). Piste écartée ; si migration Vela, aller à 5.3.0 (piste 45).
+
+---
+
+## 44. Passe Aidge Rescale L1+L2 (prospection 3)
+
+*Question.* La chaîne de Rescale autour des Concat du détecteur (60 Rescale, 22,8 ms / 22,5 % d'après Vela 5.1) peut-elle être réduite en alignant les échelles des producteurs de Concat (L1 : entrées du Concat ; L2 : sortie du Concat), conformément à la règle publiée de LiteRT/ExecuTorch (une seule échelle pour toutes les entrées et la sortie d'un Concat) ?
+
+*Référence à battre.* Détecteur 512 : 104 ms MESURÉ (carte), 101,24 ms Vela 5.1 (60 Rescale = 22,8 ms, 2 MatMul PSA = 35,5 ms).
+
+*Gain visé [POSÉ].* **−14 ms** (L1 + L2 sur 60 Rescale) ; jusqu'à **−19 ms** si l'échelle unique est imposée au groupe A (producteurs de `layers_1`).
+
+*Coût.* 1,5 jour (alignement L1+L2 dans le script d'export Aidge), +1 jour pour le groupe A.
+
+*Risque.* Sorties non identiques à la référence TOSA actuelle : nouvelle référence TOSA et rappel Missouri 1006 à refaire. La fusion des Rescale a été corrigée 6 fois dans Vela 5.3.0 (débordement, QuantizedScale, bornes d'écrêtage).
+
+*Mesure de décision.* Export détecteur 512 modifié, Vela 5.1 : nombre de Rescale et cycles estimés ; flasher sur HP, `npu_ms` par `lire_dual.py` ; rejeu 48 images : 58/58 décisions et espèces identiques à l'ancienne référence TOSA.
+
+*Agent / branche.* 03 ; –.
+
+*Source.* `notes/2026-12-19-prospection-3.md` § 2 (MatMul et Rescale), § 4 tableau pistes 2 et 5.
+
+---
+
+## 45. Essai Vela 5.3 (prospection 3)
+
+*Question.* Vela 5.3.0 (PyPI, 2026-11-30) améliore-t-elle l'estimation et le flux du détecteur 512 ?
+
+*Référence à battre.* Vela 5.1.0 : 101,24 ms, flux 42 883 mots. Vela 5.2.0 : estimation 71,42 ms (gain d'estimateur seulement, flux quasi identique), régressions de fusion corrigées en 5.3.0.
+
+*Gain visé [POSÉ].* **−1,5 ms sûr** sur `layers_0` (pas horizontal 2 replié dans la profondeur) ; **0 à −8 ms** si les Rescale consécutifs fusionnent (passe `232bdd69`).
+
+*Coût.* 0,5 jour (compilation TOSA 512 avec 5.3.0, comptage Rescale et passes, sans regarder les ms).
+
+*Risque.* Sorties à revérifier (3 Clamp explicites, écrêtage int32 modifié) ; pilote non vérifié pour la 5.3 (générateur de flux U55 modifié). Tout changement de Vela exige le rejeu 48 contre la référence TOSA.
+
+*Mesure de décision.* Compiler le TOSA 512 avec Vela 5.3.0, compter les Rescale et les passes ; si le nombre de Rescale baisse, flasher et rejouer les 48 images.
+
+*Agent / branche.* 03 ; –.
+
+*Source.* `notes/2026-12-19-prospection-3.md` § 1 (Vela 5.2 estimateur), § 52-60 (Vela 5.3), § 4 tableau pistes 4 et 5.
+
+---
+
+## 46. Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3)
+
+*Question.* Quel est l'erreur de l'estimateur Vela 5.1 sur les trois résolutions déjà mesurées sur la carte, pour fixer le coût réel des Rescale et du PSA ?
+
+*Référence à battre.* Mesures carte (MESURÉ) : 320 → 31,2 ms (avec `--silu-table --rescale-maxpool`) ; 416 → 59,0 ms ; 512 → 104 ms. Estimations Vela 5.1 correspondantes à relever.
+
+*Gain visé [POSÉ].* Aucun gain direct : **fixe la valeur des pistes 2 et 3** (Rescale et PSA).
+
+*Coût.* 1 à 2 h sur PC (trois exports existants, Vela 5.1.0 en `--verbose-performance`).
+
+*Risque.* Aucun.
+
+*Mesure de décision.* Tableau : résolution, ms carte, ms Vela 5.1, écart % ; la version dont l'erreur reste constante sur les trois points donne le coût réel des Rescale et du MatMul PSA (qui varie en N² : 100, 169, 256 jetons).
+
+*Agent / branche.* 03 ; –.
+
+*Source.* `notes/2026-12-19-prospection-3.md` § 1 (lignes 38-41), § 4 tableau piste 5.
+
+---
+
+## 47. 4 registres AE/AWB manquants pour capteur réduit (prospection 3)
+
+*Question.* La sortie 512×288 (ou 512×512) du MT9M114 demande-t-elle les 4 registres de fenêtres de statistiques AE et AWB (absents de la spécification de l'agent 09) pour que l'exposition et la balance des blancs restent justes ?
+
+*Référence à battre.* Spécification `notes/2026-12-19-spec-capteur-reduit.md` : registres fenêtre/sortie confirmés, AE/AWB oubliés.
+
+*Gain visé [POSÉ].* Condition sine qua non du capteur réduit (piste 40 de l'audit / fiche « Capteur réduit » : −28 ms tour, 1,3 Mo SRAM0). Sans ces registres : exposition et balance des blancs faussées [POSÉ], biaisant aussi les mesures de rappel.
+
+*Coût.* 4 écritures I2C avant le *change-config* : `0xC918` = `0xC91A` = `0x01FF` (511), `0xC920` = `0xC922` = `0x0065` (101).
+
+*Risque.* Filtre du scaler non documenté (critère 5 : netteté, MAE à juger par simulation BOX/LANCZOS) ; artefacts de reconfiguration (écarter 10 premières trames).
+
+*Mesure de décision.* Sur la carte : image stable (pas de trame décalée), exposition visuelle correcte, puis `loop_ms` et `npu_ms` inchangés, rejeu 48 identique.
+
+*Agent / branche.* 02 ; –.
+
+*Source.* `notes/2026-12-19-prospection-3.md` § 3 (lignes 111-115), § 4 tableau piste 1.
+
+---
+
+## Capteur réduit (spécification `notes/2026-12-19-spec-capteur-reduit.md`) — **Au second plan**
 
 *Question.* Configurer le MT9M114 pour sortir directement 512×288 (au lieu de 1280×720) évite-t-il le redimensionnement Helium ?
 
@@ -889,6 +980,8 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Articulation avec la piste 40 (double tampon).* L'audit montre qu'après le double tampon (piste 2), le gain du capteur réduit **sur le tour devient ~0** (le redimensionnement est déjà caché sous le NPU). Il garde son intérêt mémoire (1,3 Mo de SRAM0, second tampon d'écran) et rend la « trame fraîche » (piste 43) sans risque de marge.
 
 *État.* Simulation PC en cours. *Agent / branche.* 03 ; `exp/capteur-reduit-sim`.
+
+*Verdict (2026-12-19, SIMULÉ).* La simulation sur PC n'a donné aucun rappel exploitable (`exp/capteur-reduit-sim`). Une fois le double tampon fait (piste 40), son gain sur le tour tombe à environ 0, car il porte sur les mêmes ~33 ms de capture. Il ne garde qu'un intérêt mémoire (1,3 Mo de SRAM0, second tampon d'écran) et rend la « trame fraîche » (piste 43) sans risque de marge.
 
 ---
 
