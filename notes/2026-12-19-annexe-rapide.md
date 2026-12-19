@@ -195,16 +195,44 @@ précision), 05/09 (capteur).
 
 ### Étape 1 : banc 416 et 320 sur l'architecture actuelle (carte, ≈ 2 h)
 
-- Builds : `cmake -S cpp/pipeline_dual -B build/rapide_<S> -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7
-  -DALIF_CAMERA_MODULE=MT9M114 -DDUAL_DETECTOR=416` (ou `-DMODEL_DIR=<generated 320>`), HE v6.1 inchangé,
-  flash `carte.py flasher --hp … --he …@0x80300000 --note "annexe rapide, <S>"`.
-- Mesure : `scripts/board/lire_dual.py --axf … --n 40 --pause-ms 400`, scène vide puis selftest (5 animaux) :
-  `loop_ms`, `npu_ms`, `dt_attente_us`, `dt_depasse`, `hp_stalls`, `draw_ms`, `redim_cam_ms`.
-- **Ce qui tranche** : hypothèse caméra (§2.2). Prédiction : `loop_ms` ≈ 66,7 (± 4) en 416 **et** en 320, avec
-  `dt_attente_us` de l'ordre de 25–45 ms. Si `loop_ms` (320) ≈ 35 ms : la caméra ne borne pas, passer directement à
-  l'étape 3. Si `loop_ms` (416) ≈ 63 ms et (320) ≈ 67 : hypothèse confirmée.
-- **Gain attendu** : 416 : 109,6 → ≈ 66,7 ms (**−43 ms, 15 img/s**) ; 320 : idem, aucun gain de plus [POSÉ].
-- Rejeu 48 sur chaque image : décisions et espèces identiques à la référence TOSA de l'étape 0.
+**Étape 1 — commandes prêtes** (cycle 104 : images construites, rien flashé ; carte non touchée).
+
+Images (`artifacts/firmware/rapide-etape1-2026-12-19/`, `LISEZMOI.md`, `dual_mem_check.py` OK) : HP 416 `a6461d16…` (1 984 736 o),
+HP 320 `9d5de0cf…` (1 947 728 o), variantes selftest `484455dc…` (416) et `4384078b…` (320), HE v6.1b `fd378a57…` (838 064 o).
+Reconstruction : `-DDUAL_DETECTOR=416|320` (le 320 ajouté à `cpp/pipeline_dual/CMakeLists.txt`), `build/rapide_<S>`.
+Références TOSA fond12 m = −8 (48 images, `sdk_eval_chain.py --max-per-class 5`, champ `rejet` ajouté) :
+`artifacts/res/ref_tosa_fond12_m8_416_c104.json` (58 boîtes, 1 rejetée, chaîne 79,2 %) et `…_320_c104.json` (60 boîtes, 2 rejetées,
+chaîne 79,2 %).
+
+```sh
+source scripts/board/env.sh; A=artifacts/firmware/rapide-etape1-2026-12-19; M=artifacts/mesures
+for S in 416 320; do
+  python scripts/board/carte.py flasher --hp $A/hp_$S.mram.bin --he $A/pipeline_dual_he.mram.bin@0x80300000 \
+      --note "annexe rapide, $S, HE v6.1b"
+  # A. scène vide : 40 lectures (loop_ms = tour, capture_ms, npu_ms, dt_attente_us, draw_ms, hp_stalls)
+  python scripts/board/carte.py executer --quoi "annexe rapide $S : lecture scène vide" -- \
+      python scripts/board/lire_dual.py --axf $A/hp_$S.axf --n 40 --pause-ms 400 --sortie artifacts/res/rapide_${S}_vide.json
+  # B. rejeu 48 images (HP arrêté par la J-Link) contre la référence TOSA
+  python scripts/board/replay_chain.py --build $A --axf hp_$S.axf --dataset data/datasets/inat/faune \
+      --detector <export détecteur $S> --classifier exports/npu/fond12-2026-12-16-he --max-per-class 5 \
+      --reference artifacts/res/ref_tosa_fond12_m8_${S}_c104.json --out artifacts/res/rejeu_rapide_$S.json
+  # C. selftest (4 animaux) : reflasher hp_${S}_selftest, puis lire_dual.py comme en A
+done
+# D. enregistrer (étiquette MESURÉ) : mesures.py ajouter --sujet annexe-rapide --etiquette MESURÉ --titre "bi-cœur <S> scène vide" \
+#      --m loop_ms=… --m npu_ms=… --m capture_ms=… --m dt_attente_us=… --commande "<la commande A>"
+# E. remise de la référence : carte.py flasher --hp artifacts/firmware/bicoeur-512-fond12-v6.1b-2026-12-19/pipeline_dual_hp.mram.bin \
+#      --he artifacts/firmware/bicoeur-512-fond12-v6.1b-2026-12-19/pipeline_dual_he.mram.bin@0x80300000 --note "remise v6.1b"
+```
+
+`<export détecteur>` : `exports/npu/exp-resolution-2026-12-16-sq416` ou `exports/npu/orch-01-2026-12-19-rapide-sq320-hp-c64`.
+`replay_chain.py` et `lire_dual.py` prennent le verrou eux-mêmes ; vérifier les noms d'options par `-h` (non essayé sur carte).
+Le rejeu n'enregistre pas de temps utiles (HP arrêté). Image d'essai : 4 détections (pas 5) en 416 et 320.
+
+- **Chiffre qui tranche l'hypothèse caméra** : `loop_ms` en scène vide (lecture A), avec `npu_ms` et `dt_attente_us`.
+  Prédiction : `loop_ms` ≈ 66,7 (± 4) en 416 **et** en 320, `dt_attente_us` de l'ordre de 25–45 ms. Confirmée si 416 ≈ 63–67 et
+  320 ≈ 67. Réfutée si `loop_ms` (320) ≈ 35 : la caméra ne borne pas, passer à l'étape 3 (si 416 reste ≈ `npu_ms` + ~5, c'est le NPU).
+- **Gain attendu** : 416 : 109,6 → ≈ 66,7 ms (−43 ms, 15 img/s) ; 320 : idem, aucun gain de plus [POSÉ].
+- Rejeu 48 sur chaque image : décisions et espèces identiques à la référence TOSA ci-dessus.
 
 ### Étape 2 : capteur réduit à la taille du détecteur (code agent 02 + capteur 09, carte 01 ; ≈ 1,5 j)
 
