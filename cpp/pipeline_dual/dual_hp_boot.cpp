@@ -1,5 +1,25 @@
 // Côté HP : initialise la zone partagée avant main() (le magic en dernier), sans toucher au firmware du détecteur.
+#include <cstdint>
+
 #include "dual_shared.hpp"
+
+// R6 (audit du cycle 82, preuve du cycle 85) : un reset du seul cœur HP ne remet pas le NPU à zéro. Si l'Ethos-U a une
+// interruption en attente, arm_ethosu_npu_init() active l'IRQ AVANT ethosu_init() : le HP entre dans ethosu_irq_handler
+// avec un pilote non initialisé et reste dans FaultDump. On calme donc le NPU juste avant (--wrap=arm_ethosu_npu_init,
+// voir CMakeLists.txt), à un moment où son domaine est alimenté. Même séquence que scripts/board/jlink/reset_hp_npu_calme.jlink.
+extern "C" {
+int __real_arm_ethosu_npu_init(void);
+int __wrap_arm_ethosu_npu_init(void) {
+    constexpr uintptr_t kNpuBase = 0x400E1000u;   // NPU_HP_BASE
+    constexpr uint32_t kNpuIrq = 55u;             // NPU_HP_IRQ_IRQn
+    // CMD (0x08) : transition_to_running_state = 0 (arrêt), clear_irq = 1, clock_q_enable = 1, power_q_enable = 1
+    *reinterpret_cast<volatile uint32_t*>(kNpuBase + 0x08u) = 0x0Eu;
+    __asm volatile("dsb" ::: "memory");
+    *reinterpret_cast<volatile uint32_t*>(0xE000E280u + 4u * (kNpuIrq / 32u)) = 1u << (kNpuIrq % 32u);   // NVIC ICPR
+    __asm volatile("dsb\n isb" ::: "memory");
+    return __real_arm_ethosu_npu_init();
+}
+}
 
 namespace {
 __attribute__((constructor)) void dual_hp_boot() {

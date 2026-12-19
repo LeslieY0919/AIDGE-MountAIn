@@ -335,3 +335,64 @@ la cause du retour des compteurs à 0 (redémarrage du HP, vraisemblablement par
 
 **À suivre** : (1) calmer le NPU au démarrage du HP (R6) avant toute autre preuve ; (2) refaire R1 avec un gel du HE
 tenu (`h` sans `exit`, ou un point d'arrêt) et un reset du HP calé dans `serve()`.
+
+## Correctifs R6 et R2 (cycle 89, branche `exp/robustesse-he`, NON validés sur la carte)
+
+**Builds** (`build/pipeline_dual_hp_robuste`, `build/pipeline_dual_he_robuste`, options par défaut v5 + fond12) :
+HP 2 029 824 o, sha `c7cf89e55cf58eb5…` (v5 : 2 028 928 o, +896 o) ; HE 838 064 o, sha `fd378a57…` **identique à la v5**
+(aucun changement côté HE). `dual_mem_check.py` OK. Aucun avertissement nouveau (les 103 viennent du SDK ; aucun dans
+`dual_hp_boot.cpp`, `dual_hp_publish.cpp`). Test hôte : `build/host_mailbox/host_he_watch` OK, `host_mailbox` OK.
+
+**R6.** `dual_hp_boot.cpp` définit `__wrap_arm_ethosu_npu_init` (option d'édition de liens `--wrap=arm_ethosu_npu_init`,
+**une ligne ajoutée à `cpp/pipeline_dual/CMakeLists.txt`**, fichier aussi touché par 01 : conflit trivial possible).
+Avant le vrai `arm_ethosu_npu_init()` (qui active l'IRQ puis appelle `ethosu_init`), on écrit `CMD` = 0x0E (arrêt, clear_irq)
+et on efface l'IRQ 55 en attente dans le NVIC : la séquence de `reset_hp_npu_calme.jlink`. Choix du point d'accroche :
+ce wrap tourne après l'alimentation du domaine NPU par la carte (dans `platform_drivers.c`), alors qu'un constructeur
+précoce pourrait toucher un NPU hors tension. Réserve : le soft reset du pilote (`ethosu_init`) reste fait par le SDK ;
+si des fautes subsistent un reset sur deux, ajouter une attente de `STATUS` (état « stopped ») avant l'activation.
+
+**R2.** `cpp/dual_mailbox/he_watch.hpp` (logique pure) + `dual_hp_publish.cpp` :
+- toute demande sans réponse après 300 ms (`kDeadlineMs`, mesurée en cycles depuis la publication) est abandonnée avec les
+  suivantes ; leurs images sortent sans espèce ; le HE devient « suspect » (`g_dual_he_suspect`) ;
+- en mode suspect plus aucune attente : si les deux emplacements sont pris, l'image est rendue sans espèce et
+  `hp_dropped` augmente ; les demandes continuent d'être publiées dès qu'un emplacement est libre (sonde de reprise) ;
+- les réponses des demandes abandonnées sont acquittées dans l'ordre, sans usage (`g_dual_orphans`) ; la première réponse
+  reçue lève le soupçon. Les `kSpins` (≥ 20 s) et les boucles infinies de `dual_hp_publish.cpp` ont disparu ;
+- chemin nominal : une lecture de `board::cycles()` en plus quand aucune réponse n'est prête, rien sinon.
+  Compteurs lisibles par J-Link avec le `.axf` : `g_dual_he_suspect`, `g_dual_timeouts`, `g_dual_orphans`, `g_dual_abandoned`.
+
+**Côté HE.** Relu `main_he.cpp` : après un reset du HE seul il lit `boot_id`, initialise, relit `done_seq` en SRAM et
+sert les demandes en attente (qui deviennent des orphelines côté HP, purgées). La poignée de main ne dépend donc pas
+d'un reset du HP. **Retour des compteurs à 0 (cycle 85)** : `dual_hp_boot.cpp` est le seul code qui remet `hp_posted` etc. à
+0, et il ne tourne qu'au démarrage du HP. Le HE ne les touche pas. Donc **le HP a redémarré** pendant l'essai : soit le
+`r` de J-Link sur le HE a provoqué un reset plus large (à vérifier : lire `hp_boot` avant/après), soit le HP s'est
+relancé de lui-même. Cause non établie ; à lever par la validation ci-dessous (lire `g_dual.hp_boot`).
+
+### Protocole de validation sur la carte (tâche suivante, carte libre)
+Flasher `build/pipeline_dual_hp_robuste/…mram.bin` + HE v5 (`@0x80300000`) ; pour R1/R2 utiliser la variante selftest
+(`-DDUAL_SELFTEST_FEED=ON -DDUAL_SELFTEST_IMAGE=exports/npu/c59-rejet-selftest/sanglier_512.rgb`, dossier de build dédié).
+1. **R6** : `r1_hp_seul.py --n 20` (ajouter au script le critère « pas de FaultDump » : PC ≠ `FaultDump`). Attendu : 20/20
+   reprises en ≈ 3,6 s (contre 1 sur 2). Lire aussi `hp_boot` avant/après chaque reset.
+2. **R1** : mêmes essais, `fantome` doit rester à 0 ; retenir ceux où le HE servait au moment du reset.
+3. **R2** : `r2_he_fige.py` après avoir remplacé l'arrêt par un vrai gel (`h` sans `exit`, ou point d'arrêt) : attendu
+   `g_dual_he_suspect` = 1 en ≤ 0,35 s, `g_stats.frame` qui avance sans gel (≥ 6 img/s), `hp_dropped` croît ; à la reprise du HE
+   (`go`) espèces de retour en < 2 s, `g_dual_orphans` > 0 puis constant, `g_dual_he_suspect` = 0. Puis reset du HE seul :
+   mêmes critères, et `hp_boot` inchangé.
+4. **Non-régression** : `lire_dual.py --n 40` sur scène vide (tour ≈ 145,5 ms, `hp_stalls`/`hp_dropped` 0), selftest (`e2e_us`
+   ≈ 320–331 ms, `g_dual_timeouts` = 0) et `replay_chain.py` 48 images : 58/58 décisions et espèces (`artifacts/res/rejeu_fond12_c84_v5.json`).
+
+## Validation carte (cycle 93, branche `exp/robustesse-he` recalée sur la v6)
+
+Images : HP `8b5d0e8e78e55a8b…` 2 030 528 o, HE `a30ece3101bd0664…` 837 920 o (build sans option, `dual_mem_check.py` OK).
+- Tour (scène vide, 20 lectures) : 109,6 ms (v6 : 109,9 à 111,6), détecteur 105 ms, stalls et drops 0. Tenu.
+- **R6 : 10 resets du HP seul, 10 reprises sur 10, aucune faute** (`scripts/board/r6_hp_seul.py`, images qui avancent
+  6 s puis 8 s après). Le correctif `--wrap` suffit, sans attente de l'état « stopped ». **Validé.**
+- **R2 : 6 resets du HE seul** (firmware selftest sanglier, `r2_reset_he.py` puis `r2_he_ready.py`) : première
+  classification 2,35 / 3,17 / 4,31 s puis 1,23 / 3,33 / 4,09 s après le reset ; `hp_collected` rejoint `hp_posted`,
+  `hp_dropped` 0, aucun gel du HP. Le service reprend toujours, mais **REQ-035 (< 2 s) n'est tenue qu'une fois sur six** ;
+  le délai (mesure à ~0,3 s près) mêle le démarrage du HE et le rythme de republication du HP, non séparés
+  (`he_ready` reste à 1 après le reset du HE, donc inutilisable comme repère). **Non validé.**
+- Rejeu 48 images : 58/58 décisions et espèces, codes 54/58, comme la v6.
+- Reste : repère de démarrage du HE (compteur écrit par le HE au boot) pour séparer ses 2 composantes ; réduire le
+  délai si la republication du HP en est la cause.
+- Scripts ajoutés : `r6_hp_seul.py`, `r2_reset_he.py`, `r2_he_ready.py`.

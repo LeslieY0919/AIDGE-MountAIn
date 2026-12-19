@@ -200,6 +200,8 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
                      ${DUAL_RESIZE_INCLUDES}
         DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
+    # R6 : NPU calmé avant l'activation de son IRQ (dual_hp_boot.cpp)
+    target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")
     if (DUAL_RGB_DTCM)
         target_link_options(pipeline_dual_hp BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld")
         set_property(TARGET pipeline_dual_hp APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld)

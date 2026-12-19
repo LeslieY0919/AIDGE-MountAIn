@@ -6,15 +6,18 @@
 
 #include "board.hpp"
 #include "dual_chain.hpp"
+#include "he_watch.hpp"
 #include "dual_shared.hpp"
 
 extern "C" {
 DualChain g_chain;   // la dernière image terminée, comme dans pipeline_runner
 volatile uint32_t g_dual_drain = 0;
+// R2 : surveillance du HE (lisibles par la J-Link avec le .axf)
+volatile uint32_t g_dual_he_suspect = 0, g_dual_timeouts = 0, g_dual_orphans = 0, g_dual_abandoned = 0;
 }
 
 namespace {
-constexpr uint32_t kSpins = 400000000u;   // ~ 2 s au plus par attente à 400 MHz
+dual::HeWatch g_watch;   // échéance de 300 ms (REQ-035), voir he_watch.hpp
 constexpr int kQueue = 8;                 // images en attente de rendu : au plus 2 avec emplacement + des vides
 
 struct Pending {
@@ -43,18 +46,64 @@ void finish_front() {
     --g_count;
 }
 
-// Rend les images terminées, dans l'ordre : vides d'abord, puis avec réponse si elle est prête
+void publish_watch() {
+    g_dual_he_suspect = g_watch.suspect ? 1u : 0u;
+    g_dual_timeouts = g_watch.timeouts;
+    g_dual_orphans = g_watch.orphans;
+    g_dual_abandoned = g_watch.abandoned;
+}
+
+// Purge des réponses des demandes abandonnées (le HE les sert tard, ou après son reset) : acquittées sans usage.
+void purge_orphans(dual::DualMailbox& box) {
+    while (g_watch.response_is_orphan() && box.poll_response()) {
+        box.ack();
+        g_watch.orphan_purged();
+    }
+    publish_watch();
+}
+
+// Prochaine réponse utile : les réponses orphelines (FIFO : les plus anciennes) sont acquittées au passage.
+const dual::Slot* next_response(dual::DualMailbox& box) {
+    for (;;) {
+        const dual::Slot* s = box.poll_response();
+        if (!s || !g_watch.response_is_orphan()) return s;
+        box.ack();
+        g_watch.orphan_purged();
+    }
+}
+
+// Échéance dépassée : les demandes en vol sont abandonnées, leurs images rendues sans espèce, le HE devient suspect.
+void abandon_pending() {
+    uint32_t in_flight = 0;
+    while (g_count > 0) {
+        in_flight += g_queue[g_head].has_slot ? 1u : 0u;
+        finish_front();   // species restent à -1 : image sans espèce
+    }
+    g_watch.abandon(in_flight);
+    publish_watch();
+}
+
+// Rend les images terminées, dans l'ordre : vides d'abord, puis avec réponse si elle est prête.
+// `wait_for_one` : attendre au plus l'échéance (jamais en mode suspect) ; sans réponse à temps, voir abandon_pending().
 void pump(bool wait_for_one) {
     dual::DualMailbox box(&g_dual.box);
+    purge_orphans(box);
     while (g_count > 0) {
         Pending& p = g_queue[g_head];
         if (!p.has_slot) {
             finish_front();
             continue;
         }
-        const dual::Slot* s = wait_for_one ? box.wait_response(kSpins) : box.poll_response();
-        if (!s) return;
+        const dual::Slot* s = next_response(box);
+        while (!s && wait_for_one && g_watch.may_wait() && !g_watch.expired(board::cycles(), p.t_posted))
+            s = next_response(box);
+        if (!s) {
+            if (g_watch.expired(board::cycles(), p.t_posted)) abandon_pending();   // aussi sans attente : retard avéré
+            else if (wait_for_one && !g_watch.may_wait()) abandon_pending();
+            return;
+        }
         wait_for_one = false;
+        g_watch.answered();
         const dual::Response& r = s->response;
         DualChain& c = p.chain;
         if (r.frame == p.frame && r.status == 0) {
@@ -74,19 +123,21 @@ void pump(bool wait_for_one) {
         g_dual.hp_collected = g_dual.hp_collected + 1;
         finish_front();
     }
+    publish_watch();
 }
 }  // namespace
 
 void dual_poll() { pump(false); }
 
 void dual_drain() {
-    while (g_count > 0) pump(true);
+    while (g_count > 0) pump(true);   // borné : pump abandonne les demandes au-delà de 300 ms
 }
 
 bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, int count, int animal_class,
                   uint32_t frame, uint32_t preprocess_us, uint32_t detect_us, uint32_t decode_us) {
+    if (g_watch.deadline == 0) g_watch.init(board::core_clock_hz());
     pump(false);
-    while (g_count >= kQueue) pump(true);   // retard du HE : retenir l'image, le tour suivant attendra
+    while (g_count >= kQueue) pump(true);   // retard du HE : au plus 300 ms, puis les demandes sont abandonnées
     Pending& p = g_queue[(g_head + g_count) % kQueue];
     std::memset(&p, 0, sizeof p);
     DualChain& c = p.chain;
@@ -118,8 +169,16 @@ bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, 
         const uint64_t w0 = board::cycles();
         g_dual.hp_stalls = g_dual.hp_stalls + 1;
         --g_count;   // `p` n'est pas encore comptée pour pump : la réponse attendue est celle d'une image plus ancienne
-        while (!(slot = box.try_acquire())) pump(true);
+        // Borné : pump(true) rend la main au plus après 300 ms ; en mode suspect, plus aucune attente.
+        while (!(slot = box.try_acquire())) {
+            if (g_count == 0) break;   // plus rien à attendre (demandes abandonnées)
+            pump(true);
+        }
         ++g_count;
+        if (!slot) {   // HE muet : l'image reste sans espèce, la demande n'est pas publiée
+            g_dual.hp_dropped = g_dual.hp_dropped + 1;
+            return false;
+        }
         const uint32_t waited = us_since(w0, board::cycles());
         if (waited > g_dual.hp_stall_us_max) g_dual.hp_stall_us_max = waited;
     }
