@@ -214,12 +214,25 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=get_image_data")
     endif()
 else()
+    # HE : conversions de l'imagette (droite et miroir) en Helium, identiques à la voie C (notes/2026-12-19-he-helium.md)
+    option(DUAL_HE_FAST_PREPROCESS "HE : conversions de l'imagette en Helium (gather) à la place des boucles octet par octet" ON)
+    set(DUAL_HE_PRE_SOURCES "")
+    set(DUAL_HE_PRE_DEFINES "")
+    if (DUAL_HE_FAST_PREPROCESS)
+        set(DUAL_HE_PRE_SOURCES preprocess_helium.cpp)
+        set(DUAL_HE_PRE_DEFINES DUAL_HE_FAST_PREPROCESS=1)
+        # Miroir Helium : OFF par défaut, il fige le HE dans ethosu_wait sur la carte (cause non trouvée, cycle 95)
+        option(DUAL_HE_MIRROR_MVE "HE : miroir de l'imagette en Helium (bloque le HE sur la carte)" OFF)
+        if (DUAL_HE_MIRROR_MVE)
+            list(APPEND DUAL_HE_PRE_DEFINES DUAL_HE_MIRROR_MVE=1)
+        endif()
+    endif()
     alif_add_runner(pipeline_dual_he
-        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp 
+        SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp ${DUAL_HE_PRE_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00080000
-        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop
-        DEFINES ${DUAL_REJET_DEFINES})
+        INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR}
+        DEFINES ${DUAL_REJET_DEFINES} ${DUAL_HE_PRE_DEFINES})
     set(DUAL_TARGET pipeline_dual_he)
 endif()
 dual_enable(${DUAL_TARGET})

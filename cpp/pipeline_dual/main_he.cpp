@@ -17,6 +17,9 @@ extern "C" {
 #include "dual_shared.hpp"
 #include "image_convert.hpp"
 #include "model_io.hpp"
+#ifdef DUAL_HE_FAST_PREPROCESS
+#include "preprocess_helium.h"
+#endif
 #include "tflm_model.hpp"
 
 #ifndef ACTIVATION_BUF_SZ
@@ -73,6 +76,10 @@ void best_species(const int8_t* codes, int32_t* id, float* score) {
 
 // Codes int8 de l'imagette retournée gauche-droite (même table, lue en sens inverse sur chaque ligne)
 void mirrored_patch_codes(const uint8_t* rgb, int8_t* codes) {
+#ifdef DUAL_HE_MIRROR_MVE   // OFF par défaut : le miroir Helium fige le HE dans ethosu_wait (cycle 95)
+    dualpre::rgb888_mirror_to_codes_mve(rgb, kPatch, g_lut.table, codes);   // Helium, identique à la boucle ci-dessous
+    return;
+#endif
     for (int y = 0; y < kPatch; ++y) {
         const uint8_t* row = rgb + y * kPatch * 3;
         int8_t* out = codes + y * kPatch * 3;
@@ -108,7 +115,11 @@ void serve(dual::Slot* slot, bool classifier_ok) {
             return;
         }
         const uint32_t c1 = DWT->CYCCNT;
+#ifdef DUAL_HE_FAST_PREPROCESS
+        dualpre::rgb888_to_codes_mve(patch, kPatch * kPatch * 3, g_lut.table, input->data.int8);
+#else
         image::rgb888_to_codes(patch, kPatch * kPatch, g_lut, input->data.int8);
+#endif
         if (!g_classifier.invoke()) {
             rsp->status = 1;
             return;
