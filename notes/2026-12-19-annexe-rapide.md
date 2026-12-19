@@ -311,6 +311,115 @@ Seul le 256 en a la marge NPU (22,5 ms de tour). Il faudrait raccourcir la trame
 ce qui réduit aussi le blanking à ≈ 4 ms). À ne tenter que si l'étape 4 montre que le 256 passe REQ-017 (peu probable : 28,8 %
 sur le sous-jeu). Gain maximum : 30 → 36,7 img/s [POSÉ, fiche].
 
+## Cadence caméra (agent 01, lecture du code, PC, cycle 109)
+
+Sources : `external/organisateur/alif_aidge_sdk/third_party/` (`cmsis-alif` = CMSIS Alif, `mlek` = HAL du kit). Chemins abrégés :
+`SENS` = `cmsis-alif/components/Source/MT9M114_Camera_Sensor.c`, `CPI` = `cmsis-alif/Alif_CMSIS/Source/Driver_CPI.c`,
+`RTE` = `cmsis-alif/Device/soc/AE722F80F55D5/rte/RTE_Device.h`, `HAL` = `mlek/camera/source/alif/source/hal_camera_alif.c`,
+`CAM` = `mlek/camera/source/alif/source/camera.c`. Tout est **[CODE]** (lu) sauf mention **[POSÉ]**. Aucune commande carte.
+
+### 1. Cadence programmée
+
+| Valeur | Fichier:ligne | Valeur lue |
+|---|---|---|
+| Configuration d'image retenue | `RTE:727` | `IMAGE_CONFIG 2` = 1280×720 RGB565 (`SENS:177-178`, type CSI 0x22) ; la copie de la couche carte (`Boards/AppKit-e7-aiml/Layers/M55_HP/RTE/...`, ligne 727) dit 1 (RAW8) mais n'est pas celle du build (le tampon brut fait bien 2 octets/pixel) |
+| Liaison CSI-2 | `RTE:716`, `RTE:732` | 320 MHz, 1 voie : ≈ 640 Mb/s ≥ 442 Mb/s utiles (1280×720×16 bits×30) : le lien ne limite pas |
+| PLL | `SENS:329-331` | `pll_divider_m_n` 0x0120, `pll_divider_p` 0x0700 → 24 MHz × 32 / 2 / 8 = 48 MHz |
+| Horloge pixel | `SENS:336` | `cam_sensor_cfg_pixclk` 48 000 000 |
+| Lignes par trame | `SENS:340` | `frame_length_lines` = 1000 |
+| Pixels par ligne | `SENS:341` | `line_length_pck` = 1600 |
+| Fenêtre capteur | `SENS:332-335` | y 124→851, x 4→1291 (1288×728), sortie 1280×720 (`SENS:351-352`) |
+| Cadence cible AE | `SENS:353-355` | `aemode` 0x0C, `max_frame_rate` = `min_frame_rate` = 0x1E00 = 30,0 img/s (Q8.8) |
+| Mode | `HAL:177` (`hal_camera_start`) → `CAM:313-316` | `camera_start(CAMERA_MODE_SNAPSHOT)` → `CPI_CaptureFrame` ; le HAL refuse `CONTINUOUS` (`HAL:130`) |
+
+Temps par trame programmé : 1000 × 1600 / 48 MHz = **33,33 ms (30 img/s)**, ligne de 33,3 µs, partie active 720 lignes ≈ **24 ms**,
+blanking ≈ **9,3 ms**. Le capteur seul n'est donc pas à 12,5 img/s : le cycle mesuré de 79,5 ms (≈ 2,4 trames) vient de ce qui
+l'entoure. Le capteur reste en flux libre : `mt9m114_Start` n'est rappelé qu'à chaque `CaptureFrame` (`CPI:491-496`, pas de
+`Snapshot` dans le pilote capteur : `ops->Snapshot` est nul, donc c'est `Start()` = `START_STREAMING` qui est utilisé) et
+`ops->Stop()` n'est appelé qu'en erreur ou à l'arrêt (`CPI:569`, `CPI:605`).
+
+### 2. Ce qui s'ajoute dans un cycle, en plus de l'exposition
+
+1. **Relance du mode mono-image** (`CAM:288-326`) : `CaptureFrame` refait `StartIPI` (CSI), puis `START_STREAMING` par I2C
+   (`SENS:938-957` : écriture de l'état, écriture de la commande, puis lecture de `COMMAND_REGISTER` en boucle avec
+   `MT9M114_DELAY_mSEC(1)` = `sys_busy_loop_us(1000)` à chaque tour d'attente, `SENS:97`, `SENS:904`). Chaque
+   lecture/écriture I2C coûte de l'ordre de 0,2 à 1 ms et chaque tour d'attente 1 ms **[POSÉ : vitesse du bus I2C non lue]**.
+   Le cycle perd donc ≥ 1 ms (probablement 2 à 5 ms) par image, **avant** que le CPI n'attende le début de trame.
+2. **Attente du début de trame** : le CPI en mode snapshot (`CPI:394-395`) attend le prochain VSYNC du flux libre : entre 0 et
+   33,3 ms perdus, selon l'instant de relance.
+3. **Lecture de la trame** : ≈ 24 ms d'ardoise active (720 lignes de 33,3 µs), puis événement `CAPTURE_STOPPED` (`CAM:113-114`).
+4. **Conversion** : aucune conversion Bayer (RGB565 natif du capteur) ; reste `SCB_CleanInvalidateDCache` (`HAL:211`) puis notre
+   `camres_resize_rgb565` (redimensionnement 1280×720 → entrée, 32,85 ms mesurés, note AGENTS.md cycle 71).
+5. **Ordre dans le code** : `camera_start()` ne repart qu'après le redimensionnement
+   (`cpp/pipeline_dual/double_tampon.cpp:78`, « I1 ») car le tampon brut est unique (1 280×720×2 = 1,84 Mo,
+   `HAL:55-59`). La capture et le redimensionnement sont donc **en série** ; c'est le NPU qui s'exécute en dessous
+   (`npu_hook.c`).
+
+Modèle de cycle **[POSÉ, à confirmer par les compteurs de la carte]** : trame T = 33,33 ms, active 24, blanking 9,33 ;
+redimensionnement R = 32,85. La capture repart à la fin de R, attend le VSYNC suivant (le prochain est à +9,3 ms, trop tôt ;
+le suivant à +42,7), lit 24 ms : cycle = **66,7 ms** (2 trames), ce que supposait le plan. Mesuré : 79,5 ms, soit
+**≈ 12,8 ms de plus**. Deux explications **[POSÉ]** : (a) le relancement I2C + `StartIPI` décale le démarrage au-delà de ces
+42,7 ms et ajoute 3 à 13 ms ; (b) la trame réelle dure ≈ 39,7 ms (25 img/s) parce que le micrologiciel du capteur ajoute du
+blanking (AE `aemode` 0x0C) : 2 × 39,7 = 79,5. Les 416 et 320 donnant 79,8 et 79,4 ms, le cycle est indépendant du NPU
+(59 → 31 ms) et du détecteur ; tous deux sont compatibles avec un nombre entier de trames.
+**Mesures qui tranchent** : lire `dt_attente_us` et `dt_cam_us` (`double_tampon.cpp:96-98`, déjà dans `lire_dual.py`) :
+`attente_us` = durée de l'attente de fin de capture après le NPU ; et une mesure directe de la période des VSYNC
+(compteur DWT dans l'événement `VSYNC_DETECTED`, `CAM:89-90`, option `DEBUG_CPI_EVENTS`).
+
+### 3. Modes plus rapides du MT9M114
+
+Table `SENS:324-470` (une par hauteur de trame) ; **toutes** utilisent le même PLL (48 MHz) et **la même cadence de 30 img/s** :
+
+| Config (`RTE:727`) | Sortie | Fenêtre capteur | `frame_length` × `line_length` | Trame | Remarque |
+|---|---|---|---|---|---|
+| 0, 1, 2 | 1288×728 / 1280×720 | 1288×728 (`SENS:332-335`) | 1000 × 1600 (`SENS:340-341`) | 33,3 ms | **actuel (2)**, sans binning (`AUTO_BINNING_MODE` = 0, `SENS:364`) |
+| 3 | 640×480 | 1288×968 (4→1291, 4→971), `crop` 1280×960 (`SENS:373-393`) | 1006 × 1590 (`SENS:381-382`) | 33,3 ms | réduction ×2 par le scaler du capteur ; **champ vertical plus grand** (4:3) |
+| 4 | 320×240 | idem, `crop` 1280×960, sortie 320×240 (`SENS:413-433`) | 1006 × 1590 | 33,3 ms | ×4 ; 30 img/s |
+| 5 | 320×320 | idem (`SENS:447-`) | 1006 × 1590 | 33,3 ms | ×4 en x, y ; **recadrage non carré** : étirement |
+
+Constat **[CODE]** : aucun mode du pilote ne dépasse 30 img/s ; la lecture capteur est de la pleine fenêtre à ≈ 33 µs la
+ligne, et le scaler (« CPIPE ») réduit la sortie sans accélérer la lecture. Ce qu'une sortie réduite change : l'ardoise
+active passe de 24 ms à 16 ms (480 lignes en 640×480) ou 8 ms (240 lignes), le volume DMA passe de 1,84 Mo à 614 Ko ou
+154 Ko, et surtout le **redimensionnement logiciel** tombe de 32,85 ms à ≈ 11 ms (640×480) ou ≈ 3 ms (320×…) **[POSÉ :
+proportionnel au nombre de pixels bruts, à mesurer]**.
+Aller **au-delà de 30 img/s** demande de raccourcir la trame : `frame_length_lines` (0xC812) et `line_length_pck` (0xC814) plus
+petits, avec `cam_aet_max/min_frame_rate` (0xC88C/E) relevés. Fiche technique **[POSÉ]** : 45 img/s en VGA à 74 MHz de pixel,
+36,7 img/s à 48 MHz avec ≈ 818 lignes (déjà dans l'étape 5). L'horloge de 48 MHz est limitée par les registres 0xC980/0xC982 ;
+la relever n'est pas dans nos tables, donc non sûr.
+
+### 4. Recommandation chiffrée (cycle caméra < 40 ms)
+
+Objectif : que la caméra cesse d'être sur le chemin critique (cycle ≤ 33,3 ms = une trame).
+
+| Option | Changement (sans modifier le SDK) | Cycle caméra attendu | 416 | 320 |
+|---|---|---|---|---|
+| **A (recommandée)** | `IMAGE_CONFIG` 3 (640×480) : `--wrap` de `get_image_data` sur 640×480 (`camera_wrap.c`/`camera_resize.cpp` paramétrés par `CIMAGE_X/Y`) ; définir `RTE_MT9M114_CAMERA_SENSOR_MIPI_IMAGE_CONFIG=3` par un RTE_Device local au projet | R ≈ 11 ms ≤ blanking 17,4 ms (1006 lignes − 480) : la capture repart dans la fenêtre morte, cycle ≈ **33,3 ms** [POSÉ] | tour limité par le NPU : ≈ max(59 + autres, 33) → **≈ 62 ms ≈ 16 img/s** [POSÉ] | NPU 31 ms : **≈ 34–36 ms ≈ 28 img/s** [POSÉ] |
+| B | A + second tampon brut (614 Ko, copie locale de `hal_camera_alif.c`) pour lancer la capture avant le redimensionnement | capture entièrement sous le NPU : tour = max(NPU + travail CPU, 33,3) | ≈ 60 ms | ≈ 33–34 ms ≈ 30 img/s |
+| C | Étape 2 de la note (320×240/320×320 depuis la fenêtre) | ≈ 33 ms | sans objet (< 416) | idem A (R ≈ 3 ms) |
+| D | trame plus courte (frame_length ≈ 818) | ≈ 27 ms | idem A | ≈ 27 ms (36,7 img/s si NPU ≤ 27 ms) |
+
+Gain attendu **[POSÉ]** : 416 : 79,8 → ≈ 62 ms (+ 28 %) ; 320 : 79,4 → ≈ 35 ms (+ 125 %, ≈ 28 img/s). Le gain en 416 est borné par le
+NPU (59 ms), pas par la caméra.
+Risques :
+- **Champ de vue** : 640×480 prend 1280×960 au capteur (vue 4:3 plus haute, même largeur que 1280×720 : le champ horizontal
+  est identique, le vertical s'agrandit). La résolution en pixels bruts tombe de 1280 à 640 de large : un animal de 24 px
+  en 416 vient d'un objet de ≈ 74 px en 1280 contre 37 px en 640 : le sous-échantillonnage du capteur doit être évalué sur
+  PC (agent 03) comme dans l'étape 2 (box/Lanczos sur les 150 images).
+- **Nuit** : l'AE (`aemode` 0x0C, `max_frame_rate` = `min_frame_rate`) ne peut pas allonger la trame : l'exposition est
+  bornée à ≈ `frame_length` lignes (≈ 33 ms) ; la réduction de la trame (option D) la réduirait encore. Le gain analogique
+  (`CPI_CAMERA_SENSOR_GAIN`, `CAM:318`) compense au prix du bruit. **[POSÉ]**
+- **Modèle de couleur** : la configuration 3 a un type CSI 0x22 (RGB565) comme l'actuelle ; le code `camera_wrap.c` impose
+  `CIMAGE_USE_RGB565` (`#error` sinon) : à vérifier au build.
+- **I2C** : le surcoût de `START_STREAMING` par image (point 2.1) n'est pas supprimé par A ; il ne le serait que par un mode
+  `CONTINUOUS` (le HAL le refuse) ou un `Snapshot` dans le pilote : ce serait un correctif du SDK (hors périmètre).
+
+### Mesures à faire sur la carte (agent 01, ~1 h, une fois la décision prise)
+
+1. Sur la v6.2 actuelle (aucun flash) : `lire_dual.py --n 40` : relever `dt_attente_us`, `dt_cam_us`, `redim_cam_ms` ; mesurer la
+   période des VSYNC (compteur DWT dans `CAM:89`) pour décider entre les explications (a) et (b) du point 2.
+2. Mesurer le temps d'un `camera_start()` (`CPI_CaptureFrame` jusqu'au retour) pour chiffrer l'I2C de `START_STREAMING`.
+3. Construire l'option A (640×480) avec `-DDUAL_DETECTOR=320` et `416`, rejouer 48 images (`replay_chain.py`) et mesurer le tour.
+
 ## 5. Recommandation
 
 | Configuration | Détecteur | Prérequis | Cadence attendue | Rappel (Missouri / 24–48 px sous-jeu) |
