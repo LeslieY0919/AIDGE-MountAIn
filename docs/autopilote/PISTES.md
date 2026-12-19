@@ -57,12 +57,12 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ⚪ non commencée | 02 | – |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
-| 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🟡 en validation carte | 03 | – |
+| 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | – |
 | 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
 | 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
 | 47 | 4 registres AE/AWB manquants pour capteur réduit (prospection 3) | ⚪ non commencée | 02 | – |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
-| 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | 🟡 en validation carte | 02 | – |
+| 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | 🟡 adoption partielle en cours (miroir MVE fige le HE) | 02 | `exp/he-helium` |
 
 ---
 
@@ -918,7 +918,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Source.* `notes/2026-12-19-prospection-3.md` § 2 (MatMul et Rescale), § 4 tableau pistes 2 et 5.
 
-*État.* **En validation carte**. Vela 5.1 : 101,24 ms → estimation PC après passe L1+L2 : **86,92 ms** (−14,3 ms).
+*État.* **Mise de côté**. Vela 5.1 : 101,24 ms → estimation PC après passe L1+L2 : **86,92 ms** (−14,3 ms). Sur la carte, branche `exp/passe-rescale` (commit `da760992`) : `npu_ms` **106** contre 105 pour la référence — **aucun gain mesuré**. Diagnostic sans carte : modèle embarqué correct, configuration Vela identique (`ethos-u55-256`, `Shared_Sram`). Hypothèse restante : sur le NPU réel, une passe TABLE coûte autant qu'une passe RESCALE. Le profilage PMU n'a pas été fait (coût jugé trop élevé avant le gel).
 
 ---
 
@@ -995,6 +995,28 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *État.* Simulation PC en cours. *Agent / branche.* 03 ; `exp/capteur-reduit-sim`.
 
 *Verdict (2026-12-19, SIMULÉ).* La simulation sur PC n'a donné aucun rappel exploitable (`exp/capteur-reduit-sim`). Une fois le double tampon fait (piste 40), son gain sur le tour tombe à environ 0, car il porte sur les mêmes ~33 ms de capture. Il ne garde qu'un intérêt mémoire (1,3 Mo de SRAM0, second tampon d'écran) et rend la « trame fraîche » (piste 43) sans risque de marge.
+
+---
+
+## 49. Prétraitement Helium côté HE (P3)
+
+*Question.* Le prétraitement Helium côté HE (`rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`) peut-il remplacer la voie C (`rgb888_mirror_to_codes`) et faire gagner −9 à −10 ms sur `classify_us` ?
+
+*Référence à battre.* v6.1 : `classify_us` 86,65 ms (moyenne sur rejeu 48), HE miroir C.
+
+*Gain visé [POSÉ].* **−9 à −10 ms** sur `classify_us` (→ ~77–78 ms).
+
+*Essai.* Branche `exp/he-helium` (commit `da1228b7`) : implémentation MVE du miroir + conversion en codes int8 dans `cpp/dual_mailbox/he_fast_preprocess.cpp`, activée par `DUAL_HE_FAST_PREPROCESS=ON`.
+
+*Mesure de décision.* `classify_us` sur la carte (moyenne sur 48 images) ; rejeu 48 : 58/58 décisions et espèces identiques ; pas de figeage du HE.
+
+*Résultat (MESURÉ, cycle 99).* Sans le miroir MVE (conversion seule) : `classify_us` passe de **86,65 à 82,85 ms** (−3,8 ms, 58/58 identique). **Avec le miroir MVE** : le HE fige dans `ethosu_wait` sur la carte (cause inconnue, pas de faute NPU signalée). Le miroir MVE est donc désactivé.
+
+*État.* **Adoption partielle en cours** : option `DUAL_HE_MIRROR_MVE` OFF par défaut (conversion Helium seule conservée, gain −3,8 ms), miroir MVE mis de côté. Prochaine étape : adopter la conversion Helium seule, puis décider du miroir (investigation `ethosu_wait` ou fallback sur voie C pour le miroir seulement).
+
+*Agent / branche.* 02 ; `exp/he-helium`.
+
+*Source.* `notes/2026-12-19-audit-he-mailbox.md` (R2, diagnostic démarrage HE) ; commit `da1228b7`.
 
 ---
 
