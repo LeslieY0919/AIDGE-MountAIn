@@ -70,11 +70,10 @@ SETOOLS avec la carte.
       séparable Helium, `artifacts/firmware/bicoeur-512-fond12-v3-redim-2026-12-19/`. Redimensionnement 45,5 → 32,85 ms,
       capture 49 → 34 ms, tour 183 → 169,6 ms (5,82 img/s), `hp_stalls`/`hp_dropped` 0. Identique à l'octet à l'ancien
       code ; rejeu 48 : 58/58 décisions et espèces, codes 54/58 (inchangé). Remplace la v2 comme défaut.
-- [ ] Suite du chemin chaud HP (audit `notes/2026-12-19-audit-chemin-hp.md`, gains [POSÉ], pistes 33 à 36) : prétraitement
-      Helium + image RGB en DTCM (en cours, `exp/helium-pretraitement`), affichage Helium (~−13 ms), recadrage des
-      imagettes (~−17 ms avec 5 animaux), capture continue (rétrogradée, ~1 ms). Vela A3/A6 (piste 37, en cours).
-- [ ] Robustesse (piste 38, REQ-035) : une erreur caméra ou d'inférence arrête le HP définitivement ; CLAUDE.md §5
-      prévoit Défaut → Démarrage après 2 s. À réaliser et mesurer.
+- [x] **Nouvelle référence carte v4 (2026-12-19, MESURÉ, branche `exp/helium-pretraitement`)** : prétraitement Helium + image RGB 512 en DTCM, `artifacts/firmware/bicoeur-512-fond12-v4-helium-2026-12-19/`. Tour 164,1 ms (prétraitement 3 ms, NPU 104 ms, affichage 17 ms, capture 34 ms, reste ~4 ms), **6,05 img/s**, `hp_stalls`/`hp_dropped` = 0. Identique à l'octet à la voie C sur la carte (0 octet différent sur 786 432 o pour 5 trames, 3 réelles et 2 injectées) ; rejeu 48 : 58/58 décisions et espèces, codes 54/58 (inchangé). Remplace la v3 comme défaut.
+- [ ] Suite du chemin chaud HP (audit `notes/2026-12-19-audit-boucle-hp.md`, gains [POSÉ], pistes 33 à 36 + nouvelles 39-43) : prétraitement Helium + image RGB en DTCM (en cours, `exp/helium-pretraitement`), affichage sous le NPU (piste 39, `exp/affichage-sous-npu`, en cours agent 01), double tampon RGB + redimensionnement N+1 sous le NPU N (piste 40), affichage Helium (piste 34, ~−13 ms), recadrage des imagettes Helium (piste 35, ~−17 ms avec 5 animaux), recadrage N sous NPU N+1 (piste 41), hachage hors chemin nominal (piste 42), trame fraîche (piste 43), capture continue (piste 36, rétrogradée ~1 ms). Vela 5.2 (piste 37 bis, mesure carte en cours, `exp/vela52`). Vela A3/A6 (piste 37, en cours).
+- [ ] Ordre suivant des pistes de vitesse (audit boucle HP) : **Vela 5.2 (carte) → affichage sous le NPU → double tampon → hachage → recadrage sous le NPU → trame fraîche**.
+- [ ] Robustesse (piste 38, REQ-035) : une erreur caméra ou d'inférence arrête le HP définitivement ; CLAUDE.md §5 prévoit Défaut → Démarrage après 2 s. À réaliser et mesurer.
 
 ### J2 — Petits animaux (agent 03)
 

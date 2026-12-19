@@ -52,6 +52,11 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
 | 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ non commencée | 02 | `exp/reprise-defaut` (non commencée) |
+| 39 | Affichage sous le NPU (audit boucle HP, piste 1) | 🟡 en cours | 01 | `exp/affichage-sous-npu` |
+| 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ⚪ non commencée | 02 | – |
+| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
+| 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ⚪ non commencée | 02 | – |
+| 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
 
 ---
 
@@ -754,6 +759,136 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Essai.* Réinitialiser la caméra ou faire un reset logiciel après N échecs ; provoquer l'erreur (débordement FIFO).
 *Mesure de décision.* Reprise < 2 s, `hp_stalls`/`hp_dropped` et HE resynchronisé (`boot_id`).
 *Valeur concours.* Haute pour la robustesse terrain, aucun coût de cadence. *Agent / branche.* 02 ; `exp/reprise-defaut`.
+
+---
+
+## 39. Affichage sous le NPU (audit boucle HP, piste 1)
+
+*Question.* Le M55 peut-il exécuter l'affichage (conversion RGB888→RGB565, dessin boîtes/espèces, statistiques, console) pendant que le NPU calcule, au lieu de dormir 104 ms dans `ethosu_semaphore_take()` ?
+
+*Référence à battre.* v4 : tour 163,4 ms (prétraitement 3 ms, NPU 104 ms, affichage 17 ms, reste ~4 ms) ; le M55 dort pendant tout le NPU (MESURÉ, audit `notes/2026-12-19-audit-boucle-hp.md`, point 1).
+
+*Gain visé [POSÉ].* **−17 à −19 ms** sur le tour (→ ~145 ms, ~6,9 img/s), sans changer un pixel. `npu_ms` doit rester à 104 ms inchangé (sinon contention bus CPU/NPU).
+
+*Coût.* F (≤ 1 jour, ~40 lignes), aucune mémoire supplémentaire.
+
+*Risque.* Contention bus : NPU accède à SRAM1 et MRAM, blit écrit en SRAM0. Espèces affichées avec un tour de retard de plus quand le HE n'a pas répondu au début du tour.
+
+*Mesure qui valide (carte).* `lire_dual.py` : `loop_ms` ≤ 147, **`npu_ms` = 104 inchangé**, `hp_stalls`/`hp_dropped` = 0 ; rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA.
+
+*Mécanisme.* `ethosu_semaphore_take()` est `weak` dans le pilote (`DRV/ethosu_driver.c:234-250`). Une définition forte dans `cpp/pipeline_dual/` la remplace à l'édition de liens. Elle est appelée **après** le lancement du NPU (`ethosu_wait`, `:560`). Drapeau armé juste avant `invoke()`, puis dans le crochet : `draw_frame()`, `draw_stats()`, console, puis boucle `__WFE()` d'origine. Un seul tampon RGB suffit car `rgb_image` n'est pas modifié pendant le NPU.
+
+*État.* En cours. *Agent / branche.* 01 ; `exp/affichage-sous-npu`.
+
+---
+
+## 40. Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2)
+
+*Question.* Peut-on faire le redimensionnement de l'image N+1 (32,85 ms Helium) pendant que le NPU traite l'image N, avec un double tampon RGB (un en DTCM, un en SRAM0) ?
+
+*Référence à battre.* v4 : tour 163,4 ms ; redimensionnement 32,85 ms fait avant le NPU, dans le chemin nominal.
+
+*Gain visé [POSÉ].* **−33 ms** de plus (→ ~112 ms, ~8,9 img/s). Base : v4 à 163,4 ms, scène vide.
+
+*Coût.* M (2-3 jours). Travail CPU sous le NPU : 50 ms sur 104 ms, marge large.
+
+*Risque.* Tampons de vitesses différentes (DTCM vs SRAM0 *write-through*, quelques ms d'écart [POSÉ]) ; `verif_redim.py` et le point d'arrêt du rejeu (R0 = tampon courant, `main.cpp:248`) à adapter ; contention bus.
+
+*Mesure qui valide (carte).* `loop_ms` ≤ 115, `npu_ms` = 104 inchangé ; `verif_redim.py` : 0 octet d'écart ; rejeu 48 : 58/58 décisions, codes 54/58 ; 0 stall sur 5 animaux (selftest).
+
+*Mécanisme.* Dans le crochet (après l'affichage de la piste 1) : `camera_wait()` vers le tampon de l'image suivante (`hal_camera_set_buffer()` alterne DTCM / SRAM0), puis `camera_start()`. Le tampon courant reste intact pour le recadrage après le NPU. Fragment de liens comme `cpp/pipeline_dual/dual_shared.ld`.
+
+*État.* Non commencée. *Agent.* 02.
+
+---
+
+## 41. Recadrage des imagettes N sous le NPU N+1 (audit, piste 3)
+
+*Question.* Le recadrage des imagettes (23,9 ms pour 5 animaux, MESURÉ v2) peut-il passer sous le NPU de l'image suivante ?
+
+*Référence à battre.* 5 animaux (v2) : recadrage HP 23,9 ms, HE 88 ms, tour 216 ms, `e2e` 320 ms.
+
+*Gain visé [POSÉ].* **−24 ms avec 5 animaux** (tour ~134 → ~112 ms) ; 0 sur scène vide.
+
+*Coût.* M, après la piste 2 (double tampon requis).
+
+*Risque.* `e2e_us` +3 ms (le recadrage part après le prétraitement suivant) ; ordre des tampons à ne pas inverser.
+
+*Mesure qui valide (carte).* selftest 5 animaux : `loop_ms`, `e2e_us` ≤ 335, `hp_crop_us`, espèces identiques à la référence TOSA.
+
+*Mécanisme.* Scinder `dual_publish` : file et décision après le décodage ; recadrage + `box.publish` en tête du crochet suivant, avant que le redimensionnement ne réécrive ce tampon (ordre : recadrage, affichage, redimensionnement = 74 ms sur 104).
+
+*État.* Non commencée. *Agent.* 02.
+
+---
+
+## 42. Hachage des imagettes hors du chemin nominal (audit, piste 4)
+
+*Question.* Le FNV-1a octet par octet sur chaque imagette (côté HP puis côté HE, 5 imagettes de 49 152 o, ~2,5 ms HP + ~6-8 ms HE avec 5 animaux) est-il nécessaire en nominal ?
+
+*Référence à battre.* v4 : `dual_hp_publish.cpp:34-38`, `:139-140` ; `main_he.cpp:106`.
+
+*Gain visé [POSÉ].* **−2,5 ms HP et −6 à −8 ms HE avec 5 animaux** (`e2e_us` −9 ms) ; 0 sur scène vide.
+
+*Coût.* F.
+
+*Risque.* Perte du contrôle d'intégrité HP → HE en nominal (aucune erreur relevée à ce jour).
+
+*Mesure qui valide (carte).* selftest 5 animaux : `hp_crop_us` 23,9 → ~21 ms, HE 88 → ~81 ms.
+
+*Mécanisme.* FNV-1a gardé pour le rejeu et les essais (`g_dual_drain`, option), ou remplacé par une somme Helium.
+
+*État.* Non commencée. *Agent.* 02.
+
+---
+
+## 43. Trame fraîche (latence, pas tour) (audit, piste 5)
+
+*Question.* Peut-on réduire l'âge de la trame traitée (100-133 ms [POSÉ] au démarrage du NPU) en lançant la capture juste avant `invoke()` et en redimensionnant dans le même crochet ?
+
+*Référence à battre.* v4 : trame lancée ~130 ms avant le NPU, finie depuis longtemps (33-66 ms à 30 img/s [POSÉ]).
+
+*Gain visé [POSÉ].* Tour 0 ; **âge de la trame 100-133 → 41-74 ms**.
+
+*Coût.* F après la piste 2.
+
+*Risque.* Marge de 5 ms : un dépassement allonge le tour d'autant ; durée réelle d'une capture instantanée non mesurée.
+
+*Mesure qui valide (carte).* Mesurer d'abord `camera_start` → `image_received` (compteur lu par J-Link) ; puis `loop_ms` inchangé.
+
+*Mécanisme.* Dans le crochet de la piste 2 : lancer la capture juste avant `invoke()` et redimensionner cette trame dans le même crochet (fin au pire à 66 + 33 = 99 ms sur 104).
+
+*État.* Non commencée. *Agent.* 02.
+
+---
+
+## 37 bis. Vela 5.2 (PC, lecture code agent 03)
+
+*Question.* Vela 5.2 change-t-il l'estimation du détecteur 512 (101,24 ms avec Vela 5.1.0) et le format du flux est-il compatible avec notre pilote ?
+
+*Référence à battre.* Vela 5.1.0 : 101,24 ms (NPU 100 %, 60 Rescale 22,8 ms / 22,5 %, 2 MatMul PSA 35,5 ms / 35,1 %). Poids MRAM par défaut.
+
+*Gain visé [POSÉ].* **Estimation PC 71,42 ms** contre 101,24 ms (−29,8 ms, −29 %).
+
+*Constat agent 03 (lecture code).* Le format du flux Vela 5.2 est compatible avec le pilote Ethos-U existant (même interface `ethosu_invoke`).
+
+*Mesure qui valide (carte).* Export détecteur 512 avec Vela 5.2, flash sur HP, mesure `npu_ms` par `lire_dual.py` ou `probe_npu.py`. Rejeu 48 : 58/58 décisions et espèces identiques.
+
+*État.* Mesure sur la carte en cours. *Agent / branche.* 02 ; `exp/vela52`.
+
+---
+
+## Capteur réduit (spécification `notes/2026-12-19-spec-capteur-reduit.md`)
+
+*Question.* Configurer le MT9M114 pour sortir directement 512×288 (au lieu de 1280×720) évite-t-il le redimensionnement Helium ?
+
+*Référence à battre.* v4 : redimensionnement 32,85 ms, capture 34 ms, tour 163,4 ms. SRAM0 : `raw_image` 1 843 200 o.
+
+*Gain visé [POSÉ].* **−28 ms [POSÉ]** sur le tour (sortie capteur 512×288 ≈ capture 6 ms vs 34 ms) ; **1,3 Mo libérés en SRAM0** (second tampon d'écran possible, piste 40).
+
+*Articulation avec la piste 40 (double tampon).* L'audit montre qu'après le double tampon (piste 2), le gain du capteur réduit **sur le tour devient ~0** (le redimensionnement est déjà caché sous le NPU). Il garde son intérêt mémoire (1,3 Mo de SRAM0, second tampon d'écran) et rend la « trame fraîche » (piste 43) sans risque de marge.
+
+*État.* Simulation PC en cours. *Agent / branche.* 03 ; `exp/capteur-reduit-sim`.
 
 ---
 
