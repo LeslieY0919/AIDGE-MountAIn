@@ -152,14 +152,27 @@ const uint32_t g_dual_feed_image_len = ${FEED_BYTES}u;
 constexpr const char* kDualSpeciesNames[] = {@SPECIES_LIST@};
 constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / sizeof kDualSpeciesNames[0]);
 ")
+    # Redimensionnement de la trame caméra (1280 × 720 RGB565 → entrée du détecteur) : get_image_data() du SDK est
+    # remplacée par --wrap (camera_wrap.c → camera_resize.cpp), octet pour octet identique, sans modifier le SDK.
+    option(DUAL_FAST_RESIZE "HP : redimensionnement caméra séparable (Helium) à la place de celui du SDK" ON)
+    set(DUAL_RESIZE_SOURCES "")
+    set(DUAL_RESIZE_INCLUDES "")
+    if (DUAL_FAST_RESIZE)
+        set(DUAL_RESIZE_SOURCES camera_resize.cpp camera_wrap.c)
+        set(DUAL_RESIZE_INCLUDES ${ALIF_SDK}/third_party/mlek/camera/source/alif/include)
+    endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
-                dual_hp_publish.cpp ${DUAL_FEED_SOURCES}
+                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
+                     ${DUAL_RESIZE_INCLUDES}
         DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
     set(DUAL_TARGET pipeline_dual_hp)
+    if (DUAL_FAST_RESIZE)
+        target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=get_image_data")
+    endif()
 else()
     alif_add_runner(pipeline_dual_he
         SOURCES main_he.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp 
