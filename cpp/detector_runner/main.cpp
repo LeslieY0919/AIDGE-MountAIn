@@ -16,6 +16,10 @@
 #include "model_io.hpp"
 #include "model_runner.hpp"
 #include "yolov10_decode.hpp"
+#ifdef DETECTOR_ARENA_SRAM8
+#include "extended_sram.hpp"       // banc E0 : arène dans SRAM8
+#include "platform_drivers.h"     // PD_DBSS_MASK
+#endif
 #ifdef DUAL_PUBLISH
 #include <cstring>
 
@@ -224,6 +228,13 @@ int main() {
         printf("board init failed\n");
         return 1;
     }
+#ifdef DETECTOR_ARENA_SRAM8
+    // SRAM8 est hors tension et hors MPU avec le SDK : à faire avant la première écriture dans l'arène.
+    const uint32_t err_sram = extended_sram::power_on(PD_DBSS_MASK);
+    const int mpu_sram = extended_sram::map_in_mpu();
+    printf("SRAM8 : power_on 0x%x, MPU %d\n", static_cast<unsigned>(err_sram), mpu_sram);
+    if (err_sram != 0 || mpu_sram < 0) return 1;
+#endif
     printf("\nDétecteur YOLOv10 sur %s (coeur %s, %s), entrée %dx%dx3, modèle de %" PRIu32 " octets\n",
            board::name(), ALIF_SUBSYSTEM_NAME, model::kAccelerator, kImg, kImg, g_model_data_len);
 

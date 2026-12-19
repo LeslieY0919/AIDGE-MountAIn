@@ -44,3 +44,19 @@ alif_add_runner(detector_runner
 if (DETECTOR_KEEP_DEBUG)
     keep_debug_enable(detector_runner)
 endif()
+
+# Banc de débit du NPU (annexe « Qualité », E0, notes/2026-12-19-annexe-qualite.md) : bloc mémoire de l'arène,
+# sans toucher au SDK. sram1 = comme le SDK ; sram0 / sram8 = section déplacée par un script d'édition de liens.
+set(DETECTOR_ARENA_BANK "sram1" CACHE STRING "Arène TFLM : sram1 (SDK), sram0 ou sram8")
+if (DETECTOR_ARENA_BANK STREQUAL "sram0")
+    target_link_options(detector_runner BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/arene_sram.ld")
+    set_property(TARGET detector_runner APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/arene_sram.ld)
+elseif (DETECTOR_ARENA_BANK STREQUAL "sram8")
+    include(${CMAKE_CURRENT_LIST_DIR}/../extended_sram/extended_sram.cmake)
+    extended_sram_enable(detector_runner)
+    target_link_options(detector_runner BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/arene_sram8.ld")
+    set_property(TARGET detector_runner APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/arene_sram8.ld)
+    target_compile_definitions(detector_runner PRIVATE DETECTOR_ARENA_SRAM8)
+elseif (NOT DETECTOR_ARENA_BANK STREQUAL "sram1")
+    message(FATAL_ERROR "DETECTOR_ARENA_BANK : sram1, sram0 ou sram8")
+endif()

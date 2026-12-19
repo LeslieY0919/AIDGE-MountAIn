@@ -188,6 +188,58 @@ Chaque étape se mesure d'abord sur PC, puis sur la carte. Les étapes sont dél
 Les étapes E0 et E1 se lancent en parallèle : E0 tranche la faisabilité, E1 le gain. E3 ne commence que si les deux
 passent. E4 et E5 sont indépendantes et facultatives.
 
+### E0 — commandes prêtes (cycle 102, images construites sans la carte)
+
+**Images** [PC, construites, non flashées] : `cpp/detector_runner/`, détecteur 320 (`exports/npu/orch-01-2026-12-19-rapide-sq320-hp-c64`,
+sources dans `exports/npu/qualite-e0-2026-12-19-sq320-generated`, estimation Vela 31,37 ms), arène réservée **1 Mio
+(`-DDETECTOR_ARENA=0x00100000`)** dans les trois, pour 722 592 o occupés. Seule la section `.bss.NoInit.activation_buf_sram`
+du SDK bouge : option CMake `DETECTOR_ARENA_BANK=sram1|sram0|sram8` (`arene_sram.ld`, `arene_sram8.ld` avec
+`INSERT BEFORE .bss.sram0` ; SDK intact). Pour SRAM8, `main.cpp` appelle `extended_sram::power_on(PD_DBSS_MASK)` et
+`map_in_mpu()` avant l'arène. Dossier : `artifacts/firmware/qualite-e0-banc-debit-2026-12-19/` (`.mram.bin` et `.axf`).
+
+| Image | Adresse de l'arène (`readelf -S`, `nm`) | Taille | sha256 (16 premiers) |
+|---|---|---|---|
+| `e0_sram1` (référence) | SRAM1 `0x08000000`, 0x100000 | 1 942 320 o | `2ae94c1807513bd7` |
+| `e0_sram0` | SRAM0 `0x02000000`, 0x100000 (`.bss.sram0` repoussé à `0x02100000`, fin 0x023C88C0 < 0x02400000) | 1 942 320 o | `8f1f37178bf403ef` |
+| `e0_sram8` | SRAM8 `0x63200000`, 0x100000 | 1 942 864 o | `de3fb53351c37aa6` |
+
+Reconstruction : `source scripts/board/env.sh && for b in sram1 sram0 sram8; do cmake -S cpp/detector_runner -B build/e0_$b -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114 -DMODEL_DIR=$PWD/exports/npu/qualite-e0-2026-12-19-sq320-generated -DDETECTOR_ARENA=0x00100000 -DDETECTOR_ARENA_BANK=$b -DALIF_SDK=$PWD/external/organisateur/alif_aidge_sdk && cmake --build build/e0_$b -j8; done`
+
+**Sur la carte** (à lancer par l'agent qui tient la carte ; les trois images sont HP seul ; sauver d'abord l'état de départ) :
+
+```
+source scripts/board/env.sh
+python scripts/board/carte.py statut        # noter les images de départ (copie : build/depart_carte/, cf. cycle 94)
+D=artifacts/firmware/qualite-e0-banc-debit-2026-12-19
+for b in sram1 sram0 sram8; do
+  python scripts/board/carte.py flasher --attendre 900 --hp $D/e0_$b.mram.bin --note "orch/03 E0 banc de débit NPU $b"
+  sleep 20
+  python scripts/board/lire_banc_e0.py --axf $D/e0_$b.axf --n 40 --pause-ms 400 --sortie artifacts/res/qualite-e0-$b.json
+done
+# remettre ensuite HP v6.1 (8b5d0e8e…) et HE (a30ece31…) de artifacts/firmware/bicoeur-512-fond12-v6.1-robustesse-2026-12-19/
+```
+
+Attendus : `npu_ms` ≈ 31 (sram1), `arena_used` 722 592 ; la console de l'image sram8 affiche « SRAM8 : power_on 0x0, MPU n ». Verdict : rapport
+`npu_ms(sram0)/npu_ms(sram1)` ≤ 1,05 plan A ; > 1,3 abandon du 640 ; `sram8/sram1` ≤ 1,5 plan B possible. Enregistrement (MESURÉ, une ligne
+par image) : `python scripts/bench/mesures.py ajouter --sujet qualite-e0-debit-npu --etiquette MESURÉ --titre "Banc E0, détecteur 320, arène SRAM<n>" --m npu_ms=<moyenne> --m arena_used=722592 --m image_sha=<sha> --commande "<la ligne lire_banc_e0.py>"`.
+Note : `lire_banc_e0.py` et le flash des trois images n'ont pas été essayés (carte non touchée) ; le .axf et les symboles, si.
+
+### E1 — commande unique (cycle 102)
+
+```
+cd C:/Dev/AIDGE/AIDGE-MountAIn.agents/03-resolution-et-petits-animaux && source scripts/board/env.sh && bash scripts/detector/qualite_e1.sh
+```
+
+Deux passes (640 puis 512, `exp-det640-2026-12-16` et `exp-resolution-2026-12-16-sq512`, `--camera`, seuils 0,25 0,15, 16 processus),
+JSON `artifacts/res/qualite-e1-ct1006-int8-camera-{640,512}.json`, puis `scripts/detector/qualite_e1_mesures.py` : `mesures.py --etiquette PC`
+(sujet `qualite-e1-int8-640-512`). Les classes de taille sont celles de la référence 416 (mêmes boîtes pour les deux). Relançable : un JSON fini
+est sauté, le cache TOSA reprend le reste. Essai (16 images, 13 retenues) : 640 en 135 s, 512 en 86 s, soit pour 1 006 images environ 2,6 h + 1,7 h
+d'après ce débit [POSÉ, extrapolation ; le cache de l'essai économise un peu].
+
+**Export 544** [PC] : `exports/npu/exp-qualite-2026-12-19-sq544` (mêmes options que le 512), Vela 5.1.0 : **123,71 ms, arène 2 029,8 Kio**, tout sur NPU
+(l'estimation POSÉE était 114 ms et ≈ 2 029 Kio ; l'arène tient, de justesse, dans 2 048 Kio de SRAM1 HP). Reste à mesurer en int8 : `qualite_e1.sh` ne le
+traite pas ; commande : `eval_camera_traps.py --detector exports/npu/exp-qualite-2026-12-19-sq544 --camera --dataset data/datasets/camera_traps/missouri --conf 0.25 0.15 --jobs 16 --out artifacts/res/qualite-e1-ct1006-int8-camera-544.json` (≈ 2 h).
+
 ---
 
 ## 4. Configuration « Qualité » recommandée et gain attendu
