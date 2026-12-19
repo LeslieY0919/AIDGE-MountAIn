@@ -420,6 +420,17 @@ Risques :
 2. Mesurer le temps d'un `camera_start()` (`CPI_CaptureFrame` jusqu'au retour) pour chiffrer l'I2C de `START_STREAMING`.
 3. Construire l'option A (640×480) avec `-DDUAL_DETECTOR=320` et `416`, rejouer 48 images (`replay_chain.py`) et mesurer le tour.
 
+### Option A suspendue ; livrable « Rapide 416 » sur la v6.3 (agent 01, cycle 115, MESURÉ)
+
+- **Option A (capteur VGA) suspendue** : la scène est noire (même la v6.3 en 1280 × 720 lit des trames à 0). Il faut un éclairage au retour de l'utilisateur
+  (`@@HUMAIN`) avant de la rejuger.
+- **Livrable** : `artifacts/firmware/rapide-416-v6.3-2026-12-19/` (HP `ba832e4f…`, HP selftest `b444f07a…`, HE `4c812b8d…` = v6.3 inchangé ; `LISEZMOI.md`).
+- Scène vide : tour **79,75 ms, 12,45 img/s**, stalls et drops 0 (même chiffre que sur la v6.1b). Selftest 4 animaux : tour 94,8 ms, `e2e_us` 187,7 ms
+  (215,7 au plus), HE 66,6 ms, stalls et drops 0.
+- Rejeu 48 : identique à la v6.1b (58/58 espèces et logits) ; contre la référence TOSA 416 : boîtes 58/58, espèces 52/58, logits 0/58. Écart **différent** des
+  4 écarts de recadrage du 512 : la référence est sans miroir, le firmware classe aussi le miroir [POSÉ]. Une référence TOSA avec miroir trancherait.
+- Carte remise sur la v6.3 512.
+
 ## 5. Recommandation
 
 | Configuration | Détecteur | Prérequis | Cadence attendue | Rappel (Missouri / 24–48 px sous-jeu) |
