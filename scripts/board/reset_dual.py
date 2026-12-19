@@ -30,11 +30,13 @@ def main() -> int:
     ap.add_argument("--mode", choices=["propre", "he-seul", "hp-seul"], default="propre")
     ap.add_argument("--pause", type=float, default=3.0, help="secondes entre le reset du HE et celui du HP")
     ap.add_argument("--magic-zero", action="store_true", help="met d'abord g_dual.magic à 0 (firmware d'avant le correctif)")
+    ap.add_argument("--memoire", choices=["512", "640"], default="512",
+                    help="carte mémoire du firmware : 640 = zone partagée à 0x02361000 (-DDUAL_DETECTOR=640), sinon 0x02340000")
     ap.add_argument("--lire", action="store_true", help="lit g_dual juste après (lire_dual.py, 1 lecture), avec --axf")
     ap.add_argument("--axf")
     a = ap.parse_args()
     if a.magic_zero:
-        carte.jlink(HP, JL / "magic_zero_hp.jlink", quoi="reset_dual : magic = 0")
+        carte.jlink(HP, JL / ("magic_zero_hp_640.jlink" if a.memoire == "640" else "magic_zero_hp.jlink"), quoi="reset_dual : magic = 0")
     if a.mode != "hp-seul":   # « hp-seul » : le HE n'est pas touché (cas R1 de l'audit du cycle 82)
         carte.jlink(HE, JL / "reset_go.jlink", quoi=f"reset_dual ({a.mode}) : reset HE")
     if a.mode == "he-seul":

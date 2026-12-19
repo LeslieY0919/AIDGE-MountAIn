@@ -56,7 +56,7 @@ def sorties_nommees(tableaux, taille, echelles=None):
     return nommees
 
 
-def ajouter_sondes(onnx_path, sondes, destination):
+def ajouter_sondes(onnx_path, sondes, destination, garde=True):
     """Copie de l'ONNX où les tenseurs ``sondes`` sont aussi des sorties, pour les relire sur la carte
     (scripts/board/probe_npu.py).
 
@@ -73,7 +73,7 @@ def ajouter_sondes(onnx_path, sondes, destination):
         if nom not in connus:
             raise SystemExit(f"--taps : pas de tenseur « {nom} » dans {onnx_path}")
         forme = [d.dim_value for d in connus[nom].type.tensor_type.shape.dim]
-        if forme[1] in (CANAUX_BOITES, CANAUX_CLASSES):
+        if garde and forme[1] in (CANAUX_BOITES, CANAUX_CLASSES):
             raise SystemExit(f"--taps : « {nom} » a autant de canaux qu'une sortie du détecteur")
         sortie = f"sonde{nom}"
         modele.graph.node.append(helper.make_node("MaxPool", [nom], [sortie], name=sortie, kernel_shape=[1, 1],
@@ -120,6 +120,9 @@ def main():
     ap.add_argument("--eval-frames", type=Path,
                     help="évalue sur les images de ce fichier (frames_test.jsonl de fetch_test_frames.py) plutôt que "
                          "sur celles du jeu qui n'ont pas servi à la calibration")
+    ap.add_argument("--calib-grands", type=int, default=0,
+                    help="remplace ce nombre d'images de calibration par des grands plans (animal >= 60 %% du carré "
+                         "central), pris à intervalles réguliers (annexe Qualité, cycle 114)")
     ap.add_argument("--scale-images", type=int, default=16,
                     help="images de calibration servant à ajuster les échelles de sortie")
     ap.add_argument("--conf", type=float, default=post["conf_threshold"])
@@ -136,6 +139,10 @@ def main():
     ap.add_argument("--taps", nargs="+", default=[], metavar="TENSEUR",
                     help="tenseurs internes de l'ONNX ajoutés aux sorties, pour comparer couche par couche le NPU "
                          "au modèle de référence TOSA (scripts/board/probe_npu.py)")
+    ap.add_argument("--taps-sans-garde", action="store_true",
+                    help="permet une sonde de 64 ou 3 canaux (têtes de la branche classes) pour un diagnostic sur PC "
+                         "avec scripts/detector/diag_sondes_psa.py ; le rapport d'évaluation de l'export est alors "
+                         "faussé (la sonde est prise pour une sortie du détecteur) : ne pas flasher cet export")
     ap.add_argument("--probe-image", type=Path,
                     help="image RGB888 brute à la taille d'entrée (selftest_<taille>.rgb de sdk_eval_chain.py) : "
                          "écrit dans probe_reference.npz toutes les sorties du modèle de référence TOSA")
@@ -150,13 +157,24 @@ def main():
     out = args.out or paths.EXPORT_NPU / f"sdk_{args.onnx.stem}_{args.target}_eval"
     source = args.onnx
     if args.taps:
-        args.onnx = ajouter_sondes(source, args.taps, out / "sondes.onnx")
+        args.onnx = ajouter_sondes(source, args.taps, out / "sondes.onnx", garde=not args.taps_sans_garde)
 
     journal = [json.loads(l) for l in (args.dataset / "journal.jsonl").read_text(encoding="utf-8").splitlines()]
     images = sorted((e for e in journal if e.get("image_entiere")), key=lambda e: e["image_entiere"])
     # Une image sur k pour la calibration, prises à intervalles réguliers : toutes les espèces y sont
     pas = max(2, len(images) // args.calib)
     calibration = images[::pas][:args.calib]
+    if args.calib_grands:
+        from PIL import Image as _Image
+
+        def _fraction(e):
+            b, (w, h) = e["boite_entiere"], _Image.open(args.dataset / e["image_entiere"]).size
+            return max(b[2] - b[0], b[3] - b[1]) / min(w, h)
+
+        grands = [e for e in images if e not in calibration and _fraction(e) >= 0.6]
+        k = min(args.calib_grands, len(grands))
+        grands = [grands[i * len(grands) // k] for i in range(k)]
+        calibration = calibration[:args.calib - k] + grands
     if args.eval_frames:
         evaluation = [json.loads(l) for l in args.eval_frames.read_text(encoding="utf-8").splitlines()]
     else:

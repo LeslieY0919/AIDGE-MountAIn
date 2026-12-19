@@ -238,6 +238,59 @@ Détecteur 320 (arène 1 Mio, 722 592 o occupés), 40 lectures J-Link par image 
 - Résolution de `npu_ms` : 1 ms ; sur 31 ms, le rapport SRAM0/SRAM1 est 1,00 ± 0,03.
 - **Verdict E3** : plan A (arène en SRAM0) validé, rapport ≤ 1,05. Plan B (SRAM8) abandonné : 8,8 ≫ 1,5. Le 640 (arène 3,4 Mio) ne tient que dans SRAM0 (4 Mio) sans perte de débit mesurée ; SRAM1 (2,5 Mio) est trop petit. Reste : confirmer à 3,4 Mio que la zone partagée HP/HE et les autres sections tiennent dans SRAM0 (155 Kio + zone partagée à déplacer, cf. §3). Carte remise sur la v6.1b (HP `8b5d0e8e78e55a8b`, HE `fd378a5796f99470`, relus par `carte.py statut`).
 
+### E3 — build prêt (cycle 105, branche `exp/qualite-640`, PC seulement, carte non touchée)
+
+**Images** [PC, construites, non flashées] : `artifacts/firmware/qualite-640-fond12-e3-2026-12-19/` (`.mram.bin` et `.axf`).
+
+| Image | sha256 (16 premiers) | Taille | MRAM |
+|---|---|---|---|
+| HP 640 | `aff1a509dac03ece` | 2 109 312 o | `0x80008000` à `0x8020B400`, sous la limite `0x80300000` (reste ≈ 0,87 Mio) : le HE n'a pas à bouger |
+| HE 640 | `eceda99331ff06d5` | 838 064 o | `0x80300000`, inchangé |
+
+Le HE 640 a **son propre sha** : le modèle et la taille sont ceux du HE v6.1b (`fd378a57…`, 838 064 o), seule l'adresse de la zone partagée change. **Sans option, le build redonne à l'octet** le HP `8b5d0e8e78e55a8b` (2 030 528 o) et le HE `fd378a5796f99470` (838 064 o) de la v6.1b (reconstruits ce cycle, `sha256sum` identiques). `dual_mem_check.py --hp … --he …` : **OK** (aucun recouvrement) ; il n'a pas eu besoin d'adaptation. `python scripts/dev/verifier.py --rapide` : vert.
+
+**Carte mémoire** (relevée par `readelf -S`) :
+
+| Bloc | Contenu | Adresse, taille | Occupé |
+|---|---|---|---|
+| SRAM0 | arène HP 640 (`.bss.arene_640`, `ACTIVATION_BUF_SZ 0x361000`) | `0x02000000`, 3 542 016 o (Vela : 3 539 200 o) | 99,9 % de l'arène |
+| SRAM0 | zone partagée HP/HE (`.bss.dual_shared`, `dual_shared_640.ld`), **déplacée** dans les deux images | `0x02361000`, 492 192 o, fin `0x023D92A0` | 8 Kio libres jusqu'à `0x023E0000` ; région HE SRAM0 : `0x023E0000`, 128 Kio (vide) |
+| SRAM1 (HP) | RVB 640² du HAL + LCD (`.bss.qualite_sram1`) | `0x08000000`, 2 062 528 o sur 2 097 152 | marge 34 624 o (la note avait compté 98 Kio : l'en-tête TIFF et l'alignement en prennent une partie) |
+| SRAM1 (HE) | arène HE | `0x08200000`, 512 Kio | inchangé |
+| SRAM8 | trame caméra brute (`.bss.qualite_sram8`, `extended_sram`) | `0x63200000`, 1 843 200 o sur 2 097 152 | |
+| DTCM HP | libre de tampon B (double tampon coupé) | | |
+
+Options CMake (HP et HE : `-DDUAL_DETECTOR=640`) : arène, scripts `cpp/pipeline_dual/qualite640.ld` et `dual_shared_640.ld`, région SRAM0 du HP raccourcie à `0x361000` et celle du HE à `0x023E0000` (`dual.cmake`), `-DDUAL_DOUBLE_TAMPON` à OFF par défaut, `extended_sram` activé et `DETECTOR_RAW_SRAM8` (`cpp/detector_runner/main.cpp` met SRAM8 sous tension et dans la MPU avant `camera_init`). Détecteur : `exp-det640-2026-12-16-generated` (export 640 de E1 : `--rescale-maxpool --silu-table`, plancher 8, `--cls-range 16`, 64 images de calibration), réutilisé, pas régénéré.
+
+**Reconstruction** : `source scripts/board/env.sh && for c in HP HE; do l=$(echo $c | tr A-Z a-z); cmake -S cpp/pipeline_dual -B build/q640_$l -G Ninja -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114 -DALIF_SDK=$PWD/external/organisateur/alif_aidge_sdk -DALIF_SUBSYSTEM=$c -DDUAL_DETECTOR=640 && cmake --build build/q640_$l -j8; done` (≈ 3 min de configuration et ≈ 10 min de compilation par image).
+
+**Risques à lever sur la carte** (rien n'est testé) :
+- Le CPI (DMA de la caméra) écrit en SRAM8 (`0x63200000`), hors de SRAM0/1 : si la trame reste noire ou l'image fige, c'est la première hypothèse. Repli : trame en SRAM0 n'est pas possible (pas de place) ; l'alternative est de raccourcir l'arène (réexport).
+- `power_on(PD_DBSS_MASK)` est appelé après `board::init()` et en plus de `keep_debug` (`__wrap_SERVICES_set_run_cfg`) : à vérifier que les deux se composent (le profil d'exécution ne doit pas couper SRAM8 ensuite).
+- Le redimensionnement lit la trame en SRAM8 : +5 à 10 ms [POSÉ].
+- Scripts J-Link à adresse fixe : `scripts/board/jlink/magic_zero_hp.jlink` vise `0x02340000` (carte du 512) ; `g_dual` est ici à `0x02361000`. `lire_dual.py`, `replay_chain.py` et `reset_dual.py` passent par les symboles de l'`.axf` (à confirmer pour `reset_dual.py`).
+- Rejeu : `replay_chain.py` écrit l'image de test « à la place de celle de la caméra » : le tampon RVB 640² n'est plus en SRAM0 ; ses symboles restent ceux de l'`.axf`.
+
+**Commandes carte prêtes** (à lancer par l'agent qui tient la carte ; sauver d'abord l'état par `carte.py statut`) :
+
+```
+source scripts/board/env.sh
+D=artifacts/firmware/qualite-640-fond12-e3-2026-12-19
+python scripts/board/carte.py flasher --attendre 900 --hp $D/pipeline_dual_hp.mram.bin --he $D/pipeline_dual_he.mram.bin@0x80300000 --note "exp qualite E3, 640 + fond12"
+sleep 20
+python scripts/board/lire_dual.py --n 40 --axf $D/pipeline_dual_hp.axf        # tour, npu_ms, hp_stalls, hp_dropped ; 0 animal puis selftest 5 animaux (e2e_us)
+python scripts/board/replay_chain.py --build build/q640_hp --axf pipeline_dual_hp.axf --reference <référence TOSA 640 + fond12>
+# remise : v6.1b (HP 8b5d0e8e… + HE fd378a57…, artifacts/firmware/bicoeur-512-fond12-v6.1b-2026-12-19/, HE @0x80300000), puis carte.py statut
+```
+
+(les options exactes de `lire_dual.py` et du rejeu : `--help`, ou celles des cycles 93 à 102 dans AGENTS.md.) Attendus (annexe, E3) : `npu_ms` ≤ 230, tour ≤ 350 ms, `hp_stalls` = `hp_dropped` = 0, rejeu identique à la référence 640. Estimation Vela du détecteur : 195,15 ms.
+
+**Référence TOSA 640 + fond12 : non produite** (la chaîne int8 TOSA coûte ≈ 21 s par image en 416 sur `_c104`, davantage en 640, et le PC est pris par E1). Commande, à lancer en tâche de fond (≈ 20 à 30 min pour 50 images, à confirmer ; la règle du rejet du fond à marge −8 s'applique ensuite comme dans `artifacts/res/ref_tosa_fond12_m8_416_c104.json`, dont la ligne `rejet` donne le format) :
+
+```
+cd C:/Dev/AIDGE/AIDGE-MountAIn.agents/03-resolution-et-petits-animaux && source scripts/board/env.sh && python scripts/npu/sdk_eval_chain.py --detector exports/npu/exp-det640-2026-12-16 --classifier exports/npu/fond12-2026-12-16-he --dataset data/datasets/inat/faune --max-per-class 5 --jobs 8 --out artifacts/res/ref_tosa_fond12_640_c105.json
+```
+
 ### E1 — commande unique (cycle 102)
 
 ```
@@ -253,6 +306,63 @@ d'après ce débit [POSÉ, extrapolation ; le cache de l'essai économise un peu
 **Export 544** [PC] : `exports/npu/exp-qualite-2026-12-19-sq544` (mêmes options que le 512), Vela 5.1.0 : **123,71 ms, arène 2 029,8 Kio**, tout sur NPU
 (l'estimation POSÉE était 114 ms et ≈ 2 029 Kio ; l'arène tient, de justesse, dans 2 048 Kio de SRAM1 HP). Reste à mesurer en int8 : `qualite_e1.sh` ne le
 traite pas ; commande : `eval_camera_traps.py --detector exports/npu/exp-qualite-2026-12-19-sq544 --camera --dataset data/datasets/camera_traps/missouri --conf 0.25 0.15 --jobs 16 --out artifacts/res/qualite-e1-ct1006-int8-camera-544.json` (≈ 2 h).
+
+### E1 — verdict (cycle 110, [PC])
+
+Int8 TOSA, Missouri 1 006 images, réduction caméra (`qualite_e1.sh`, enregistré : `artifacts/mesures/20261219-195319-qualite-e1-int8-640-512.json`) :
+
+| | 512 | 640 | Écart |
+|---|---|---|---|
+| Animaux retrouvés, seuil 0,25 | 549/685 | 550/685 | +1 |
+| 24–48 px, seuil 0,25 | 63/97 | 66/97 | +3 |
+| Images vides signalées, seuil 0,25 | 81/329 | 67/329 | −14 |
+| Animaux retrouvés, seuil 0,15 | 561/685 | 570/685 | +9 |
+| 24–48 px, seuil 0,15 | 64/97 | 69/97 | +5 |
+| Images vides signalées, seuil 0,15 | 112/329 | 91/329 | −21 |
+
+**E1 passe** : le 640 retrouve un peu plus de petits animaux et signale moins d'images vides ; le gain global de rappel est faible à 0,25 (+1).
+Mise en garde : sur les **48 images iNat** du rejeu (animaux grands, 50 à 400 px), la référence TOSA 640 retrouve **39/48 animaux (0,8125) contre 43/48 (0,8958) en 416**, chaîne complète 0,6875 contre 0,7917 ([PC], `artifacts/mesures/20261219-201125-annexe-qualite.json`). Cinq animaux sont perdus (aucune détection) : blaireau 350 px, sanglier 409 px, écureuil 74 px, marmotte 85 px, et un lièvre à IoU 0,1 ; un écureuil est gagné. Les grands animaux en gros plan sont donc le point faible du 640 : à garder en tête avant de conclure (le rejeu carte comparera au 640, pas au 416).
+
+### E3 — commandes prêtes (cycle 110, PC, rien n'a été lancé sur la carte)
+
+**Images** (construites, `dual_mem_check.py` OK pour les deux paires) :
+
+| Variante | HP (sha256, taille) | HE (sha256, taille, adresse) | Dossier |
+|---|---|---|---|
+| 640 sans option | `aff1a509dac03ece`, 2 109 312 o | `eceda99331ff06d5`, 838 064 o, `0x80300000` | `artifacts/firmware/qualite-640-fond12-e3-2026-12-19/` |
+| 640 selftest (5 animaux) | `d69f4149464cd363`, 3 338 128 o | `f69dc377d41510d4`, 838 064 o, **`0x80370000`** | `artifacts/firmware/qualite-640-fond12-e3-selftest-2026-12-19/` |
+
+Le selftest embarque une trame 640 × 640 (1,2 Mio) dans la MRAM : le HP dépasse sa fenêtre de 0x2F8000, d'où les options CMake `DUAL_HP_MRAM_SIZE`, `DUAL_HE_MRAM_BASE`, `DUAL_HE_MRAM_SIZE` (`dual.cmake`, défauts inchangés : le 640 sans option redonne `aff1a509…` à l'octet). Il se construit par les commandes de « Reconstruction » ci-dessus, avec en plus pour le HP `-DDUAL_SELFTEST_FEED=ON -DDUAL_SELFTEST_IMAGE=$PWD/exports/npu/qualite-640-2026-12-19-selftest640/selftest_640.rgb`, et pour les deux `-DDUAL_HP_MRAM_SIZE=0x368000 -DDUAL_HE_MRAM_BASE=0x80370000 -DDUAL_HE_MRAM_SIZE=0x10F000` (dossiers `build/q640_{hp,he}_st`).
+
+**Référence TOSA 640 + fond12, m = −8** : `artifacts/res/ref_tosa_fond12_m8_640_c109.json` (même format que les `_416_c104`, 54 boîtes, 2 rejetées ; bruts `artifacts/res/_c109/chain_640.json`). Produite par `sdk_eval_chain.py` (50 images, 14 s par image avec 8 processus) puis `scripts/board/ref_rejet_tosa.py` (nouveau : applique « c[fond] − max(c[espèces]) ≥ marge » ; sur `_c104/chain_416.json` il redonne la référence 416 à l'identique).
+
+**Scripts J-Link à adresse fixe** : seul `magic_zero_hp.jlink` (0x02340000) en avait une ; `jlink/magic_zero_hp_640.jlink` (0x02361000) est ajouté et `reset_dual.py --memoire 640 --magic-zero` le choisit (défaut 512, inchangé). `lire_dual.py`, `replay_chain.py`, `r2_*`, `verif_*` lisent les adresses dans l'`.axf` (vérifié : `g_dual` 0x02361000, `rgb_image` 0x08000000, `raw_image` 0x63200000 dans l'`.axf` 640) : passer l'`.axf` 640.
+
+```
+source scripts/board/env.sh
+python scripts/board/carte.py statut                      # noter l'état à rétablir (v6.2 demandée ; v6.3 était dessus à 19:49)
+D=artifacts/firmware/qualite-640-fond12-e3-2026-12-19
+S=artifacts/firmware/qualite-640-fond12-e3-selftest-2026-12-19
+# 1. scène vide
+python scripts/board/carte.py flasher --attendre 900 --hp $D/pipeline_dual_hp.mram.bin --he $D/pipeline_dual_he.mram.bin@0x80300000 --note "exp qualite E3, 640 + fond12"
+sleep 20
+python scripts/board/lire_dual.py --n 40 --pause-ms 400 --axf $D/pipeline_dual_hp.axf --sortie artifacts/res/e3_vide.json     # tour, npu_ms, capture_ms, hp_stalls/dropped
+# 2. selftest 5 animaux (HE à une autre adresse !)
+python scripts/board/carte.py flasher --attendre 900 --hp $S/pipeline_dual_hp.mram.bin --he $S/pipeline_dual_he.mram.bin@0x80370000 --note "exp qualite E3, 640 selftest"
+sleep 20
+python scripts/board/lire_dual.py --n 40 --pause-ms 400 --axf $S/pipeline_dual_hp.axf --sortie artifacts/res/e3_selftest.json  # e2e_us, rtt_us, he_classified
+# 3. rejeu 48 images (firmware 640 sans option reflashé)
+python scripts/board/carte.py flasher --attendre 900 --hp $D/pipeline_dual_hp.mram.bin --he $D/pipeline_dual_he.mram.bin@0x80300000 --note "exp qualite E3, rejeu 640"
+python scripts/board/replay_chain.py --build $D --axf pipeline_dual_hp.axf --dataset data/datasets/inat/faune --detector exports/npu/exp-det640-2026-12-16 --classifier exports/npu/fond12-2026-12-16-he --reference artifacts/res/ref_tosa_fond12_m8_640_c109.json --out artifacts/res/rejeu_640_fond12_e3.json
+# 4. retour à la référence demandée : v6.2 (HE 8d297927…) ; v6.3 si c'est elle que carte.py statut montrait
+R=artifacts/firmware/bicoeur-512-fond12-v6.2-he-helium-2026-12-19
+python scripts/board/carte.py flasher --attendre 900 --hp $R/pipeline_dual_hp.mram.bin --he $R/pipeline_dual_he.mram.bin@0x80300000 --note "retour v6.2"
+python scripts/board/carte.py statut
+```
+
+Le selftest 640 (HE à `0x80370000`) : ne pas mélanger avec un HE à `0x80300000` (le flasher vérifie les recouvrements, mais pas la cohérence avec le lien). Attendus : `npu_ms` ≤ 230, tour ≤ 350 ms, `hp_stalls` = `hp_dropped` = 0 ; selftest : 5 boîtes d'espèces égales à `selftest.json` ; rejeu : décisions et espèces égales à la référence 640 (codes : écarts de recadrage possibles, comme en 512).
+
+**Risque principal : trame caméra en SRAM8 (image noire ou figée)**. Le DMA du CPI écrit en `0x63200000`, mémoire à 160 MHz, sous tension par `power_on` après `board::init()`. Détection (J-Link, sans console) : (1) `lire_dual.py` : si `g_stats.capture_ms` reste ≈ 0 ou si `g_stats` ne change pas entre deux lectures, le HAL n'attend pas de trame ; (2) lire 64 octets de `raw_image` (`0x63200000`) deux fois à 1 s d'intervalle (`JLink` `mem8 0x63200000 64`) : tout à 0, ou identique, = DMA muet ou figé ; (3) relire `rgb_image` (`0x08000000`) : uniformément noir (octets du RVB à 0) alors que `raw_image` est non nul = redimensionnement en défaut ; (4) à l'écran : image noire ou immobile. Si le selftest (étape 2) est bon et la scène vide (étape 1) est noire ou figée, la faute est dans la capture SRAM8, pas dans le NPU ni la zone partagée. Autres risques : `PD_DBSS` composé avec `power_on` (voir plus haut) ; fenêtre MRAM du HP 640 sans selftest : 0x8020B400 sur 0x80300000.
 
 ---
 
@@ -342,3 +452,92 @@ sur 24–48 px (40 → 43), et une chaîne du rejeu plus faible, pour environ +9
 et la perte du double tampon. Si le 640 est tout de même retenu pour d'autres raisons, prendre **0,10** (meilleur
 rappel, chaîne 0,7917, coût HE +2 ms) ; sinon rester en 512 et, au besoin, passer à 0,15 (note
 `2026-12-19-seuil-et-rejet.md`).
+
+## Perte des grands plans — diagnostic (cycle 114, PC, carte non touchée)
+
+**Question** : la référence TOSA 640 + fond12 retrouve 39/48 animaux au rejeu (43/48 en 416 et 512). Vient-elle de l'int8 ou du modèle ?
+
+**Réponse** : de l'int8, mais pas par saturation. Le flottant 640 retrouve 43/48 (comme le 512 ; 416 : 40/48) [PC, `artifacts/res/_c114/flot48_*.json`]. Le TOSA int8 écrase les scores forts de la tête stride 32 (grandes boîtes) : score moyen des animaux retrouvés 0,684 contre 0,857 en flottant (512 : 0,764 ; 544 : 0,838 ; 416 : 0,857 ; `result.json` des exports). Des scores flottants de 0,4 à 0,7, déjà proches du seuil 0,25, passent sous 0,25.
+
+**Les cinq animaux perdus** (`scripts/detector/diag_grands_plans.py`, `artifacts/res/_c114/diag.json`) :
+
+| image | côté | flottant 640 | int8 640 (score max) | verdict |
+|---|---|---|---|---|
+| marmotte 101953828 | 131 px | 0,677, IoU 0,913 | 0,232 | int8 |
+| sanglier 114748118 | 630 px | 0,575, IoU 0,993 | 0,139 | int8 |
+| lièvre 119285170 | 252 px | 0,719, IoU 0,960 | 0,39 mais mauvaise boîte (IoU 0,105 ; bonne boîte à 0,079) | int8 |
+| écureuil 102985110 | 113 px | 0,444 mais boîte trop large (IoU 0,475) | 0,21 | modèle (IoU < 0,5 en flottant) |
+| blaireau 162539383 | 538 px | boîte plein cadre (IoU 0,458) | 0,099 | modèle |
+
+Logit « animal » de stride 32 sur l'ancre (flottant → int8) : 8,74 → 6,80 (marmotte), 8,30 → 6,17 (sanglier), 8,94 → 4,41 (lièvre), 9,16 → 4,91 (renard plein cadre, 640 px). En 512 et 416 les mêmes ancres changent de ±0,3 à 0,6 logit seulement (`diag_512.json`, `diag_416.json`).
+
+**Hypothèses**
+- a. *Saturation des sorties de classe* : **écartée**. Plus fort code de classe sur les neuf images de la référence sous IoU 0,5 : 54 au plus ; pleine échelle 127 (16 logits, pas 0,126). `code_int8_maximal` de l'export : `cls_p32` 79. Rien n'est aux bornes ; la perte est en amont, dans le réseau.
+- b. *Saturation des boîtes (DFL), strides 16 et 32* : **écartée**. Codes de boîte aux bornes : 0 % sur 7 des 9 images, 1,6 % et 3,1 % sur deux ancres de stride 32 ; écart moyen flottant/int8 de 0,07 à 0,75 sur les 64 valeurs DFL ; quand le score passe, l'IoU de la boîte int8 est de 0,83 à 0,98 (marmotte 0,897, sanglier 0,984).
+- c. *Calibration sans grand plan* : **écartée**. 14 des 64 images de calibration ont un animal ≥ 60 % du carré central (médiane 0,42 contre 0,48 pour le banc de test). Variantes exportées (`exports/npu/qualite-640-2026-12-19-*`, mêmes options que `exp-det640-2026-12-16`, seul le point indiqué change) :
+
+| variante | rejeu 48 (retrouvés) | chaîne | score moyen int8 (flottant 0,857) |
+|---|---|---|---|
+| **référence** `exp-det640-2026-12-16` (MSE, 64) | 39/48 | 0,6875 | 0,684 |
+| `max` (écrêtage MAX) | 40/48 | 0,7083 | 0,783 |
+| `calib128` (128 images) | 40/48 | 0,7500 | 0,696 |
+| `kl` | 36/48 | 0,6875 | 0,578 |
+| `aa` | 33/48 | 0,6250 | 0,526 |
+| `grands32` (32 des 64 images remplacées par des grands plans, `--calib-grands`) | non rejoué | – | 0,627 |
+| `grands32max` | non rejoué | – | 0,538 |
+
+**Correction d'export : aucune n'atteint 43/48.** Les variantes sont du bruit de PTQ autour de 36–40 ; aucune n'est adoptable (MAX et calib128 gagnent 1 image sur 48, dans le bruit, et rien n'est mesuré sur Missouri pour elles). Cause plausible non démontrée : l'écrêtage par tenseur d'une activation interne de la branche stride 32 ; trouver le tenseur demanderait des sondes (`--taps`), hors de cette tâche.
+
+**Correction qui marche : abaisser le seuil de l'int8 640** (export inchangé, seule `kConfThreshold` de `model_io.hpp`, 0,25 → 0,10 à 0,15 ; les sorties TOSA sont les mêmes) [PC, `artifacts/res/_c114/chain_base_c*.json`, `ct1006-int8-640-seuils.json`] :
+
+| seuil | rejeu 48 | chaîne | Missouri 1 006 : global | 24–48 px | vides faussement signalées, avant rejet |
+|---|---|---|---|---|---|
+| 0,25 (référence) | 39/48 | 0,6875 | 550/685 | 66/97 | 67/329 |
+| 0,20 | 41/48 | 0,7292 | 561 | 68 | 72 |
+| 0,15 | 41/48 | 0,7292 | 570 | 69 | 91 |
+| 0,10 | 42/48 | 0,7500 | 581 | 71 | 112 |
+| 0,05 | 44/48 | 0,7708 | – | – | – |
+
+Pour mémoire, le 512 int8 à 0,25 : 43/48 au rejeu, Missouri 549 / 63 / 81 ; à 0,15 : 561 / 64 / 112. Le 640 à 0,10 donne donc 581 / 71 pour le même nombre d'images vides (112) que le 512 à 0,15. Le rejet `fond12` m = −8 retire ensuite 67 à 79 % de ces images vides (E2, agent 04) et ne rejette que les 2 mêmes boîtes au rejeu 48 quel que soit le seuil.
+
+**Verdict** : critère « ≥ 43/48 » non atteint par un export ; atteint seulement à 0,05 (44/48), au prix de beaucoup d'images vides. À 0,10 : 42/48 et chaîne 0,75 (contre 0,7917 en 416), le gain 24–48 px du 640 se conserve (71/97 contre 63 pour le 512 à 0,25 et 64 à 0,15). Le 640 reste moins sûr que le 512 au rejeu 48 ; la décision de fusion se pèse sur ce compromis, et le seuil se règle sur la carte au prochain build (HP à regénérer : `kConfThreshold` entre dans l'image, sha différent).
+
+**Modèle flottant** (point 4) : le flottant n'est pas en cause (43/48 à 0,25 comme à 0,15). Variante « 640 + seuil 0,15 » en flottant : 43/48 au rejeu ; Missouri : sous-jeu 150 en section « Leviers », rang 2 (24–48 68 → 71, vides 8 → 14 avant rejet).
+
+**Fichiers** : `scripts/detector/diag_grands_plans.py`, `scripts/detector/rejeu48_flottant.py` (nouveaux) ; `scripts/npu/sdk_eval_detector.py` (option `--calib-grands`, défaut 0 : exports inchangés) ; sorties `artifacts/res/_c114/`, `artifacts/res/ref_tosa_fond12_m8_640_{max,calib128,kl,aa}_c114.json` ; mesures `artifacts/mesures/20261219-213236-qualite-640-{grands-plans,seuil-int8}.json`.
+
+Commande du diagnostic : `source scripts/board/env.sh && python scripts/detector/diag_grands_plans.py --out artifacts/res/_c114/diag.json` (≈ 6 min, TOSA non mis en cache pour les nouveaux exports : 75 s par image).
+
+### Quel tenseur comprime les scores en 640 ? — sondes (cycle 118, PC, carte non touchée)
+
+**Verdict : suspect non trouvé.** L'hypothèse du PSA [POSÉ] n'est pas étayée, et aucun tenseur ne fait décrocher le 640 d'un coup. Aucun levier d'export n'a été essayé (voir plus bas).
+
+**Méthode.** Exports `sdk_eval_detector.py --cls-range 16 --silu-table --rescale-maxpool --taps …` du 640 et du 512 (mêmes options que les exports de référence, 64 images de calibration), puis `scripts/detector/diag_sondes_psa.py` : flottant (onnxruntime, `sondes.onnx`) contre modèle de référence TOSA int8 déquantifié, sur la marmotte (`101953828`) et le renard plein cadre (`12882007`), deux des images perdues en 640 par l'int8. Chaque case : corrélation / erreur relative (‖écart‖/‖flottant‖) / maximum int8 ÷ maximum flottant.
+
+| tenseur (stride 32) | marmotte 640 | renard 640 | marmotte 512 | renard 512 |
+|---|---|---|---|---|
+| sortie PSA + FFN (layers.10 Add_1) | 0.976 / 0.20 / 0.97 | 0.963 / 0.26 / 1.04 | 0.976 / 0.20 / 0.93 | 0.972 / 0.22 / 0.97 |
+| sortie du bloc layers.10 (cv2) | 0.968 / 0.25 / 1.00 | 0.953 / 0.30 / 0.99 | 0.970 / 0.24 / 1.09 | 0.962 / 0.27 / 0.95 |
+| entrée des têtes stride 32 (layers.22) | 0.979 / 0.20 / 0.92 | 0.976 / 0.22 / 0.96 | 0.981 / 0.19 / 0.71 | 0.971 / 0.24 / 0.96 |
+| classes.2.0.0 | 0.979 / 0.18 / 0.96 | 0.972 / 0.21 / 0.86 | 0.981 / 0.17 / 1.00 | 0.965 / 0.23 / 1.02 |
+| classes.2.0.1 | 0.980 / 0.19 / 1.01 | 0.963 / 0.27 / 0.81 | 0.979 / 0.19 / 0.97 | 0.949 / 0.32 / 1.04 |
+| classes.2.1.0 | 0.969 / 0.21 / 0.87 | 0.973 / 0.22 / 0.78 | 0.966 / 0.21 / 0.99 | 0.925 / 0.32 / 1.53 |
+| classes.2.1.1 | 0.964 / 0.26 / 0.83 | 0.975 / 0.24 / 0.74 | 0.939 / 0.33 / 0.97 | 0.841 / 0.55 / 1.41 |
+| cls_p32 (export b) | 0.885 / 0.47 / 0.85 | 0.232 / 1.02 / 0.54 | 0.500 / 0.87 / 0.50 | 0.791 / 0.83 / 0.29 |
+| cls_p32 (export c) | 0.885 / 0.48 / 1.02 | 0.232 / 1.06 / 0.64 | 0.500 / 0.87 / 0.50 | 0.791 / 0.83 / 0.29 |
+(Exports `sondes640b/512b` : Add_1, cv2, layers.22, classes.2.0.0 ; `sondes640c/512c` : les trois têtes de 64 canaux, avec `--taps-sans-garde` ; `cls_p32` est la sortie du modèle. La ligne « export c » a la même corrélation et les mêmes codes que « export b », mais `model_io.json` y donne un pas de sortie de 0,151 au lieu de 0,126 : le rapport des maxima de cette ligne n'est pas à lire. Les pas des sondes de l'export c n'ont pas été recoupés.)
+
+**Ce que montre la table.**
+- **PSA** : la sortie du bloc (`layers.10`, Add_1 et cv2) a la même corrélation et la même erreur en 640 et en 512 (0,95–0,98 et 0,20–0,30 des deux côtés), sans compression du maximum (0,93–1,09). Si l'attention perdait de la précision à 400 positions, elle le montrerait ici : ce n'est pas le cas. **Limite** : l'intérieur de l'attention (MatMul, Softmax) n'est pas sondable : avec une sonde sur ces tenseurs, la quantification d'Aidge s'arrête (`PTQ.cpp:182 childrenSet.size() == 1`, 640 comme 512). Seule la sortie du bloc a été comparée.
+- **Pas de décrochage net** : corrélation de 0,95 à 0,98 à chaque étage de la tête stride 32, en 640 et en 512 ; l'erreur relative monte de 0,18–0,21 (classes.2.0.0) à 0,24–0,26 (classes.2.1.1) en 640, avec la même allure en 512.
+- **Ce qui est propre au 640 sur le renard plein cadre** : le maximum int8 dérive vers le bas, étage après étage, dans la tête de classe : 0,96 (layers.22) → 0,86 → 0,81 → 0,78 → 0,74 (classes.2.1.1 : 130 en flottant, 96 en int8), puis 0,64 sur `cls_p32` (9,2 → 5,9). La marmotte suit la même pente à partir de classes.2.1.0 (0,87 → 0,83). En 512 les maxima des mêmes étages restent entre 0,97 et 1,5 (jamais comprimés).
+- **Saturation** : sur le renard en 640, la sortie de classes.2.1.0 monte à 51 en flottant pour une pleine échelle int8 de ±40 (pas 0,316) : codes à 126 sur 127 et maximum int8 de 39,9. Le 512 n'en est pas là (codes ≤ 38 sur 127). Les valeurs d'une tête qui voit un animal plein cadre en 640 sortent de la plage fixée par la calibration (64 images, 14 grands plans). Piste à vérifier, non démontrée : la marmotte (maximum 25,5 pour ±40, codes ≤ 70) est comprimée sans saturer, donc la saturation n'explique pas tout.
+- Les deux exports du même 640 (`b` et `c`, mêmes options, jeux de sondes différents) ne donnent pas les mêmes pas de sortie : l'ajustement de l'échelle de la PTQ bouge à la moindre modification du graphe, ce qui va dans le sens du « bruit de PTQ » noté au point précédent.
+
+**Pourquoi aucun levier n'a été essayé.** Sans suspect unique, il n'y a pas de nœud à corriger. Les deux leviers du sujet ne s'appliquent pas à un tenseur interne : `resserrer_sorties` ne multiplie le facteur d'échelle que d'un Quantizer de **sortie** (le suivant est la déquantification) ; sur un Quantizer interne, le facteur modifierait aussi l'échelle vue par la couche suivante, dont les poids ne changent pas, donc demanderait une compensation en aval (chirurgie de graphe, pas un levier peu coûteux). Un écrêtage par nœud n'est pas exposé par `export_model`. Écrêtage global MAX et calibration enrichie en grands plans : déjà essayés (40/48 et score moyen 0,63 : section précédente).
+
+**Pistes pour la suite** (aucune essayée) : (1) un écrêtage par nœud sur classes.2.1.0 et 2.1.1 (plage élargie ou calibrée sur les seuls grands plans), à bâtir en amont de la quantification ; (2) élargir la calibration de la seule branche stride 32 ; (3) le seuil de confiance, seul levier chiffré à ce jour (section précédente).
+
+**Fichiers** : `scripts/detector/diag_sondes_psa.py` (nouveau) ; `scripts/npu/sdk_eval_detector.py` (option `--taps-sans-garde`, défaut inactif : exports inchangés) ; sorties `artifacts/res/_c118/` (`diag_sondes_{640,512}{,c}.{json,txt}`, `table.md`), exports de diagnostic `exports/npu/qualite-640-2026-12-19-sondes{640,512}{b,c}` (ne pas flasher : la sonde de 64 canaux fausse le rapport d'évaluation).
+
+Commande : `source scripts/board/env.sh && python scripts/detector/diag_sondes_psa.py --export exports/npu/qualite-640-2026-12-19-sondes640b --taille 640 --images marmotte/101953828 renard/12882007` (≈ 1 min ; les exports demandent ≈ 9 min chacun, `MSYS_NO_PATHCONV=1` sous Git Bash à cause des noms de tenseurs en `/`).

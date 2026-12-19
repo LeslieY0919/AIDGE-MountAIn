@@ -16,7 +16,7 @@
 #include "model_io.hpp"
 #include "model_runner.hpp"
 #include "yolov10_decode.hpp"
-#ifdef DETECTOR_ARENA_SRAM8
+#if defined(DETECTOR_ARENA_SRAM8) || defined(DETECTOR_RAW_SRAM8)
 #include "extended_sram.hpp"       // banc E0 : arène dans SRAM8
 #include "platform_drivers.h"     // PD_DBSS_MASK
 #endif
@@ -228,8 +228,8 @@ int main() {
         printf("board init failed\n");
         return 1;
     }
-#ifdef DETECTOR_ARENA_SRAM8
-    // SRAM8 est hors tension et hors MPU avec le SDK : à faire avant la première écriture dans l'arène.
+#if defined(DETECTOR_ARENA_SRAM8) || defined(DETECTOR_RAW_SRAM8)
+    // (DETECTOR_RAW_SRAM8 : trame caméra brute en SRAM8, qualite640.ld) SRAM8 est hors tension et hors MPU avec le SDK : à faire avant la première écriture dans l'arène.
     const uint32_t err_sram = extended_sram::power_on(PD_DBSS_MASK);
     const int mpu_sram = extended_sram::map_in_mpu();
     printf("SRAM8 : power_on 0x%x, MPU %d\n", static_cast<unsigned>(err_sram), mpu_sram);

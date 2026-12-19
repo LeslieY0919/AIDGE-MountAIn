@@ -32,7 +32,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/dual.cmake)
 # docs/GUIDE_CARTE.md §5. DUAL_DETECTOR=416 et DUAL_CLASSIFIER=ancien redonnent l'image T8 ; -DMODEL_DIR=… prime.
 set(DUAL_DETECTOR "512" CACHE STRING "HP : résolution du détecteur par défaut, 512, 416 ou 320")
 set(DUAL_CLASSIFIER "fond12" CACHE STRING "HE : classifieur par défaut, fond12, fond11, terrain03 ou ancien")
-set_property(CACHE DUAL_DETECTOR PROPERTY STRINGS 512 416 320)
+set_property(CACHE DUAL_DETECTOR PROPERTY STRINGS 512 416 320 640)
 set_property(CACHE DUAL_CLASSIFIER PROPERTY STRINGS fond12 fond11 terrain03 ancien)
 set(DUAL_REJET_MARGE "" CACHE STRING "HE : marge de rejet du fond (c[fond] - max c[espèces] >= marge) ; vide = sans rejet")
 set(DUAL_EXPORTS ${CMAKE_CURRENT_LIST_DIR}/../../exports/npu)
@@ -43,8 +43,11 @@ elseif (DUAL_DETECTOR STREQUAL "416")
 elseif (DUAL_DETECTOR STREQUAL "320")
     # annexe « Rapide » (2026-12-19) : export 320 --cls-range 16 --silu-table --rescale-maxpool
     set(DUAL_HP_DEFAULT ${DUAL_EXPORTS}/orch-01-2026-12-19-rapide-sq320-hp-generated)
+elseif (DUAL_DETECTOR STREQUAL "640")
+    # Annexe Qualité (E3) : carte mémoire de qualite640.ld / dual_shared_640.ld, double tampon coupé (RVB 640² trop gros pour la DTCM)
+    set(DUAL_HP_DEFAULT ${DUAL_EXPORTS}/exp-det640-2026-12-16-generated)
 else()
-    message(FATAL_ERROR "DUAL_DETECTOR = ${DUAL_DETECTOR} : attendu 512, 416 ou 320")
+    message(FATAL_ERROR "DUAL_DETECTOR = ${DUAL_DETECTOR} : attendu 512, 416, 320 ou 640")
 endif()
 if (DUAL_CLASSIFIER STREQUAL "terrain03")
     set(DUAL_HE_DEFAULT ${DUAL_EXPORTS}/exp-detecteur512-bicoeur-2026-12-16-terrain03-he-generated)
@@ -184,7 +187,12 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     option(DUAL_RGB_DTCM "HP : place rgb_image (786 Ko) en DTCM au lieu de SRAM0" OFF)
     # Double tampon RGB : l'image N+1 est redimensionnée sous le NPU de l'image N (double_tampon.cpp, rgb_b_dtcm.ld ;
     # notes/2026-12-19-plan-double-tampon.md). OFF : l'image HP reste la v5 à l'octet.
-    option(DUAL_DOUBLE_TAMPON "HP : second tampon RGB (DTCM), image suivante redimensionnée sous le NPU" ON)
+    if (DUAL_DETECTOR STREQUAL "640")
+        set(DUAL_DT_DEFAUT OFF)
+    else()
+        set(DUAL_DT_DEFAUT ON)
+    endif()
+    option(DUAL_DOUBLE_TAMPON "HP : second tampon RGB (DTCM), image suivante redimensionnée sous le NPU" ${DUAL_DT_DEFAUT})
     set(DUAL_DT_SOURCES "")
     set(DUAL_DT_DEFINES "")
     if (DUAL_DOUBLE_TAMPON)
@@ -194,14 +202,20 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         set(DUAL_DT_SOURCES double_tampon.cpp)
         set(DUAL_DT_DEFINES DUAL_DOUBLE_TAMPON=1)
     endif()
+    set(DUAL_ARENE_HP 0x00200000)
+    set(DUAL_Q640_DEFINES "")
+    if (DUAL_DETECTOR STREQUAL "640")
+        set(DUAL_ARENE_HP 0x00361000)   # 3 542 016 o ≥ 3 539 200 o (Vela : 3 456,25 Kio) ; finit où commence la zone partagée
+        set(DUAL_Q640_DEFINES DETECTOR_RAW_SRAM8)
+    endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
                 dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES}
         MODEL_DIR ${MODEL_DIR}
-        ACTIVATION_BUF_SZ 0x00200000
+        ACTIVATION_BUF_SZ ${DUAL_ARENE_HP}
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES})
+        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     # R6 : NPU calmé avant l'activation de son IRQ (dual_hp_boot.cpp)
     target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")
@@ -215,6 +229,12 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     endif()
     if (DUAL_FAST_RESIZE)
         target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=get_image_data")
+    endif()
+    if (DUAL_DETECTOR STREQUAL "640")
+        include(${CMAKE_CURRENT_LIST_DIR}/../extended_sram/extended_sram.cmake)
+        extended_sram_enable(pipeline_dual_hp)   # déclare SRAM8 (MEMORY) ; main.cpp la met sous tension (DETECTOR_RAW_SRAM8)
+        target_link_options(pipeline_dual_hp BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/qualite640.ld")
+        set_property(TARGET pipeline_dual_hp APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/qualite640.ld)
     endif()
 else()
     # HE : conversions de l'imagette (droite et miroir) en Helium, identiques à la voie C (notes/2026-12-19-he-helium.md)
