@@ -135,6 +135,11 @@ Comparaison 512 / 416 sur le banc (46 images discordantes : 20 gagnées, 26 perd
 | 512 + `terrain03` | 183,1 ms / 5,39 img/s | 216,3 ms (4,58 img/s) / 320 / 331 ms | 87,9 ms | 1 840 800 o | TAB §bi-coeur (11:15) |
 | 512 + `fond11` (marge −16) | 182,7 ms / 5,4 img/s | 216,3 ms / 325 / 333 ms | 88,1 ms | – | AGENTS « fond11 » |
 | 512 + `fond12` (marge −8, **défaut**) | 182,7 ms / 5,4 img/s | 215,6 ms (4,58 img/s) / 320 / 331 ms | 88,05 ms | – | TAB §bicoeur-512-fond12 |
+| **v3 : redimensionnement Helium** | 169,6 ms / 5,82 img/s | – | – | 1 840 800 o | MESURÉ, `artifacts/mesures/20261219-050708-bi-coeur.json` |
+| **v4 : prétraitement Helium** | **164,1 ms / 6,05 img/s** | – | – | 1 840 800 o | MESURÉ, `artifacts/mesures/20261219-050708-bi-coeur.json` |
+| **v5 : affichage sous le NPU** | **145,5 ms / 6,78 img/s** | – | – | 1 840 800 o | MESURÉ, `artifacts/mesures/20261219-075632-bi-coeur.json` |
+| **v6 : double tampon RGB** | **109,9 ms / 9,1 img/s** | – | – | 1 840 800 o | MESURÉ, `artifacts/mesures/20261219-100855-bi-coeur.json`, `…-105911-bi-coeur.json` |
+| **v6.1 : robustesse** | **109,6 ms** ; R6 10/10 resets HP sans faute ; R2 1,23–4,31 s (REQ-035 non tenue) | – | – | 1 840 800 o | MESURÉ, `notes/2026-12-19-audit-he-mailbox.md` |
 
 `hp_stalls` et `hp_dropped` valent 0 sur toutes les lignes pipelinées. Rejeu carte 48 images, `fond12` : 58/58 décisions de rejet identiques à TOSA, 54/58 codes identiques (4 écarts de recadrage), 2 boîtes rejetées des deux côtés (TAB §bicoeur-512-fond12, 17:58).
 Rejeu des 586 images sur la carte (T7, image T8) : rappel 91,47 %, chaîne 77,82 %, espèce 85,07 %, 0 écart (TAB §bi-coeur, 07:45).

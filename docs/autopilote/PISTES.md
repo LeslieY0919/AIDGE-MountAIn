@@ -51,17 +51,18 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 35 | Recadrage des imagettes précalculé + Helium | ⚪ non commencée | 02 | `exp/recadrage-helium` (non commencée) |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
-| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ non commencée | 02 | `exp/reprise-defaut` (non commencée) |
+| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | 🟡 partielle (R6 ✅, R2 > 2 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
-| 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | 🟡 en cours (v6) | 02 | `exp/double-tampon` |
+| 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ⚪ non commencée | 02 | – |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
-| 44 | Passe Aidge Rescale L1+L2 (prospection 3) | ⚪ non commencée | 03 | – |
+| 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🟡 en validation carte | 03 | – |
 | 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
 | 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
 | 47 | 4 registres AE/AWB manquants pour capteur réduit (prospection 3) | ⚪ non commencée | 02 | – |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
+| 49 | Recadrage Helium sur HE (P3 audit, agent 09) | 🟡 en validation carte | 09 | – |
 
 ---
 
@@ -805,7 +806,15 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mécanisme.* Dans le crochet (après l'affichage de la piste 1) : `camera_wait()` vers le tampon de l'image suivante (`hal_camera_set_buffer()` alterne DTCM / SRAM0), puis `camera_start()`. Le tampon courant reste intact pour le recadrage après le NPU. Fragment de liens comme `cpp/pipeline_dual/dual_shared.ld`.
 
-*État.* Non commencée. *Agent.* 02.
+*Verdict (2026-12-19, MESURÉ — adoptée comme référence v6).* Tour 145,5 → **109,9 ms (9,1 img/s)**, `npu_ms` 105 inchangé, `hp_stalls`/`hp_dropped` = 0 (`artifacts/mesures/20261219-100855-bi-coeur.json`, `…-105911-bi-coeur.json`) ; rejeu 48 : 58/58 décisions et espèces, codes 54/58. Image HP `b5795aae368d8274…` 2 029 632 o, HE v2 inchangé ; archive `artifacts/firmware/bicoeur-512-fond12-v6-double-tampon-2026-12-19/`. Gain mesuré : **−35,6 ms** sur le tour.
+
+*État.* Adoptée. *Agent / branche.* 02 ; `exp/double-tampon` (fusionnée).
+
+---
+
+## 40. Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) — **v6.1 robustesse**
+
+*Verdict (2026-12-19, MESURÉ).* v6 plus correctifs R6 et R2 (`dual_hp_boot.cpp`, `he_watch.hpp`, `dual_hp_publish.cpp`). Tour 109,6 ms ; R6 : 10/10 resets du HP seul sans faute ; R2 : première classification 1,23 à 4,31 s après reset du HE (5 cas sur 6 > 2 s) → **REQ-035 non tenue** ; rejeu 48 : 58/58 décisions et espèces, codes 54/58. Archive `artifacts/firmware/bicoeur-512-fond12-v6.1-robustesse-2026-12-19/`, branche `exp/robustesse-he` c8748904 (fusionnée au cycle 95).
 
 ---
 
@@ -908,6 +917,8 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Agent / branche.* 03 ; –.
 
 *Source.* `notes/2026-12-19-prospection-3.md` § 2 (MatMul et Rescale), § 4 tableau pistes 2 et 5.
+
+*État.* **En validation carte**. Vela 5.1 : 101,24 ms → estimation PC après passe L1+L2 : **86,92 ms** (−14,3 ms).
 
 ---
 
