@@ -302,3 +302,36 @@ crochet, quand le drapeau « inférence du détecteur » est armé :
   Conséquence : R4 n'existe que si le HE est réellement en write-back.
 - La ventilation de Q1 est une estimation : P0 la mesure (les 8 à 10 ms attribués au NPU au-delà de Vela sont
   la part la moins sûre).
+
+## Preuve sur la carte (cycle 85, MESURÉ)
+
+Firmware : v5 en variante selftest (image sanglier 512, 2 boîtes rejetées par le HE à chaque image, donc le HE
+sert à chaque tour), HP `build/pipeline_dual_hp_st_f12`, HE v5 `fd378a57…`. Scripts : `scripts/board/r1_hp_seul.py`,
+`scripts/board/r2_he_fige.py`, `reset_dual.py --mode hp-seul` ; données `artifacts/res/r1_hp_seul*.json`, `r2_he_fige.json`.
+Carte remise sur les images v5 de référence à la fin (tour 142 ms, `hp_stalls` et `hp_dropped` à 0).
+
+**Découverte préalable (nouveau défaut, R6).** Un reset J-Link du seul cœur HP **ne remet pas le NPU à zéro** : si le
+NPU a une interruption en attente, le HP fait une faute dans `ethosu_irq_handler` (`ethosu_driver.c:402`) avant
+d'avoir initialisé le pilote, et reste dans `FaultDump`. Reproduit 14 fois sur 14 en reset simple (y compris la
+séquence « HE puis HP »). Le mode `hp-seul` écrit donc d'abord `CMD` du NPU (`0x400E1008`) et efface le NVIC en attente
+(`jlink/reset_hp_npu_calme.jlink`). Même ainsi, le HP ne repart qu'un reset sur deux environ (5 sains sur 12 ; puis
+essais suivants presque tous en faute) : la remise à zéro du NPU n'est pas complète. Cela vaut aussi pour le terrain
+(reprise après faute, REQ-035) : le HP n'a pas de reset du NPU au démarrage.
+
+**R1 : non reproduit (non prouvé).** 5 redémarrages du HP seul sains, avec le HE en plein service : reprise en
+3,5 à 3,8 s, `hp_posted`/`hp_collected` avancent à 6,6/s, `he_classified` = 2 × `hp_posted` (± 2), `hp_dropped` 0, aucun
+service fantôme (0 sur tous les essais). Le résultat n'est pas probant : à ≈ 45 % attendu, 5 essais sains donnent ≈ 2,5
+cas, et l'instrument (reset J-Link, avec fautes NPU un coup sur deux) a limité l'échantillon à 5 utiles. La fenêtre
+n'est pas contrôlée non plus (reset à un instant aléatoire de 0 à 0,4 s). **À refaire avec un reset du HP qui calme
+vraiment le NPU** (correctif R6) ou en déclenchant le reset par le HP lui-même à un instant choisi dans le service HE.
+
+**R2 : reproduit, avec un blocage supérieur à 12 s.** Le gel du HE par J-Link n'a pas tenu (`exit` du Commander relance
+le cœur : les compteurs ont avancé pendant 20 s). Test retenu : reset du HE seul pendant le service (t = 20,8 s) :
+`hp_posted` figé à 175 pendant ≈ 14 s (22 → 36 s), `hp_stalls` 1, puis le HP repart à zéro (compteurs à 0,
+`hp_dropped` croît à 6,6/s) et le HE n'a pas repris le service au bout de 72 s (0 classification) : **reprise < 2 s non
+tenue** (REQ-035). Réserve : cette dernière phase n'a pas été isolée entre « HE bloqué après reset » et « HP redémarré »;
+la cause du retour des compteurs à 0 (redémarrage du HP, vraisemblablement par la même faute NPU que R6) n'est pas
+établie.
+
+**À suivre** : (1) calmer le NPU au démarrage du HP (R6) avant toute autre preuve ; (2) refaire R1 avec un gel du HE
+tenu (`h` sans `exit`, ou un point d'arrêt) et un reset du HP calé dans `serve()`.
