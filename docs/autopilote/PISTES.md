@@ -45,13 +45,13 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
-| 32 | Filtre / égalisation des images sombres (détecteur écarté, imagette du classifieur en cours) | 🟡 détecteur 🔴 ; imagette 🟡 | 04 | `exp/filtre-sombre` (non fusionnée) |
+| 32 | Filtre / égalisation des images sombres : détecteur écarté (64,2 % nuit sans filtre, aucun ne fait mieux) ; imagette écartée (égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable) | 🔴 détecteur ; 🔴 imagette | 04 | `exp/filtre-sombre` (fusionnée) |
 | 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
-| 34 | Affichage LCD en Helium | ⚪ | 02 | `exp/affichage-helium` |
-| 35 | Recadrage des imagettes précalculé + Helium | ⚪ | 02 | `exp/recadrage-helium` |
+| 34 | Affichage LCD en Helium | ⚪ non commencée | 02 | `exp/affichage-helium` (non commencée) |
+| 35 | Recadrage des imagettes précalculé + Helium | ⚪ non commencée | 02 | `exp/recadrage-helium` (non commencée) |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
-| 37 | Vela : poids en SRAM (A3) et Concat des C2f (A6) | 🟡 en cours | 03 | `exp/vela-a3-a6` |
-| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ | 02 | `exp/reprise-defaut` |
+| 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
+| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ non commencée | 02 | `exp/reprise-defaut` (non commencée) |
 
 ---
 
@@ -646,19 +646,36 @@ Missouri Camera Traps, CDLA-Permissive-1.0 : 201 animaux de nuit, 45 de jour, es
 *Question.* Un filtre (gamma, égalisation d'histogramme, CLAHE) avant la chaîne ou sur l'imagette redresse-t-il les
 images de nuit, sans coût sensible sur la carte ?
 *Référence à battre.* Chaîne 512 + `terrain03` : rappel de nuit 64,2 % sans filtre (PC, 201 images, piste 16).
-*Essai.* Branche `exp/filtre-sombre` (non fusionnée ; `notes/2026-12-19-filtre-images-sombres.md`, absente de ce
-worktree : chiffres repris du compte rendu de l'orchestrateur, à relire dans la note après fusion).
-*Résultat (PC).*
-- Détecteur : aucun filtre ne fait mieux que 64,2 % sans filtre → **écarté**.
-- Imagette du classifieur : **+7,0 points de nuit** avec égalisation ; en cours de confirmation (rejet du fond par
-  `fond12`, banc plus large). Pas de mesure carte.
-*Mesure de décision.* Espèce juste de nuit avant/après sur un banc IR élargi (levier 3 de la piste 31), rejet du
-fond inclus, sans perte de jour > 1 point ; puis coût HE/HP de l'égalisation (ms, carte) : à mesurer.
-*Lien.* Complète la piste 31 (leviers : augmentation niveaux de gris et calibration IR). Le filtre agit à
-l'inférence, l'augmentation à l'entraînement : les deux peuvent se cumuler ; mesurer chacun seul puis ensemble.
-*Fragilité.* +7,0 points issus d'un jeu de nuit modeste (201 animaux, 6 espèces) : intervalle large probable.
-*Verdict.* Détecteur 🔴 ; imagette 🟡 en attente de confirmation.
-*Agent / branche.* 04 ; `exp/filtre-sombre`.
+*Essai.* Branche `exp/filtre-sombre` (fusionnée ; `notes/2026-12-19-filtre-images-sombres.md`, `src/mountain/filtre_sombre.py`,
+options `--filtre`/`--declencheur` de `scripts/detector/eval_camera_traps.py`).
+*Résultat (PC, int8 TOSA, `fond12` MAX, miroir, m = −8, 201 imagettes nuit + 45 jour, 24 séquences nuit).*
+
+**Détecteur (512², déclencheur « gris » = 121 images nuit, 0 jour) : écarté.**
+Aucun filtre ne dépasse la référence sans filtre (flottant : 64,2 % rappel nuit) ; int8 : étirement +2 boîtes 24–48 px
+et −2 vides signalées, dans le bruit (±14 pts sur 46 boîtes). Coût ~7 ms/image (POSÉ) non justifié.
+
+**Imagette du classifieur `fond12` (si image grise) : écartée.**
+
+| Nuit / IR | aucun | égalisation | étirement |
+|---|---|---|---|
+| top-1, 201 imagettes, 24 séquences (IC95 bootstrap par séquence) | 59,2 % [44,3 ; 75,0] | 66,2 % [53,1 ; 79,6] | 64,7 % [50,4 ; 79,8] |
+| vrais animaux rejetés à tort, m = −8 | 22,9 % | 10,4 % | 13,4 % |
+| fausses détections rejetées, m = −8 (18 boîtes) | 16/18 | 12/18 | 14/18 |
+
+Par espèce (nuit, aucun → égalisation) : cerf 39,7 → 47,1 (68) ; chevreuil 92,3 → 92,3 (13) ; écureuil 55,3 → 68,4 (38) ;
+lièvre 21,4 → 50,0 (14) ; renard 68,0 → 80,0 (25) ; sanglier 90,7 → 83,7 (43). Jour (45 imagettes) : inchangé (71,1 %).
+
+*Réserves :* 18 boîtes de fond seulement (intervalle très large) ; banc Missouri non élargissable (ces 201 imagettes de nuit
+sont la totalité pour les 6 espèces communes) ; le gain +7,0 pts d'égalisation est dans l'IC95 du « sans filtre »
+(séquences corrélées) ; il vient surtout du lièvre (14) et de l'écureuil. L'égalisation fait passer 4 fonds pour
+animaux de plus (rejet 16→12/18) et l'étirement 2/18, bien au-delà du −1 pt toléré. L'augmentation d'entraînement
+(piste 31) est préférée.
+
+*Mesure de décision.* Espèce juste de nuit avant/après sur un banc IR élargi, rejet du fond inclus, sans perte de jour
+> 1 point ; puis coût HE/HP de l'égalisation (ms, carte) : à mesurer.
+*Lien.* Complète la piste 31 (leviers : augmentation niveaux de gris et calibration IR).
+*Verdict.* Détecteur 🔴 ; imagette 🔴 (rejet fond dégradé, banc non élargissable, gain dans l'IC95).
+*Agent / branche.* 04 ; `exp/filtre-sombre` (fusionnée). Suite : augmentation à l'entraînement (piste 31, `exp/augment-nuit` en cours).
 
 ## 33. Prétraitement Helium + image RGB 512 en DTCM (audit 2026-12-19, points 1 et 2)
 
@@ -704,11 +721,27 @@ moins (sortie 512×288 du capteur, S1, ≈ −28 ms [POSÉ], et audit point 8 : 
 
 *Question.* A3 : copier les poids du détecteur en SRAM supprime-t-il des lectures MRAM de l'U55 ? A6 : peut-on
 éviter les MemoryCopy des Concat (≈ 25 % du temps NPU sur YOLOv10n sans SiLU) ?
-*Référence à battre.* Détecteur 512 : 104 ms (MESURÉ) pour 101,2 ms estimés par Vela (poids en MRAM) : l'estimation
-colle déjà, gain A3 probablement faible. Gain A3/A6 : aucun chiffre sourcé [POSÉ].
-*Mesure de décision.* A3 : estimation Vela PC, abandon si < 5 ms. A6 : rapport par couche (`--verbose-performance`)
-du MDv6 512 ; abandon si les Concat < 10 %.
-*État.* En cours. *Agent / branche.* 03 ; `exp/vela-a3-a6`. Source : `notes/2026-12-19-prospection-chaine.md`.
+*Référence à battre.* Détecteur 512 : 104 ms (MESURÉ) pour 101,2 ms estimés par Vela 5.1.0 (poids en MRAM).
+*Essai.* Vela 5.1.0 sur `exports/npu/exp-resolution-2026-12-16-sq512/model.tosa` (commit `69320cf`, note
+`notes/2026-12-19-vela-placement.md`). Pas de branche `exp/vela-a3-a6` : travail fusionné directement.
+
+| | temps estimé | pic SRAM | poids |
+|---|---|---|---|
+| A3 : poids en MRAM (défaut) | 101,24 ms | 1 796,95 Kio | 1 644,84 Kio (MRAM) |
+| A3 : poids en SRAM (`RTSS_HP_SRAM_Only`) | 101,13 ms | 1 792,00 Kio | 1 644,80 Kio |
+| A6 : Concat / MemoryCopy | 0,16 ms (0,2 %) | – | – |
+
+*Résultat.* **A3 abandonnée** : gain 0,11 ms (< 5 ms, seuil d'adoption) ; le détecteur est limité par le calcul NPU
+(28,5 M cycles NPU sur 40,5 M), pas par la lecture des poids (954 k cycles MRAM, recouverts).
+**A6 abandonnée** : Concat n'apparaît pas comme opérateur NPU ; le seul MemoryCopy (Slice) coûte 0,16 ms (0,2 %),
+loin des 10 % du seuil.
+
+*Constat qui en découle.* Les **60 Rescale** coûtent **22,8 ms (22,5 %)** et les **2 MatMul du PSA** coûtent
+**35,5 ms (35,1 %)** des 101,24 ms estimés par Vela 5.1.0. Le diagnostic des Rescale (alignement des échelles
+autour des Concat/Add) est en cours chez l'agent 03.
+
+*Verdict.* A3 🔴 ; A6 🔴. Poursuivre : Rescale et PSA (agent 03).
+*Agent / branche.* 03 ; fusionné dans `orch/03` (commit `69320cf`), note `notes/2026-12-19-vela-placement.md`.
 
 ## 38. Robustesse : reprise après erreur (REQ-035)
 

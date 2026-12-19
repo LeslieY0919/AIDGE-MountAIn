@@ -90,8 +90,7 @@ SETOOLS avec la carte.
 - [ ] Robustesse nuit / infrarouge et flou : jeu d'essai sous licence libre, augmentation, mesure. (`terrain03` adopté :
       nuit 64,2 % contre 54,2 % pour l'élève, PC, 201 images ; jeu à élargir, licences LILA BC non vérifiées.)
 - [x] Rejet « inconnu » : classe `fond11` + marge −16, adopté par défaut sur la carte (piste 30, cycle 47 ; 58/58 boîtes identiques à TOSA, surcoût nul). Réserves : seuil réglé sur 10 fausses détections ; fonds alpins réels pas mesurés ; masquage LCD pas vu à l'écran.
-- [ ] Images sombres (piste 32, PC, branche `exp/filtre-sombre` non fusionnée) : détecteur écarté (nuit 64,2 % sans filtre,
-      aucun filtre ne fait mieux) ; égalisation de l'imagette du classifieur : +7,0 points de nuit, en cours de confirmation.
+- [ ] Images sombres (piste 32, PC, branche `exp/filtre-sombre` fusionnée) : **filtre écarté** (détecteur : 64,2 % nuit sans filtre, aucun filtre ne fait mieux ; imagette : égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable). La suite est l'augmentation à l'entraînement (piste 31, `exp/augment-nuit` en cours).
 
 ### J4 — Terrain (agent 05)
 
