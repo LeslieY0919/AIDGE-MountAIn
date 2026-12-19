@@ -301,3 +301,44 @@ Ce que la note laisse ouvert :
 - Commande type :
   `python scripts/detector/eval_camera_traps.py --pt <dépôt>/models/detector/MDV6-yolov10-c.pt --taille 640 --gpu --camera --dataset data/datasets/camera_traps/missouri --liste artifacts/res/sous_jeu_150.json --conf 0.25 0.15 --tta-miroir moyenne --no-cache --out …`
   (chemin absolu du `.pt` obligatoire depuis un worktree).
+
+## E2 — seuil 640 après rejet
+
+Mesure [PC] (référence TOSA, pas de carte) : détecteur `exp-det640-2026-12-16` (export de référence de
+`ref_tosa_fond12_m8_640_c109.json`, int8, caméra), classifieur `fond12` avec miroir, rejet marge −8, par
+`scripts/detector/seuil_et_rejet.py --seuils 0.25 0.15 0.10 --ct-cache … --rejeu-cache …` (options ajoutées, défaut
+inchangé). Le détecteur n'a pas été relancé sur Missouri (cache de 03 : 550/570/581 avant rejet, identiques) ; seul le
+classifieur est ajouté, un seuil par commande (`eval_camera_traps` ne classe qu'au premier seuil d'une liste).
+Résultats : `artifacts/res/seuil-rejet640.json`, entrées `seuil-rejet640-ct1006-{s}.json`, `seuil-rejet640-rejeu-{s}.json`.
+
+| Après rejet fond12 (m = −8) | 512 à 0,25 (réf.) | 640 à 0,25 | 640 à 0,15 | 640 à 0,10 |
+|---|---|---|---|---|
+| Missouri, animaux retrouvés | 433/685 | 438/685 | 447/685 | 452/685 |
+| Missouri, 24–48 px | 40/97 | 40/97 | 42/97 | 43/97 |
+| Missouri, vides signalées | 28/329 | 20/329 | 27/329 | 34/329 |
+| Rejeu 48, animal retrouvé | 0,8750 | 0,7917 | 0,8333 | 0,8542 |
+| Rejeu 48, chaîne | 0,8125 | 0,7292 | 0,7708 | 0,7917 |
+| Rejeu 48, espèces justes perdues | 0 | 0 | 0 | 0 |
+| Boîtes/image Missouri, avant rejet (= charge HE) | 0,705 | 0,660 | 0,743 | 0,816 |
+| Boîtes/image Missouri, après rejet | – | 0,475 | 0,512 | 0,539 |
+| Coût HE estimé (≈ 16,5 ms/boîte, v6.2 : 82,7 ms pour 5) | ≈ 11,6 ms | ≈ 10,9 ms | ≈ 12,3 ms | ≈ 13,5 ms |
+
+Avant rejet (cache de 03) : 550/66/67, 570/69/91, 581/71/112. Pire cas inchangé : 5 boîtes (REQ-012). Rejeu 48
+(0,25 / 0,15 / 0,10) : 1,125 / 1,208 / 1,25 boîtes par image avant rejet (jeu plein d'animaux, non représentatif du terrain).
+
+**Constats.**
+- Le rejet efface presque tout le gain de résolution du 640 : sur 24–48 px, 66/97 avant rejet devient 40/97 à 0,25
+  (comme le 512). Le classifieur, hors domaine sur Missouri, écarte surtout les boîtes de petits animaux.
+- Après rejet, le 640 à 0,25 ne gagne que 5 animaux sur 685 (+0,7 point) et 0 sur 24–48 px face au 512 à 0,25.
+  Il gagne 8 images vides en moins sur 329. Mais sur le rejeu 48, il fait **moins bien** (chaîne 0,7292 contre 0,8125).
+- Le seuil bas paie un peu : 0,10 donne +14 animaux et +3 en 24–48 px face au 512 à 0,25, pour 6 vides signalées de
+  plus ; la chaîne du rejeu remonte à 0,7917, toujours sous le 512 (0,8125). Le 512 à 0,15 (434/685, 41/97, 38/329,
+  chaîne 0,8333) fait mieux que le 640 à 0,10 sur le rejeu.
+- Le rejeu 48 compte peu d'images (1 image = 2,1 points) ; Missouri a des séquences corrélées : les écarts de 5 à 14
+  animaux sont dans le bruit.
+
+**Recommandation.** Le 640 ne bat pas le 512 après rejet : +0,7 à +2 points d'animaux sur Missouri, aucun gain net
+sur 24–48 px (40 → 43), et une chaîne du rejeu plus faible, pour environ +95 ms de NPU (POSÉ), une arène de 3,4 Mio
+et la perte du double tampon. Si le 640 est tout de même retenu pour d'autres raisons, prendre **0,10** (meilleur
+rappel, chaîne 0,7917, coût HE +2 ms) ; sinon rester en 512 et, au besoin, passer à 0,15 (note
+`2026-12-19-seuil-et-rejet.md`).

@@ -26,18 +26,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--marge", type=int, default=-8)
     ap.add_argument("--out", type=Path, default=Path("artifacts/res/seuil-rejet.json"))
+    ap.add_argument("--seuils", nargs="+", default=list(SEUILS), help="seuils à traiter (défaut : 0.25 0.15)")
+    ap.add_argument("--ct-cache", default="artifacts/res/seuil-rejet-ct1006-{s}.json",
+                    help="JSON d'eval_camera_traps ; {s} = seuil. Si le fichier ne contient pas {s}, il porte tous les seuils")
+    ap.add_argument("--rejeu-cache", default="artifacts/res/seuil-rejet-rejeu-{s}.json", help="idem pour sdk_eval_chain")
     a = ap.parse_args()
     sortie = {"marge": a.marge, "missouri": {}, "rejeu48": {}}
 
     # Missouri : références retrouvées à partir du jeu annoté
     frames = {e["image_entiere"]: e for e in (json.loads(x) for x in Path(
         "data/datasets/camera_traps/missouri/frames.jsonl").read_text(encoding="utf-8").splitlines())}
-    for s in SEUILS:
-        r = json.loads(Path(f"artifacts/res/seuil-rejet-ct1006-{s}.json").read_text(encoding="utf-8"))
+    for s in a.seuils:
+        r = json.loads(Path(a.ct_cache.format(s=s)).read_text(encoding="utf-8"))
         taille, largeur = r["taille"], r["largeur"]
+        lg = next(v for k, v in r["lignes"].items() if float(k) == float(s))
         avant, apres = [], []
         det_av = det_ap = 0
-        for l in r["lignes"][s]:
+        for l in lg:
             e = frames[l["image"]]
             refs = [chain_box(e, b, taille, largeur) for b in e["boites"]]
             res = l["resultats"]
@@ -50,13 +55,13 @@ def main():
                                  "avec_rejet": resume(chain.bilan_boites(apres, "cotes_ref")),
                                  "boites_par_image_avant_rejet": round(det_av / len(avant), 3),
                                  "boites_par_image_apres_rejet": round(det_ap / len(avant), 3),
-                                 "boites_par_image_vide_avant": round(sum(x["detections"] for x, l in zip(avant, r["lignes"][s]) if not l["cotes_px"]) / max(1, sum(not l["cotes_px"] for l in r["lignes"][s])), 3)}
+                                 "boites_par_image_vide_avant": round(sum(x["detections"] for x, l in zip(avant, lg) if not l["cotes_px"]) / max(1, sum(not l["cotes_px"] for l in lg)), 3)}
 
     # Rejeu 48
     frames_i = {e["image_entiere"]: e for e in (json.loads(x) for x in Path(
         "data/datasets/inat/faune/frames_test.jsonl").read_text(encoding="utf-8").splitlines())}
-    for s in SEUILS:
-        r = json.loads(Path(f"artifacts/res/seuil-rejet-rejeu-{s}.json").read_text(encoding="utf-8"))
+    for s in a.seuils:
+        r = json.loads(Path(a.rejeu_cache.format(s=s)).read_text(encoding="utf-8"))
         lignes_av, lignes_ap, perdus = [], [], []
         for l in r["lignes"]:
             e = frames_i[l["image"].replace("/", "\\")] if l["image"].replace("/", "\\") in frames_i else frames_i[l["image"]]
