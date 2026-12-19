@@ -52,8 +52,8 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
 | 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ non commencée | 02 | `exp/reprise-defaut` (non commencée) |
-| 39 | Affichage sous le NPU (audit boucle HP, piste 1) | 🟡 en cours d'adoption (v5) | 01 | `exp/affichage-sous-npu` |
-| 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ⚪ non commencée | 02 | – |
+| 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
+| 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | 🟡 en cours (v6) | 02 | `exp/double-tampon` |
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ⚪ non commencée | 02 | – |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
@@ -783,7 +783,9 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mécanisme.* `ethosu_semaphore_take()` est `weak` dans le pilote (`DRV/ethosu_driver.c:234-250`). Une définition forte dans `cpp/pipeline_dual/` la remplace à l'édition de liens. Elle est appelée **après** le lancement du NPU (`ethosu_wait`, `:560`). Drapeau armé juste avant `invoke()`, puis dans le crochet : `draw_frame()`, `draw_stats()`, console, puis boucle `__WFE()` d'origine. Un seul tampon RGB suffit car `rgb_image` n'est pas modifié pendant le NPU.
 
-*État.* En cours. *Agent / branche.* 01 ; `exp/affichage-sous-npu`.
+*Verdict (2026-12-19, MESURÉ — adoptée comme référence v5).* Tour 164,1 → **145,5 ms (6,78 img/s)**, détecteur 104 ms inchangé, `hp_stalls`/`hp_dropped` = 0 (`artifacts/mesures/20261219-075632-bi-coeur.json`) ; rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA, codes 54/58 (inchangé). Image HP `1bf2f0af9493a16f…` 2 028 928 o, HE v2 inchangé ; archive `artifacts/firmware/bicoeur-512-fond12-v5-affichage-npu-2026-12-19/`, commit `8d0119e` (carte laissée dessus ; `-DDUAL_DRAW_UNDER_NPU=OFF` redonne la v4).
+
+*État.* Adoptée. *Agent / branche.* 01 ; `exp/affichage-sous-npu` (fusionnée).
 
 ---
 
