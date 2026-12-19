@@ -17,7 +17,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 1 | Budget de calcul | 🟢 base mesurée | 01 | – |
 | 2 | Chaîne complète | 🟢 HP seul ; 🟡 à refaire sur ce poste | 01 | – |
 | 3 | Approche IA du classifieur | 🟡 | 04 | `exp/classifieur-*` |
-| 4 | Résolution d'entrée | 🟢 512 carré adopté par défaut du bi-cœur (le 416 reste sélectionnable) | 03 | `exp/resolution-*` |
+| 4 | Résolution d'entrée | 🟢 512 carré adopté par défaut du bi-cœur (le 416 reste sélectionnable) ; référence carte v3 (redim. Helium, tour 169,6 ms, MESURÉ) | 03 | `exp/resolution-*` |
 | 5 | Analyse approfondie après détection | ⚪ | 03 / 04 | `exp/seconde-passe` |
 | 6 | Statistiques locales | ⚪ | 05 | `exp/stats` |
 | 7 | Affichage | ⚪ | 05 | `exp/affichage` |
@@ -45,6 +45,13 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
+| 32 | Filtre / égalisation des images sombres (détecteur écarté, imagette du classifieur en cours) | 🟡 détecteur 🔴 ; imagette 🟡 | 04 | `exp/filtre-sombre` (non fusionnée) |
+| 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
+| 34 | Affichage LCD en Helium | ⚪ | 02 | `exp/affichage-helium` |
+| 35 | Recadrage des imagettes précalculé + Helium | ⚪ | 02 | `exp/recadrage-helium` |
+| 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
+| 37 | Vela : poids en SRAM (A3) et Concat des C2f (A6) | 🟡 en cours | 03 | `exp/vela-a3-a6` |
+| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ⚪ | 02 | `exp/reprise-defaut` |
 
 ---
 
@@ -626,9 +633,94 @@ Missouri Camera Traps, CDLA-Permissive-1.0 : 201 animaux de nuit, 45 de jour, es
 écureuil 38, renard 25, lièvre 14, chevreuil 13) ; `data/datasets/camera_traps/missouri/` (pièges, 32,7 % de vides) ;
 `data/datasets/fond_negatifs_2026-12-16/missouri_vide` (fonds Missouri, part d’IR non comptée). Absents : chamois, bouquetin, marmotte de nuit.
 
+*Suite (2026-12-19).* Le filtre d'images sombres est en piste 32 (détecteur écarté ; imagette +7,0 points de nuit, PC, à confirmer).
+
 *Valeur concours.* Moyenne à haute : démonstration de robustesse (REQ-031 est côté lumière) sans coût de cadence.
 
 *Agent / branche.* 04 (classifieur) / 03 (calibration) / 01 (jeu de mesure) ; `exp/nuit-ir`.
+
+---
+
+## 32. Filtre / égalisation des images sombres (veille 2026-12-19, lié aux pistes 16, 25, 31)
+
+*Question.* Un filtre (gamma, égalisation d'histogramme, CLAHE) avant la chaîne ou sur l'imagette redresse-t-il les
+images de nuit, sans coût sensible sur la carte ?
+*Référence à battre.* Chaîne 512 + `terrain03` : rappel de nuit 64,2 % sans filtre (PC, 201 images, piste 16).
+*Essai.* Branche `exp/filtre-sombre` (non fusionnée ; `notes/2026-12-19-filtre-images-sombres.md`, absente de ce
+worktree : chiffres repris du compte rendu de l'orchestrateur, à relire dans la note après fusion).
+*Résultat (PC).*
+- Détecteur : aucun filtre ne fait mieux que 64,2 % sans filtre → **écarté**.
+- Imagette du classifieur : **+7,0 points de nuit** avec égalisation ; en cours de confirmation (rejet du fond par
+  `fond12`, banc plus large). Pas de mesure carte.
+*Mesure de décision.* Espèce juste de nuit avant/après sur un banc IR élargi (levier 3 de la piste 31), rejet du
+fond inclus, sans perte de jour > 1 point ; puis coût HE/HP de l'égalisation (ms, carte) : à mesurer.
+*Lien.* Complète la piste 31 (leviers : augmentation niveaux de gris et calibration IR). Le filtre agit à
+l'inférence, l'augmentation à l'entraînement : les deux peuvent se cumuler ; mesurer chacun seul puis ensemble.
+*Fragilité.* +7,0 points issus d'un jeu de nuit modeste (201 animaux, 6 espèces) : intervalle large probable.
+*Verdict.* Détecteur 🔴 ; imagette 🟡 en attente de confirmation.
+*Agent / branche.* 04 ; `exp/filtre-sombre`.
+
+## 33. Prétraitement Helium + image RGB 512 en DTCM (audit 2026-12-19, points 1 et 2)
+
+*Question.* Le prétraitement (LUT scalaire, 9 ms) et les accès à `rgb_image` (SRAM0 *write-through*) peuvent-ils
+passer en Helium et en DTCM ?
+*Référence à battre.* v3 : tour 169,6 ms, `preprocess_ms` 9 ms avant correction (MESURÉ, v2).
+*Gain visé [POSÉ].* Point 1 : −7 ms (9 → ~2) ; point 2 : −3 à −6 ms seul ; 786 Ko de SRAM0 libérés (DTCM : ~896 Ko
+libres, marge restante 110 Ko).
+*Essai.* Fonction Helium dans `cpp/` appelée à la place de celle du SDK ; fragment de lien plaçant le tampon en DTCM.
+*Mesure de décision.* Test hôte exhaustif sur les 256 valeurs ; rejeu 48 identique à l'octet (58/58) ; `preprocess_ms`
+et `loop_ms` par `lire_dual.py`.
+*État.* En cours. *Agent / branche.* 02 ; `exp/helium-pretraitement`. Source : `notes/2026-12-19-audit-chemin-hp.md`.
+
+## 34. Affichage LCD en Helium (audit, point 3)
+
+*Question.* Le blit scalaire (26 cycles/pixel, 17 ms mesurés) tient-il en ~3-4 ms en Helium ?
+*Référence à battre.* `draw_ms` 17 ms (MESURÉ, v2).
+*Gain visé [POSÉ].* −13 à −14 ms par tour. *Coût.* F à M ; garder `LCD_MIRROR` et `LCD_ROTATE_180`.
+*Mesure de décision.* `draw_ms` sur 40 lectures ; contrôle visuel (aucune incidence sur détections et espèces).
+*Agent / branche.* 02 ; `exp/affichage-helium`.
+
+## 35. Recadrage des imagettes précalculé + Helium (audit, point 4)
+
+*Question.* Une table des positions x par imagette, puis Helium, réduit-il le recadrage (division par pixel,
+117 cycles/pixel, 4,8 ms par imagette) ?
+*Référence à battre.* Recadrage HP 23,9 ms pour 5 animaux (MESURÉ, v1 terrain03) ; tour 216 ms, `e2e` 320 ms.
+*Gain visé [POSÉ].* −3,5 ms par animal, ~−17 ms avec 5 animaux (tour → ~199 ms, `e2e` → ~303 ms).
+*Mesure de décision.* Parité C++ ↔ Python (`make check-crop`, `verifier.py`) ; rejeu 48 : `patch_hash` identiques ;
+`hp_crop_us`.
+*Agent / branche.* 02 ; `exp/recadrage-helium`.
+
+## 36. Capture en mode continu (prospection A1, 2026-12-19)
+
+*Question.* Sortir le redémarrage mono-image de la capture fait-il gagner ?
+*Correction de la consigne.* Le gain annoncé (~−40 ms) est périmé : depuis le redimensionnement Helium la capture
+(34 ms) ≈ redimensionnement (32,85 ms), l'attente de trame est déjà cachée derrière le détecteur. Analyse du HAL
+(`notes/2026-12-19-prospection-chaine.md`, Q2) : `hal_camera_configure()` refuse `HAL_CAMERA_MODE_CONTINUOUS` ; la
+vidéo multi-tampons n'est pas établie sur l'E7. Gain [POSÉ] ≈ **1 ms** → rétrogradée. Le levier restant est de lire
+moins (sortie 512×288 du capteur, S1, ≈ −28 ms [POSÉ], et audit point 8 : −45 ms seul).
+*Mesure de décision.* Aucune avant S1. *Agent / branche.* 02 / 05 ; `exp/capture-continue`.
+
+## 37. Vela : poids en SRAM (A3) et Concat des C2f (A6)
+
+*Question.* A3 : copier les poids du détecteur en SRAM supprime-t-il des lectures MRAM de l'U55 ? A6 : peut-on
+éviter les MemoryCopy des Concat (≈ 25 % du temps NPU sur YOLOv10n sans SiLU) ?
+*Référence à battre.* Détecteur 512 : 104 ms (MESURÉ) pour 101,2 ms estimés par Vela (poids en MRAM) : l'estimation
+colle déjà, gain A3 probablement faible. Gain A3/A6 : aucun chiffre sourcé [POSÉ].
+*Mesure de décision.* A3 : estimation Vela PC, abandon si < 5 ms. A6 : rapport par couche (`--verbose-performance`)
+du MDv6 512 ; abandon si les Concat < 10 %.
+*État.* En cours. *Agent / branche.* 03 ; `exp/vela-a3-a6`. Source : `notes/2026-12-19-prospection-chaine.md`.
+
+## 38. Robustesse : reprise après erreur (REQ-035)
+
+*Question.* Le HP se relève-t-il d'une erreur caméra ou d'inférence, comme CLAUDE.md §5 (Défaut → Démarrage après
+2 s) ?
+*Constat (lu dans le code, audit 2026-12-19).* Après une erreur du CPI, `hal_camera_get_captured_frame` laisse
+`HAL_CAMERA_STATUS_ERROR`, `hal_camera_start` refuse de repartir (`HAL/hal_camera_alif.c:180`), `main.cpp:230` fait
+`return 1` : **le HP s'arrête définitivement sur une seule erreur de trame** ; une inférence en échec
+(`main.cpp:256`) l'arrête aussi. REQ-035 reste « non mesurée ».
+*Essai.* Réinitialiser la caméra ou faire un reset logiciel après N échecs ; provoquer l'erreur (débordement FIFO).
+*Mesure de décision.* Reprise < 2 s, `hp_stalls`/`hp_dropped` et HE resynchronisé (`boot_id`).
+*Valeur concours.* Haute pour la robustesse terrain, aucun coût de cadence. *Agent / branche.* 02 ; `exp/reprise-defaut`.
 
 ---
 

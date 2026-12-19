@@ -66,6 +66,15 @@ SETOOLS avec la carte.
       0 animal 183 ms/tour, 5,39 img/s, `e2e_us` non défini sans animal ; 5 animaux (selftest) e2e 320 ms en moyenne,
       331 ms au plus, 4,58 img/s, `hp_stalls` 0, espèces identiques à la référence TOSA. REQ-003 tenue.
 - [x] Pipelining : le HP détecte l'image n+1 pendant que le HE classe l'image n (T8, double tampon, `hp_stalls` = 0).
+- [x] **Nouvelle référence carte v3 (2026-12-19, MESURÉ, branche `exp/redim-camera`)** : redimensionnement caméra
+      séparable Helium, `artifacts/firmware/bicoeur-512-fond12-v3-redim-2026-12-19/`. Redimensionnement 45,5 → 32,85 ms,
+      capture 49 → 34 ms, tour 183 → 169,6 ms (5,82 img/s), `hp_stalls`/`hp_dropped` 0. Identique à l'octet à l'ancien
+      code ; rejeu 48 : 58/58 décisions et espèces, codes 54/58 (inchangé). Remplace la v2 comme défaut.
+- [ ] Suite du chemin chaud HP (audit `notes/2026-12-19-audit-chemin-hp.md`, gains [POSÉ], pistes 33 à 36) : prétraitement
+      Helium + image RGB en DTCM (en cours, `exp/helium-pretraitement`), affichage Helium (~−13 ms), recadrage des
+      imagettes (~−17 ms avec 5 animaux), capture continue (rétrogradée, ~1 ms). Vela A3/A6 (piste 37, en cours).
+- [ ] Robustesse (piste 38, REQ-035) : une erreur caméra ou d'inférence arrête le HP définitivement ; CLAUDE.md §5
+      prévoit Défaut → Démarrage après 2 s. À réaliser et mesurer.
 
 ### J2 — Petits animaux (agent 03)
 
@@ -81,6 +90,8 @@ SETOOLS avec la carte.
 - [ ] Robustesse nuit / infrarouge et flou : jeu d'essai sous licence libre, augmentation, mesure. (`terrain03` adopté :
       nuit 64,2 % contre 54,2 % pour l'élève, PC, 201 images ; jeu à élargir, licences LILA BC non vérifiées.)
 - [x] Rejet « inconnu » : classe `fond11` + marge −16, adopté par défaut sur la carte (piste 30, cycle 47 ; 58/58 boîtes identiques à TOSA, surcoût nul). Réserves : seuil réglé sur 10 fausses détections ; fonds alpins réels pas mesurés ; masquage LCD pas vu à l'écran.
+- [ ] Images sombres (piste 32, PC, branche `exp/filtre-sombre` non fusionnée) : détecteur écarté (nuit 64,2 % sans filtre,
+      aucun filtre ne fait mieux) ; égalisation de l'imagette du classifieur : +7,0 points de nuit, en cours de confirmation.
 
 ### J4 — Terrain (agent 05)
 
