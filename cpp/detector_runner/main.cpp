@@ -183,7 +183,26 @@ void draw_frame(const uint8_t* rgb, const yolov10::Detection* dets, int count, c
     }
 }
 
+#ifdef DUAL_DRAW_UNDER_NPU
+// Affichage de l'image N-1 dans l'attente du NPU (cpp/pipeline_dual/npu_hook.c) : image courante `rgb` (inchangée
+// pendant l'inférence) et g_chain, sans dépendance au résultat du NPU en cours.
+const uint8_t* g_hook_rgb = nullptr;
+float g_hook_fps = 0.0f;
+uint32_t g_hook_draw_ms = 0;
+void draw_under_npu() {
+    const uint64_t a = board::cycles();
+    draw_frame(g_hook_rgb, g_chain.dets, g_chain.detections > 0 ? g_chain.detections : 0, g_chain.species);
+    draw_stats(g_hook_fps);
+    g_hook_draw_ms = board::cycles_to_ms(board::cycles() - a);
+}
+#endif
+
 }  // namespace
+
+#ifdef DUAL_DRAW_UNDER_NPU
+extern "C" void (*volatile g_dual_npu_work)(void);
+extern "C" volatile uint32_t g_dual_npu_skip;
+#endif
 
 int main() {
     if (!board::init()) {
@@ -258,6 +277,12 @@ int main() {
         image::rgb888_to_codes(rgb, kImg * kImg, g_lut, input->data.int8);
 #endif
         const uint64_t t1 = board::cycles();
+#ifdef DUAL_DRAW_UNDER_NPU
+        g_hook_rgb = rgb;
+        g_hook_fps = fps;
+        g_dual_npu_skip = 1;  // la réservation du pilote prend d'abord le sémaphore, avant le lancement
+        g_dual_npu_work = draw_under_npu;
+#endif
         if (!g_runner.invoke()) {
             printf("inférence en échec\n");
             return 1;
@@ -281,7 +306,9 @@ int main() {
         }
 #endif
 
-#ifdef DUAL_PUBLISH
+#ifdef DUAL_DRAW_UNDER_NPU
+        // Déjà dessiné dans l'attente du NPU
+#elif defined(DUAL_PUBLISH)
         // Décalage assumé d'un tour (pipelining T8) : on affiche sur l'image courante les boîtes ET les espèces de la
         // dernière image terminée par le HE, g_chain (image N-1 en régime établi), cohérentes entre elles. Les boîtes
         // de l'image courante n'ont pas encore d'espèce. Tant qu'aucune espèce n'est revenue, g_chain ne porte que des
@@ -302,10 +329,16 @@ int main() {
         g_stats.preprocess_ms = board::cycles_to_ms(t1 - t0);
         g_stats.npu_ms = board::cycles_to_ms(t2 - t1);
         g_stats.decode_us = static_cast<uint32_t>((t3 - t2) * 1000000u / board::core_clock_hz());
+#ifdef DUAL_DRAW_UNDER_NPU
+        g_stats.draw_ms = g_hook_draw_ms;
+#else
         g_stats.draw_ms = board::cycles_to_ms(t4 - t3);
+#endif
         g_stats.fps_x10 = static_cast<uint32_t>(fps * 10.0f);
         g_stats.detections = count;
+#ifndef DUAL_DRAW_UNDER_NPU
         draw_stats(fps);
+#endif
 
         // À 115 200 bauds, la console coûte environ 1 ms pour 12 caractères : une image sur 16 seulement
         if (frame % 16 != 0) continue;

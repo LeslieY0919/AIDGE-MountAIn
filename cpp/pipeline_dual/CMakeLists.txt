@@ -169,16 +169,24 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         set(DUAL_PRE_SOURCES preprocess_helium.cpp)
         set(DUAL_PRE_DEFINES DUAL_FAST_PREPROCESS=1)
     endif()
+    # Affichage de l'image N-1 pendant que le NPU calcule l'image N (crochet ethosu_semaphore_take, npu_hook.c)
+    option(DUAL_DRAW_UNDER_NPU "HP : dessine l'affichage dans l'attente du NPU (crochet ethosu_semaphore_take)" ON)
+    set(DUAL_HOOK_SOURCES "")
+    set(DUAL_HOOK_DEFINES "")
+    if (DUAL_DRAW_UNDER_NPU)
+        set(DUAL_HOOK_SOURCES npu_hook.c)
+        set(DUAL_HOOK_DEFINES DUAL_DRAW_UNDER_NPU=1)
+    endif()
     # Image RGB du détecteur en DTCM (rgb_dtcm.ld), audit point 2
     option(DUAL_RGB_DTCM "HP : place rgb_image (786 Ko) en DTCM au lieu de SRAM0" OFF)
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
-                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES}
+                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES})
+        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     if (DUAL_RGB_DTCM)
         target_link_options(pipeline_dual_hp BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld")
