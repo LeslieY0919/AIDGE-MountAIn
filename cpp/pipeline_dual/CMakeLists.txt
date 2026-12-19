@@ -179,18 +179,34 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     endif()
     # Image RGB du détecteur en DTCM (rgb_dtcm.ld), audit point 2
     option(DUAL_RGB_DTCM "HP : place rgb_image (786 Ko) en DTCM au lieu de SRAM0" OFF)
+    # Double tampon RGB : l'image N+1 est redimensionnée sous le NPU de l'image N (double_tampon.cpp, rgb_b_dtcm.ld ;
+    # notes/2026-12-19-plan-double-tampon.md). OFF : l'image HP reste la v5 à l'octet.
+    option(DUAL_DOUBLE_TAMPON "HP : second tampon RGB (DTCM), image suivante redimensionnée sous le NPU" ON)
+    set(DUAL_DT_SOURCES "")
+    set(DUAL_DT_DEFINES "")
+    if (DUAL_DOUBLE_TAMPON)
+        if (NOT DUAL_DRAW_UNDER_NPU OR NOT DUAL_FAST_RESIZE OR DUAL_RGB_DTCM)
+            message(FATAL_ERROR "DUAL_DOUBLE_TAMPON demande DUAL_DRAW_UNDER_NPU=ON, DUAL_FAST_RESIZE=ON et DUAL_RGB_DTCM=OFF")
+        endif()
+        set(DUAL_DT_SOURCES double_tampon.cpp)
+        set(DUAL_DT_DEFINES DUAL_DOUBLE_TAMPON=1)
+    endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
-                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES}
+                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES})
+        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     if (DUAL_RGB_DTCM)
         target_link_options(pipeline_dual_hp BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld")
         set_property(TARGET pipeline_dual_hp APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld)
+    endif()
+    if (DUAL_DOUBLE_TAMPON)
+        target_link_options(pipeline_dual_hp BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/rgb_b_dtcm.ld")
+        set_property(TARGET pipeline_dual_hp APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/rgb_b_dtcm.ld)
     endif()
     if (DUAL_FAST_RESIZE)
         target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=get_image_data")

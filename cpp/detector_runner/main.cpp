@@ -25,6 +25,10 @@
 #ifdef DUAL_FAST_PREPROCESS
 #include "preprocess_helium.h"
 #endif
+#ifdef DUAL_DOUBLE_TAMPON
+#include "double_tampon.hpp"
+extern "C" int dual_npu_fini(void);   // cpp/pipeline_dual/npu_hook.c
+#endif
 #else
 struct Species;   // espèce rendue par le HE : seulement en bi-cœur, draw_frame reçoit alors nullptr
 #endif
@@ -197,6 +201,17 @@ void draw_under_npu() {
 }
 #endif
 
+#ifdef DUAL_DOUBLE_TAMPON
+// Travail du tour N pendant que le NPU calcule l'image N. Ordre imposé (plan §4, I3) : d'abord la capture de l'image
+// N+1 dans l'autre tampon, puis l'affichage de l'image N (tampon courant, jamais réécrit pendant ce tour).
+void travail_sous_npu() {
+    const uint64_t a = board::cycles();
+    dt_capturer_suivante();
+    draw_under_npu();
+    dt_fin_travail(a, dual_npu_fini() != 0);
+}
+#endif
+
 }  // namespace
 
 #ifdef DUAL_DRAW_UNDER_NPU
@@ -246,6 +261,16 @@ int main() {
         // Attendre l'image lancée au tour précédent, puis lancer aussitôt la suivante : le capteur expose pendant
         // que celle-ci est traitée.
         const uint64_t tc = board::cycles();
+#ifdef DUAL_DOUBLE_TAMPON
+        // Image N, redimensionnée pendant le NPU du tour précédent (capture synchrone au premier tour)
+        bool fatal = false;
+        uint8_t* rgb = dt_image_courante(&fatal);
+        if (fatal) return 1;
+        if (!rgb) {
+            printf("capture en échec\n");
+            continue;
+        }
+#else
         uint32_t frame_bytes = 0;
         uint8_t* rgb = board::camera_wait(&frame_bytes);
         const bool frame_ok = rgb && frame_bytes == static_cast<uint32_t>(kImg * kImg * 3);
@@ -254,6 +279,7 @@ int main() {
             printf("capture en échec (%" PRIu32 " octets)\n", frame_bytes);
             continue;
         }
+#endif
 
 #ifdef DUAL_SELFTEST_FEED
         // Variante de mesure (cpp/pipeline_dual/, DUAL_SELFTEST_FEED) : la capture est remplacée par l'image embarquée
@@ -281,7 +307,11 @@ int main() {
         g_hook_rgb = rgb;
         g_hook_fps = fps;
         g_dual_npu_skip = 1;  // la réservation du pilote prend d'abord le sémaphore, avant le lancement
+#ifdef DUAL_DOUBLE_TAMPON
+        g_dual_npu_work = travail_sous_npu;
+#else
         g_dual_npu_work = draw_under_npu;
+#endif
 #endif
         if (!g_runner.invoke()) {
             printf("inférence en échec\n");

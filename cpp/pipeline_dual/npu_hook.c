@@ -16,6 +16,16 @@ void (*volatile g_dual_npu_work)(void) = 0;
 // Nombre d'appels à laisser passer avant d'exécuter le travail (1 : la réservation du pilote)
 volatile uint32_t g_dual_npu_skip = 0;
 
+#ifdef DUAL_DOUBLE_TAMPON
+// Sémaphore de l'inférence pendant que le travail s'exécute ; dual_npu_fini() dit si le NPU a déjà fini (le travail
+// déborde du temps de calcul du NPU).
+static volatile struct ethosu_semaphore_t *volatile s_inference;
+int dual_npu_fini(void) {
+    volatile struct ethosu_semaphore_t *s = s_inference;
+    return s && s->count != 0;
+}
+#endif
+
 int ethosu_semaphore_take(void *sem, uint64_t timeout) {
     (void)timeout;
     void (*work)(void) = g_dual_npu_work;
@@ -26,7 +36,13 @@ int ethosu_semaphore_take(void *sem, uint64_t timeout) {
             g_dual_npu_skip--;
         } else {
             g_dual_npu_work = 0;
+#ifdef DUAL_DOUBLE_TAMPON
+            s_inference = (volatile struct ethosu_semaphore_t *)sem;
             work();
+            s_inference = 0;
+#else
+            work();
+#endif
         }
     }
     volatile struct ethosu_semaphore_t *s = (volatile struct ethosu_semaphore_t *)sem;

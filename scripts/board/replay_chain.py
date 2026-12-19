@@ -65,7 +65,7 @@ def registres(texte):
     return {nom: int(valeur, 16) for nom, valeur in re.findall(r"\b(PC|R\d+)\s*=\s*([0-9A-Fa-f]{8})", texte)}
 
 
-def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier, drain=None):
+def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier, drain=None, tampons=None):
     """Une session J-Link : écrit chaque vue dans le tampon de la caméra et relit le résultat de la chaîne.
 
     Renvoie les octets de ``g_chain`` pour chaque vue. Le point d'arrêt est retiré et le cœur relancé à la fin,
@@ -83,8 +83,11 @@ def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier, dra
         sys.exit(f"run_chain appelé avec un résultat en 0x{resultat:08X}, g_chain attendu en "
                  f"0x{adresse_resultat:08X}")
     octets = vues[0].nbytes
-    if tampon >= MRAM or tampon + octets > MRAM:
-        sys.exit(f"tampon d'image en 0x{tampon:08X} : hors de la SRAM, rien n'est écrit")
+    cibles = sorted(tampons) if tampons else [tampon]   # double tampon : l'image est écrite dans les deux
+    if tampon not in cibles:
+        sys.exit(f"R0 = 0x{tampon:08X} n'est aucun des tampons attendus {[hex(c) for c in cibles]}")
+    if any(c >= MRAM or c + octets > MRAM for c in cibles):
+        sys.exit(f"tampon d'image hors de la SRAM ({[hex(c) for c in cibles]}), rien n'est écrit")
     print(f"point d'arrêt en 0x{arret:08X}, tampon d'image en 0x{tampon:08X} ({octets} octets)", flush=True)
 
     commandes = ["connect", "h", f"SetBP 0x{arret:08X} H", "g", "WaitHalt 5000", "regs"]
@@ -93,21 +96,23 @@ def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier, dra
     for i, vue in enumerate(vues):
         (dossier / f"vue_{i}.bin").write_bytes(vue.tobytes())
         # noreset : sans cette option, loadbin réinitialise le cœur avant d'écrire
-        commandes += [f"loadbin {dossier}/vue_{i}.bin, 0x{tampon:08X} noreset"]
-        if i == 0:   # relecture de la première image écrite : l'écriture en SRAM passe bien
-            commandes += [f"savebin {dossier}/relu.bin, 0x{tampon:08X}, 0x{octets:X}"]
+        commandes += [f"loadbin {dossier}/vue_{i}.bin, 0x{c:08X} noreset" for c in cibles]
+        if i == 0:   # relecture de la première image écrite, dans chaque tampon
+            commandes += [f"savebin {dossier}/relu_{k}.bin, 0x{c:08X}, 0x{octets:X}" for k, c in enumerate(cibles)]
         commandes += ["g", "WaitHalt 5000", "regs", f"savebin {dossier}/resultat_{i}.bin, 0x{adresse_resultat:08X}, "
                                                     f"0x{taille_resultat:X}"]
     commandes += ["ClrBP 1", "g"]
     blocs, brut = session(device, commandes)
     # Chaque arrêt doit être celui de la boucle caméra : même point d'arrêt, même résultat, même tampon
-    attendu = {"PC": arret, "R0": tampon, "R2": adresse_resultat}
     arrets = [registres(texte) for commande, texte in blocs if commande == "regs"]
-    bons = sum(all(lu.get(nom) == valeur for nom, valeur in attendu.items()) for lu in arrets)
-    if len(arrets) != len(vues) + 1 or bons != len(arrets):
-        sys.exit(f"{bons} arrêts dans la boucle caméra sur {len(vues) + 1} attendus : session interrompue\n"
-                 + brut[-1500:])
-    if (dossier / "relu.bin").read_bytes() != vues[0].tobytes():
+    bons = sum(lu.get("PC") == arret and lu.get("R2") == adresse_resultat and lu.get("R0") in cibles
+               for lu in arrets)
+    # double tampon : R0 change à chaque image (invariant I3)
+    alterne = len(cibles) == 1 or all(a.get("R0") != b.get("R0") for a, b in zip(arrets, arrets[1:]))
+    if len(arrets) != len(vues) + 1 or bons != len(arrets) or not alterne:
+        sys.exit(f"{bons} arrêts dans la boucle caméra sur {len(vues) + 1} attendus"
+                 f"{'' if alterne else ', R0 n alterne pas'} : session interrompue\n" + brut[-1500:])
+    if any((dossier / f"relu_{k}.bin").read_bytes() != vues[0].tobytes() for k in range(len(cibles))):
         sys.exit("l'image relue dans le tampon n'est pas celle qui a été écrite")
     return [(dossier / f"resultat_{i}.bin").read_bytes() for i in range(len(vues))]
 
@@ -226,7 +231,9 @@ def main():
     for debut in range(0, len(vues), args.batch):
         with tempfile.TemporaryDirectory() as tmp:
             lus = rejouer(args.device, arret, adresse_resultat, taille_resultat, vues[debut:debut + args.batch],
-                          Path(tmp), drain=table["g_dual_drain"][0] if "g_dual_drain" in table else None)
+                          Path(tmp), drain=table["g_dual_drain"][0] if "g_dual_drain" in table else None,
+                          tampons=[table["rgb_image"][0] + 0xB0, table["g_dual_rgb_b"][0]]
+                          if "g_dual_rgb_b" in table and "rgb_image" in table else None)
         for ligne, octets in zip(lignes[debut:], lus):
             carte = decoder_resultat(octets, 0, nb, logits)
             if carte["detections"] < 0:

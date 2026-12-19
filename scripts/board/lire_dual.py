@@ -58,6 +58,10 @@ def main() -> int:
     zones = [("dual", s["g_dual"][0], 0x60), ("stats", s["g_stats"][0], 0x28), ("chain", s["g_chain"][0], s["g_chain"][1])]
     # tprof2 / tprof3 : cycles SysTick du recadrage et du redimensionnement de la capture (SDK, image_processing.c),
     # remis à jour à chaque image. Absents d'un firmware qui ne les a pas : on les saute.
+    DT = ("tours sync echecs hook_us hook_us_max attente_us attente_us_max cam_us depasse draw_sautes "
+          "capture_us capture_us_min capture_us_max tampon_courant").split()
+    if "g_dt_stats" in s:   # double tampon (DUAL_DOUBLE_TAMPON)
+        zones += [("dt", s["g_dt_stats"][0], 4 * len(DT))]
     tprofs = [(nom, s[nom][0], 4) for nom in ("tprof2", "tprof3") if nom in s]
     zones += tprofs
     with carte.verrou(a.quoi, attente=900):
@@ -68,6 +72,8 @@ def main() -> int:
         row = dict(zip(DUAL, d[:12]))
         row.update(dict(zip(HP, d[16:24])))
         row.update(dict(zip(STATS, struct.unpack("<10I", r["stats"]))))
+        if "dt" in r:
+            row.update({"dt_" + k: v for k, v in zip(DT, struct.unpack(f"<{len(DT)}I", r["dt"]))})
         row["chain"] = decoder_resultat(r["chain"], 0, NB, LOGITS)
         if "tprof2" in r:
             row["recadrage_cam_ms"] = struct.unpack("<I", r["tprof2"])[0] / CYCLES_PAR_MS
@@ -99,6 +105,12 @@ def main() -> int:
         "recadrage_cam_ms": resume_tprof(rows, "recadrage_cam_ms"),
         "redim_cam_ms": resume_tprof(rows, "redim_cam_ms"),
         "draw_ms": resume([r["draw_ms"] for r in rows]),
+        **({"dt": {
+            "hook_us": resume([r["dt_hook_us"] for r in rows]), "attente_us": resume([r["dt_attente_us"] for r in rows]),
+            "cam_us": resume([r["dt_cam_us"] for r in rows]),
+            "sync": der["dt_sync"], "echecs": der["dt_echecs"], "depasse": der["dt_depasse"],
+            "attente_us_max": der["dt_attente_us_max"], "hook_us_max": der["dt_hook_us_max"],
+            "tampons_distincts": len({r["dt_tampon_courant"] for r in rows})}} if "dt_tours" in der else {}),
         "hp_stalls": der["hp_stalls"], "hp_stall_us_max": der["hp_stall_us_max"], "hp_dropped": der["hp_dropped"],
         "hp_posted": der["hp_posted"], "hp_collected": der["hp_collected"], "he_served": der["he_served"], "he_rejected": der.get("he_rejected"), "he_classified": der.get("he_classified"),
         "detections_derniere_image": n,
