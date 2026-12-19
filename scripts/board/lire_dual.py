@@ -26,6 +26,20 @@ DUAL = "magic version hp_boot he_ready sync_mode he_arena he_served rtt_us patch
 STATS = "frame capture_ms preprocess_ms npu_ms decode_us draw_ms loop_ms fps_x10 detections arena_used".split()
 HP = "hp_posted hp_collected hp_stalls hp_stall_us_max e2e_us e2e_us_max hp_crop_us hp_dropped".split()
 NB, LOGITS = 5, 16
+CYCLES_PAR_MS = 400_000  # horloge du M55-HP : 400 MHz
+# tprof2/tprof3 ne sont une durée qu'une fois la phase finie ; en cours de phase, la lecture donne l'horodatage de
+# début (compteur 32 bits, jusqu'à 2^32 / 400 000 ms = 10 737 ms). Une durée ne peut pas dépasser la période de boucle
+# (~183 ms) : au-delà de ce plafond, la valeur est un horodatage et on la rejette.
+PLAFOND_TPROF_MS = 200.0
+
+
+def resume_tprof(rows, champ):
+    vals = [r[champ] for r in rows if champ in r]
+    ok = [v for v in vals if v <= PLAFOND_TPROF_MS]
+    res = resume(ok) or {"n": 0}
+    res["lectures_brutes"] = len(vals)
+    res["rejetees_au_dessus_du_plafond"] = len(vals) - len(ok)
+    return res
 
 
 def resume(valeurs):
@@ -42,6 +56,10 @@ def main() -> int:
     a = ap.parse_args()
     s = symboles(a.axf)
     zones = [("dual", s["g_dual"][0], 0x60), ("stats", s["g_stats"][0], 0x28), ("chain", s["g_chain"][0], s["g_chain"][1])]
+    # tprof2 / tprof3 : cycles SysTick du recadrage et du redimensionnement de la capture (SDK, image_processing.c),
+    # remis à jour à chaque image. Absents d'un firmware qui ne les a pas : on les saute.
+    tprofs = [(nom, s[nom][0], 4) for nom in ("tprof2", "tprof3") if nom in s]
+    zones += tprofs
     with carte.verrou(a.quoi, attente=900):
         lectures = lire("AE722F80F55D5_HP", zones, repetitions=a.n, pause_ms=a.pause_ms)
     rows = []
@@ -51,6 +69,10 @@ def main() -> int:
         row.update(dict(zip(HP, d[16:24])))
         row.update(dict(zip(STATS, struct.unpack("<10I", r["stats"]))))
         row["chain"] = decoder_resultat(r["chain"], 0, NB, LOGITS)
+        if "tprof2" in r:
+            row["recadrage_cam_ms"] = struct.unpack("<I", r["tprof2"])[0] / CYCLES_PAR_MS
+        if "tprof3" in r:
+            row["redim_cam_ms"] = struct.unpack("<I", r["tprof3"])[0] / CYCLES_PAR_MS
         rows.append(row)
     # une valeur par réponse du HE
     vues, uniques = set(), []
@@ -74,6 +96,8 @@ def main() -> int:
         "detecteur_ms": resume([r["npu_ms"] for r in rows if r["npu_ms"]]),
         "capture_ms": resume([r["capture_ms"] for r in rows]),
         "preprocess_ms": resume([r["preprocess_ms"] for r in rows]),
+        "recadrage_cam_ms": resume_tprof(rows, "recadrage_cam_ms"),
+        "redim_cam_ms": resume_tprof(rows, "redim_cam_ms"),
         "draw_ms": resume([r["draw_ms"] for r in rows]),
         "hp_stalls": der["hp_stalls"], "hp_stall_us_max": der["hp_stall_us_max"], "hp_dropped": der["hp_dropped"],
         "hp_posted": der["hp_posted"], "hp_collected": der["hp_collected"], "he_served": der["he_served"], "he_rejected": der.get("he_rejected"), "he_classified": der.get("he_classified"),
