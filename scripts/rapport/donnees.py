@@ -30,6 +30,9 @@ TOUR = {
 TOUR_V2 = dict(capture_ms=(49, "MESURÉ", "20261217-001158-bi-coeur.json"), prepro_ms=(9, "MESURÉ", "idem"),
                detecteur_ms=(104, "MESURÉ", "idem"), affichage_ms=(17, "MESURÉ", "idem"),
                reste_ms=(4, "MESURÉ", "idem"), tour_ms=(183.05, "MESURÉ", "idem"))
+# Progression du tour, scène vide, FAITS §2.4 (MESURÉ, carte).
+PROGRESSION = [("v2\ndéfaut 512", 183.05), ("v3\nredim. Helium", 169.6), ("v4\nprétrait. Helium", 164.1),
+               ("v5\naffichage\nsous le NPU", 145.5), ("v6\ndouble tampon", 109.9), ("v6.3\nreprise HE", 109.65)]
 HE_CINQ_MS = (88.05, "MESURÉ", "FAITS §2.4 ; TAB §bicoeur-512-fond12")
 E2E = dict(moy_ms=(320, "MESURÉ", "FAITS §1.1 REQ-003"), max_ms=(331, "MESURÉ", "FAITS §1.1 REQ-003"))
 

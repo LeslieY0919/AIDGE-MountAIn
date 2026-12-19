@@ -20,10 +20,10 @@
   <h1>Une chaîne complète qui tient sur la carte</h1>
   <p class="message">Un détecteur de 512 × 512 px sur le cœur HP et un classifieur de dix espèces sur le cœur HE tournent en parallèle sur l'Alif E7, avec une latence de bout en bout sous la seconde.</p>
   <div class="cles">
-    <div class="cle"><div class="val">5,4<small>img/s</small></div><div class="lib">Cadence en scène vide</div>
-      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §1.1 REQ-006</div></div>
-    <div class="cle he"><div class="val">331<small>ms</small></div><div class="lib">Latence de bout en bout au pire, avec 5 animaux</div>
-      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §1.1 REQ-003</div></div>
+    <div class="cle"><div class="val">9,06<small>img/s</small></div><div class="lib">Cadence en scène vide (v6.3)</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
+    <div class="cle he"><div class="val">302<small>ms</small></div><div class="lib">Latence de bout en bout au pire, avec 5 animaux (v6.2)</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
     <div class="cle pt"><div class="val">+12,4<small>pts</small></div><div class="lib">Rappel sur les animaux de 24 à 48 px (512 contre 416)</div>
       <div class="src"><span class="etq pc">PC</span>sous-jeu de 150 images · FAITS §3.1</div></div>
     <div class="cle"><div class="val">3,7<small>µs</small></div><div class="lib">Aller-retour HP ↔ HE par mémoire partagée</div>
@@ -77,8 +77,8 @@
   </div>
   <table>
     <tr><th>Exigence</th><th>Cible</th><th>Statut final</th><th>Détail</th></tr>
-    <tr><td>REQ-003</td><td>≤ 1 000 ms par image</td><td>tenue</td><td>331 ms au pire avec 5 animaux · page performances</td></tr>
-    <tr><td>REQ-006</td><td>≥ 1 img/s</td><td>tenue</td><td>5,4 img/s en scène vide</td></tr>
+    <tr><td>REQ-003</td><td>≤ 1 000 ms par image</td><td>tenue</td><td>302 ms au pire avec 5 animaux (v6.2) · page performances</td></tr>
+    <tr><td>REQ-006</td><td>≥ 1 img/s</td><td>tenue</td><td>9,06 img/s en scène vide (v6.3)</td></tr>
     <tr><td>REQ-016</td><td>top-1 ≥ 80 %</td><td>tenue</td><td>83,7 % en int8 (PC)</td></tr>
     <tr><td>REQ-017</td><td>rappel ≥ 70 %</td><td>tenue</td><td>81,31 % en 512 int8 sur Missouri (PC)</td></tr>
     <tr><td>REQ-033</td><td>boîte ≥ 24 × 24 px</td><td>partielle</td><td>62,89 % des animaux de 24 à 48 px en 512 int8 (PC)</td></tr>
@@ -250,15 +250,15 @@
 <section class="page redige" data-section="Performances sur la carte">
   <div class="surtitre">Performances</div>
   <h1>Sous la seconde, avec 5 animaux</h1>
-  <p class="message">En 512 × 512 la chaîne tourne à 5,4 img/s sans animal et répond en 331 ms au pire avec 5 animaux, loin des 1 000 ms exigés.</p>
-  <figure><img src="figures/perf-tour.svg" alt="Décomposition du tour"><figcaption>Figure 8 — Décomposition du tour de boucle. Le HE travaille en parallèle du HP : sa classification (88,05 ms) ne s'ajoute pas au tour. Scène vide : mesure par composant ; 5 animaux : seul le reste est calculé. <span class="etq mesure">MESURÉ</span>FAITS §1.1, §1.2, §2.4 ; décomposition : mesure du 2026-12-17.</figcaption></figure>
+  <p class="message">En 512 × 512 le tour de boucle est passé de 183,05 à 109,65 ms (9,06 img/s) en six versions, et la chaîne répond en 302 ms au pire avec 5 animaux, loin des 1 000 ms exigés.</p>
+  <figure><img src="figures/perf-tour.svg" alt="Progression du tour de boucle"><figcaption>Figure 8 — Tour de boucle en scène vide, de la v2 à la v6.3 : 183,05 → 169,6 → 164,1 → 145,5 → 109,9 → 109,65 ms. Le détecteur reste à 104–105 ms ; le gain vient de la capture, du prétraitement et de l'affichage, recouverts par le NPU. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</figcaption></figure>
   <div class="deux">
-    <p><b>Scène vide.</b> Tour de 182,7 ms, soit 5,4 img/s. Sur l'image v2, 40 lectures J-Link donnent : capture caméra 49 ms, prétraitement 9, détecteur 104, affichage 17, reste 4, soit un tour de 183,05 ms. <span class="etq mesure">MESURÉ</span></p>
-    <p><b>5 animaux.</b> Tour de 215,6 ms (4,58 img/s). Latence de bout en bout : 320 ms en moyenne, 331 ms au plus.</p>
+    <p><b>Cinq leviers, un détecteur inchangé.</b> Redimensionnement caméra en Helium (169,6 ms), prétraitement Helium (164,1), affichage dessiné pendant l'attente du NPU (145,5), second tampon RGB pour capturer l'image suivante sous le NPU (109,9 ms), puis les correctifs de robustesse (109,65 ms). Chaque version est identique à l'octet à la précédente. <span class="etq mesure">MESURÉ</span></p>
+    <p><b>5 animaux.</b> En v6.2, la conversion Helium de l'imagette côté HE fait passer la classification de 86,65 à 82,70 ms ; la latence de bout en bout vaut 273,7 ms en moyenne, 302 ms au plus. <span class="etq mesure">MESURÉ</span> <b>Robustesse (REQ-035).</b> Après un reset du HE seul, la v6.1b reprenait en 1,23 à 4,31 s ; la v6.3 reprend 10 fois sur 10 en 0,43 / 0,485 / 0,64 s (min / moy / max). <span class="etq mesure">MESURÉ</span></p>
   </div>
   <figure><img src="figures/perf-resolutions.svg" alt="Détecteur par résolution"><figcaption>Figure 9 — Coût du détecteur selon la résolution d'entrée. <span class="etq mesure">MESURÉ</span>carte, FAITS §2.1.</figcaption></figure>
   <p>Passer de 416 à 512 coûte 39 % de cadence (8,8 → 5,4 img/s, <span class="etq mesure">MESURÉ</span>) ; la contrepartie, +12,4 points sur les animaux de 24 à 48 px, est établie sur PC seulement (FAITS §3.1, §6 point 2).</p>
-  <p class="limite"><b>Lire avec prudence.</b> En scène vide, <code>e2e_us</code> n'est pas défini : le HE n'est pas sollicité. La décomposition par composant n'existe qu'en scène vide ; avec 5 animaux, le reste de la figure 8 est une différence calculée (capture, affichage, attente).</p>
+  <p class="limite"><b>Lire avec prudence.</b> En scène vide, <code>e2e_us</code> n'est pas défini. Les chiffres de la v6.2 sur 5 animaux et ceux de la v6.3 en scène vide viennent de deux mesures distinctes.</p>
 </section>
 
 <section class="page redige" data-section="Exigences">
@@ -268,8 +268,8 @@
   <table class="req">
     <tr><th>REQ</th><th>Cible</th><th>Statut</th><th>Preuve chiffrée</th><th>Étiq.</th></tr>
     <tr><td>002</td><td>entrée ≥ 320×320</td><td class="ok">tenue</td><td>512×512 par défaut sur le HP</td><td><span class="etq mesure">MESURÉ</span></td></tr>
-    <tr><td>003</td><td>≤ 1 000 ms</td><td class="ok">tenue</td><td>5 animaux : 320 ms en moyenne, 331 ms au plus</td><td><span class="etq mesure">MESURÉ</span></td></tr>
-    <tr><td>006</td><td>≥ 1 img/s</td><td class="ok">tenue</td><td>5,4 img/s (scène vide), 4,58 img/s (5 animaux)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>003</td><td>≤ 1 000 ms</td><td class="ok">tenue</td><td>5 animaux, v6.2 : 273,7 ms en moyenne, 302 ms au plus (512 antérieur : 320 et 331 ms)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>006</td><td>≥ 1 img/s</td><td class="ok">tenue</td><td>9,06 img/s en scène vide (v6.3) ; 4,58 img/s avec 5 animaux (version 512 antérieure)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>012</td><td>≤ 5 détections</td><td class="ok">tenue</td><td>5 animaux traités, 146 demandes pour 146 réponses, 0 perte</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>016</td><td>top-1 ≥ 80 %</td><td class="ok">tenue</td><td>83,7 % en int8 (85,0 % avec miroir), 10 espèces</td><td><span class="etq pc">PC</span></td></tr>
     <tr><td>017</td><td>rappel ≥ 70 %</td><td class="ok">tenue</td><td>banc 586 : 88,91 % ; Missouri 1006 en 416 int8 : 79,6 % ; en 512 int8 : 81,31 % (557/685 ; flottant : 83,21 %)</td><td><span class="etq pc">PC</span></td></tr>
@@ -286,7 +286,7 @@
     <div class="carte"><h3>Partielles</h3>
       <p>REQ-023 : temps lus par la J-Link, pas sur la console (cavaliers J15, geste humain). REQ-028 : une commande pour le banc mono-cœur, quatre pour l'image bi-cœur.</p></div>
     <div class="carte"><h3>Non mesurées</h3>
-      <p>REQ-031 et REQ-032 (lumière, température) : aucun banc. REQ-035 (reprise NPU) et REQ-036 (init caméra) : ni mise en œuvre ni chronométrage relevés.</p></div>
+      <p>REQ-031 et REQ-032 (lumière, température) : aucun banc. REQ-036 (init caméra) : aucun chronométrage relevé. REQ-035 (reprise) est tenue depuis la v6.3 : voir « Performances ».</p></div>
   </div>
   <p class="limite"><b>REQ-034, franchement.</b> La consommation n'a jamais été mesurée : le laboratoire ne dispose d'aucun instrument de courant. Une mesure sur nos images inclurait le sous-système de débogage, absent d'un firmware de production, et le firmware ne met aucune veille entre deux images. REQ-030 (AGPL v3) n'est pas vérifiée : elle dépend de la licence d'Ultralytics (voir « Données et licences »).</p>
   <p class="note">Sources : FAITS §1.1 et §1.2. Rappel et perte int8 du 512 : proxy de rappel sur Missouri 1006, pas un mAP.</p>
@@ -369,6 +369,7 @@
       <h2>Le critère d'adoption</h2>
       <p>Chaque piste fixe son critère avant l'essai : +3 points sur les 24–48 px pour les deux passes, +5 pour les tuiles ; pour la classe « fond », une chaîne à −0,5 point au plus et des vides signalées en baisse d'au moins 40 %.</p>
       <p>Une amélioration se chiffre en écart à la référence, sur le même jeu et la même commande.</p>
+      <p><b>Un rejeu qui a servi.</b> La v6.1 annonçait « 58/58 » ; le rejeu image par image a montré que son HE classait autrement que la v6 (7 espèces sur 58 différentes). Le HE a été reconstruit, et la référence retenue est la v6.1b. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
     </div>
   </div>
   <div class="cles">
@@ -417,6 +418,20 @@
   <h2>Perspectives</h2>
   <p>Mesurer l'énergie (REQ-034) sur un firmware de production ; monter un banc caméra réel ; mesurer des fonds alpins et la nuit ; porter la chaîne sur les caméras autonomes de MountainEdge, après avoir levé la licence AGPL v3 pour un produit.</p>
   <p class="note">Sources : FAITS §6, §1.2, §4.</p>
+</section>
+
+<section class="page redige" data-section="Annexes en cours">
+  <div class="surtitre">Annexes en cours · provisoire</div>
+  <h1>Deux variantes à l'étude</h1>
+  <p class="message">Un profil « Rapide » à 12,45 img/s est mesuré sur la carte ; un profil « Qualité » en 640 gagne sur les petits animaux, sur PC seulement. Section provisoire.</p>
+  <div class="deux">
+    <div class="carte"><h3>Rapide : détecteur 416</h3>
+      <p><b>12,45 img/s</b> (tour de 79,8 ms) contre 9,2 img/s en 512 : −29,2 ms, +36 %. Le 320 ne fait pas mieux (79,4 ms) : la caméra borne le tour, pas le NPU. Rejeu de 48 images : 48/48 détections identiques à TOSA ; chaîne 79,2 % contre 79,2 %. <span class="etq mesure">MESURÉ</span>FAITS §2.5.</p></div>
+    <div class="carte"><h3>Qualité : détecteur 640</h3>
+      <p>Missouri 1006, int8 TOSA, seuil 0,25 : 24–48 px, 66/97 contre 63/97 en 512 (+3,1 points) ; images vides signalées 67/329 contre 81/329 ; global 550/685 contre 549/685, soit un gain négligeable. <span class="etq pc">PC</span>FAITS §2.5.</p></div>
+  </div>
+  <p class="limite"><b>Provisoire.</b> L'image 640 n'est pas encore construite : sa cadence et sa latence sur la carte ne sont pas mesurées. Le gain porte sur les petits animaux et sur les fausses alarmes, non sur le rappel global.</p>
+  <p class="note">Sources : FAITS §2.5.</p>
 </section>
 
 <section class="page redige" data-section="Données et licences">

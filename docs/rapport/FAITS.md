@@ -141,8 +141,24 @@ Comparaison 512 / 416 sur le banc (46 images discordantes : 20 gagnées, 26 perd
 | **v6 : double tampon RGB** | **109,9 ms / 9,1 img/s** | – | – | 1 840 800 o | MESURÉ, `artifacts/mesures/20261219-100855-bi-coeur.json`, `…-105911-bi-coeur.json` |
 | **v6.1 : robustesse** | **109,6 ms** ; R6 10/10 resets HP sans faute ; R2 1,23–4,31 s (REQ-035 non tenue) | – | – | 1 840 800 o | MESURÉ, `notes/2026-12-19-audit-he-mailbox.md` |
 
+| **v6.1b : référence juste** (HP v6.1 + HE v6) | 109,6 ms | – | – | 1 840 800 o | MESURÉ, AGENTS « v6.1 robustesse » ; rejeu `artifacts/res/rejeu_c102_a_hp61_he6.json` |
+| **v6.2 : conversion Helium côté HE** | 109,0 ms (détecteur 105 ms) | tour – / `e2e_us` 273,7 ms moy. / 302 ms max | 86,65 → **82,70 ms** | 1 840 800 o | MESURÉ, AGENTS « v6.2 HE Helium » ; rejeu `artifacts/res/rejeu_v62.json` |
+| **v6.3 : reprise du HE** (**défaut actuel**) | **109,65 ms / 9,06 img/s** (détecteur 105 ms) | – | – | 1 840 800 o | MESURÉ, AGENTS « v6.3 reprise HE » ; `artifacts/res/r2_reset_he_c108.json`, `artifacts/res/rejeu_v63.json` |
+
+Progression du tour en scène vide, MESURÉ : 183,05 ms (v2) → 169,6 (v3) → 164,1 (v4) → 145,5 (v5) → 109,9 (v6) → 109,65 ms (v6.3).
+
+**REQ-035 (reprise du HE sous 2 s)** : tenue sur la v6.3. 10/10 resets du HE seul repris en 0,43 / 0,485 / 0,64 s (min / moy / max) ; démarrage interne du HE : plateforme 7 ms, modèle 4 ms. Avant correctif (v6.1b) : reprise en 1,23 à 4,31 s, 5 cas sur 6 au-delà de 2 s [MESURÉ, AGENTS « v6.1 robustesse »].
+
+**Exemple de la méthode de vérification (v6.1)** : le « 58/58 » annoncé au rejeu 48 de la v6.1 était faux. Le HE `a30ece31…` classait autrement que la v6 (7 espèces sur 58 différentes et les 58 logits écartés de `rejeu_fond12_c61.json`). Le rejeu image par image l'a révélé ; le HE reconstruit sans option redonne `fd378a57…`, et HP v6.1 + HE v6 rejoue identique (v6.1b). Ce HE n'est plus utilisé [MESURÉ, AGENTS « v6.1 robustesse »].
+
 `hp_stalls` et `hp_dropped` valent 0 sur toutes les lignes pipelinées. Rejeu carte 48 images, `fond12` : 58/58 décisions de rejet identiques à TOSA, 54/58 codes identiques (4 écarts de recadrage), 2 boîtes rejetées des deux côtés (TAB §bicoeur-512-fond12, 17:58).
 Rejeu des 586 images sur la carte (T7, image T8) : rappel 91,47 %, chaîne 77,82 %, espèce 85,07 %, 0 écart (TAB §bi-coeur, 07:45).
+
+### 2.5 Annexes en cours (provisoire)
+
+**« Rapide » (MESURÉ, carte, étape 1, HE v6.1b `fd378a57…`)** : détecteur 416 : tour 79,8 ms, **12,45 img/s** (image HP `a6461d16…`), contre 109,0 ms et 9,2 img/s en 512 ; détecteur 320 : tour 79,4 ms, 12,46 img/s. Attente caméra 31,0 ms (416) et 51,4 ms (320). `hp_stalls` et `hp_dropped` à 0. Rejeu 48 : 48/48 détections identiques à la référence TOSA, 0 octet d'écart. Chaîne carte / référence TOSA : 79,2 % / 79,2 % en 416. Le tour est borné par la caméra (≈ 79,5 ms), non par le NPU (Vela : 59 ms en 416, 31 ms en 320). Gain 512 → 416 : −29,2 ms, +36 % de cadence. Source : `notes/2026-12-19-annexe-rapide.md`, `artifacts/mesures/TABLEAU.md` §annexe-rapide.
+
+**« Qualité » (PC, E1, int8 TOSA, Missouri 1006, réduction caméra)** : détecteur 640 contre 512. Au seuil 0,25 : animaux retrouvés 550/685 contre 549/685 (global), 66/97 contre 63/97 sur 24 à 48 px (68,04 % contre 64,95 %, +3,1 points), images vides signalées 67/329 contre 81/329. Au seuil 0,15 : 570/685 contre 561/685, 69/97 contre 64/97, vides 91/329 contre 112/329. Le gain global est négligeable (+1 animal sur 685) ; le gain porte sur les petits animaux et sur les vides. **Non mesuré sur la carte** : l'image 640 n'est pas construite (coût NPU estimé +95 ms, POSÉ, non repris dans le rapport). Source : `notes/2026-12-19-annexe-qualite.md` §E1, `artifacts/mesures/TABLEAU.md` §qualite-e1-int8-640-512.
 
 ## 3. Pistes : adoptées et abandonnées
 
