@@ -41,7 +41,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
 | 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
 | 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles-2x512` |
-| 28 | 640 carré avec arène en SRAM6–9 | 🟡 E1 passée (PC int8) ; E3 (640 sur la carte) en préparation | 03 | `exp/640-sram-etendue` |
+| 28 | 640 carré avec arène en SRAM6–9 | 🟠 suspendue (E1 passée, mais int8 comprime la tête stride 32 ; E3 non lancé) | 03 | `exp/640-sram-etendue` |
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
@@ -64,6 +64,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
 | 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
 | 50 | Seuil de détection 0,15 en production (avec rejet fond12, marge −8) | 🔴 écartée (0,25 gardé : +1 animal pour +10 fausses alertes) | 03 | – |
+| 51 | Écrêtage par nœud de la tête stride 32 (640) | 💡 idée, non essayée | 03 | – |
 
 ---
 
@@ -444,7 +445,7 @@ affichée, énergie estimée (piste 18).
 *Verdicts E0 et E1 (annexe « Qualité », `notes/2026-12-19-annexe-qualite.md`).*
 - **E0** : arène en SRAM0 aussi rapide qu'en SRAM1 ; SRAM8 **8,8× plus lente**.
 - **E1 (PC, int8, 1 006 images Missouri, 640 contre 512) : passe.** Seuil 0,25 : animaux 549 → 550 sur 685 ; 24–48 px 63 → 66 sur 97 ; images vides signalées 81 → 67 sur 329. Seuil 0,15 : 561 → 570 ; 64 → 69 ; 112 → 91. Gain global faible (+1 animal à 0,25), gain 24–48 px de +3 boîtes sur 97 (+3 à +5 points) et moins de fausses alertes ; fragile (97 boîtes, écarts d'une à cinq boîtes).
-- **E3 (640 sur la carte)** : en préparation ; le coût NPU et le tour restent à mesurer.
+- **E3 (640 sur la carte)** : non lancé. **Piste suspendue (PC, cycles 117–119, annexe Qualité, `exp/qualite-640` 362a59ff non fusionnée).** L'int8 comprime les scores de la tête stride 32 (maxima int8/flottant 0,96 → 0,74 → 0,64 en 640). Après rejet fond12 (−8), 640 à 0,25 : 438 animaux/685, 40/97 entre 24 et 48 px, chaîne 0,7292 au rejeu 48, contre 433, 40 et 0,8125 pour le 512 : écarts dans le bruit pour ≈ 95 ms de NPU de plus (POSÉ).
 
 ---
 
@@ -1040,6 +1041,18 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Verdict (PC, `notes/2026-12-19-seuil-et-rejet.md`).* **Écartée, on garde 0,25.** Missouri : 433 contre 434/685 animaux (0,15 contre 0,25), 24–48 px 40 contre 41/97, images vides signalées 28 contre 38/329 ; rejeu 48 : chaîne 0,8125 contre 0,8333, aucune espèce juste perdue. 0,15 gagne **1 animal pour 10 fausses alertes de plus**. Réserve : écarts d'une boîte, sur PC seulement (pas de mesure carte).
 
 *Agent / branche.* 03 ; –. Voir aussi la piste 30 (classe « fond »).
+
+---
+
+## 51. Écrêtage par nœud de la tête stride 32 (640)
+
+*Question.* Écrêter par nœud les sorties `classes.2.1.0` et `classes.2.1.1` (tête stride 32), avec une calibration élargie limitée à cette branche, évite-t-il la compression des scores int8 du 640 (maxima int8/flottant 0,96 → 0,74 → 0,64) ?
+
+*Statut.* **Idée, non essayée.** Les variantes d'export MAX/KL/AA/calibration 128 n'ont rien donné (rejeu 48 de 33 à 40/48, contre 43/48 en flottant). Gain espéré [POSÉ] : retrouver le niveau flottant du 640 ; à ne tenter que si le 640 redevient utile (piste 28 suspendue, ≈ +95 ms de NPU).
+
+*Mesure de décision.* Rejeu 48 en 640 ≥ 43/48 et rapport des maxima int8/flottant > 0,9 sur la tête stride 32 (PC).
+
+*Agent / branche.* 03 ; –. Source : `notes/2026-12-19-annexe-qualite.md`.
 
 ---
 
