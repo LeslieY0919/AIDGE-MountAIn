@@ -541,3 +541,20 @@ Commande du diagnostic : `source scripts/board/env.sh && python scripts/detector
 **Fichiers** : `scripts/detector/diag_sondes_psa.py` (nouveau) ; `scripts/npu/sdk_eval_detector.py` (option `--taps-sans-garde`, défaut inactif : exports inchangés) ; sorties `artifacts/res/_c118/` (`diag_sondes_{640,512}{,c}.{json,txt}`, `table.md`), exports de diagnostic `exports/npu/qualite-640-2026-12-19-sondes{640,512}{b,c}` (ne pas flasher : la sonde de 64 canaux fausse le rapport d'évaluation).
 
 Commande : `source scripts/board/env.sh && python scripts/detector/diag_sondes_psa.py --export exports/npu/qualite-640-2026-12-19-sondes640b --taille 640 --images marmotte/101953828 renard/12882007` (≈ 1 min ; les exports demandent ≈ 9 min chacun, `MSYS_NO_PATHCONV=1` sous Git Bash à cause des noms de tenseurs en `/`).
+
+## Grands plans en 512 et 416 (cycle 122, PC, carte non touchée)
+
+Même diagnostic qu'en 640, sur les 48 images du rejeu (`scripts/detector/diag_grands_plans.py --images ""`, `rejeu48_flottant.py`, synthèse `scripts/detector/synthese_c122.py`, sorties `artifacts/res/c122_*`). Animal retrouvé = détection de classe animal, conf 0,25, IoU ≥ 0,5. Exports : 512 = `exp-resolution-2026-12-16-sq512` (référence `rejeu_fond12_c61.json`), 416 = `exp-resolution-2026-12-16-sq416` (`ref_tosa_fond12_m8_416_c104.json`). Grand plan : `cote_px` ≥ 300 de la référence (en pixels de la vue de chaque résolution, donc pas la même taille relative) ; second critère comparable : plus grand côté ≥ 0,47 × vue (≈ 300/640).
+
+| | 640 | 512 | 416 |
+|---|---|---|---|
+| Rappel 48, flottant / int8 | 43 / 39 | 43 / 43 | 40 / 43 |
+| Grands plans `cote_px` ≥ 300 (n), flottant / int8 | 20 / 18 (22) | 12 / 11 (14) | 5 / 7 (9) |
+| Grands plans ≥ 0,47 × vue (n), flottant / int8 | 20 / 18 (22) | 20 / 19 (22) | 18 / 19 (22) |
+| Rapport int8/flottant du logit animal max, stride 32, médiane (min), logit flottant ≥ 4 | 0,86 (0,18) | 0,90 (0,06) | 1,00 (0,91) |
+| Stride 16, médiane | 1,02 | 1,07 | 1,09 |
+| Stride 8 | trop peu d'ancres (≥ 4) | idem | 0,79 (1 cas) |
+
+Lecture : en 512 l'écart flottant/int8 sur les grands plans est de 1 animal (critère relatif) ; en 416 l'int8 fait même mieux que le flottant. Le rapport stride 32 reste à 0,90 en médiane, mais quatre images ont un rapport < 0,7 (dont un grand plan de 508 px, logit 4,0 → 0,25, perdu en int8 et retrouvé en flottant) : la compression existe en 512, en moins marquée et sans effet sur le compte. Stride 8 : les logits ≥ 4 sont rares, rapport non significatif.
+
+**Verdict** : en 512 l'écart sur les grands plans est de 1 animal (≤ 2) et le rapport médian stride 32 de 0,90 (≥ 0,8) : la piste 51 reste réservée au 640 ; le 512 a un cas isolé (rapport min 0,06), à surveiller seulement.
