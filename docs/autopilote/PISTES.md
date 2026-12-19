@@ -41,7 +41,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
 | 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
 | 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles-2x512` |
-| 28 | 640 carré avec arène en SRAM6–9 | 🟡 mesuré en flottant sur PC, sans verdict | 03 | `exp/640-sram-etendue` |
+| 28 | 640 carré avec arène en SRAM6–9 | 🟡 E1 passée (PC int8) ; E3 (640 sur la carte) en préparation | 03 | `exp/640-sram-etendue` |
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
@@ -51,7 +51,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 35 | Recadrage des imagettes précalculé + Helium | ⚪ non commencée | 02 | `exp/recadrage-helium` (non commencée) |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
-| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | 🟡 partielle (R6 ✅, R2 > 2 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
+| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.3 : R6 ✅, R2 ✅ 0,64 s au plus, REQ-035 tenue) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
@@ -62,7 +62,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
 | 47 | 4 registres AE/AWB manquants pour capteur réduit (prospection 3) | ⚪ non commencée | 02 | – |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
-| 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | 🟡 adoption partielle en cours (miroir MVE fige le HE) | 02 | `exp/he-helium` |
+| 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
 
 ---
 
@@ -440,6 +440,11 @@ affichée, énergie estimée (piste 18).
 
 *Résultat flottant (PC, GPU, 2026-12-16, 150 images, seuil 0,25, ventilation `par_seuil_ref416`, `artifacts/res/ct150-flot-gpu{512,640}.json`).* Le 640 gagne **+5,1 points sur 24–48 px** sur le 512 en flottant (70,1 % contre 65,0 %, soit 68 contre 63 boîtes sur 97) et +4,8 points de rappel global, avec moins de vides signalées (8/49 contre 10/49). Le flottant surestime le rappel de 1 à 2 points par rapport à l'int8 : le gain int8 attendu est donc plutôt de +3 à +4 points, à confirmer en TOSA int8 (non mesuré). Coût NPU du 640 sur le MDv6 : non mesuré sur carte. Au-delà, le 768 n'apporte rien sur 24–48 px (67,0 %, vides 12/49) ; le 1024 monte le rappel global à 74,0 % mais signale 18 vides sur 49.
 
+*Verdicts E0 et E1 (annexe « Qualité », `notes/2026-12-19-annexe-qualite.md`).*
+- **E0** : arène en SRAM0 aussi rapide qu'en SRAM1 ; SRAM8 **8,8× plus lente**.
+- **E1 (PC, int8, 1 006 images Missouri, 640 contre 512) : passe.** Seuil 0,25 : animaux 549 → 550 sur 685 ; 24–48 px 63 → 66 sur 97 ; images vides signalées 81 → 67 sur 329. Seuil 0,15 : 561 → 570 ; 64 → 69 ; 112 → 91. Gain global faible (+1 animal à 0,25), gain 24–48 px de +3 boîtes sur 97 (+3 à +5 points) et moins de fausses alertes ; fragile (97 boîtes, écarts d'une à cinq boîtes).
+- **E3 (640 sur la carte)** : en préparation ; le coût NPU et le tour restent à mesurer.
+
 ---
 
 ## 29. Deux passes : plein champ 512 + zoom natif sur zones douteuses
@@ -766,6 +771,11 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Mesure de décision.* Reprise < 2 s, `hp_stalls`/`hp_dropped` et HE resynchronisé (`boot_id`).
 *Valeur concours.* Haute pour la robustesse terrain, aucun coût de cadence. *Agent / branche.* 02 ; `exp/reprise-defaut`.
 
+*Verdicts (MESURÉ, 2026-12-19).*
+- **v6.1 (cycles 93–102)** : R6 ✅ (10/10 resets du HP seul sans faute). R2 ❌ : reprise du HE en 1,23 à 4,31 s (cycle 102 : 3,14 s au 1er reset, aucune au 2e en 15 s), REQ-035 non tenue. Le HE `a30ece31…` de la v6.1 est **fautif (build non reproductible : 7 espèces sur 58 différentes), à ne plus utiliser** ; référence juste **v6.1b** = HP v6.1 `8b5d0e8e…` + HE v6 `fd378a57…`.
+- **v6.3 (cycle 111, `exp/reprise-he`)** : correctif R2 côté HE (`he_resume.hpp`, `npu_calm.hpp`, `DUAL_HE_NPU_CALM=ON`, repères `he_boot`, `he_boot_ms`, `he_stale`). **10/10 resets du HE seul repris en 0,43 / 0,485 / 0,64 s (min / moy / max)** (`artifacts/res/r2_reset_he_c108.json`) ; rejeu 48 identique ; tour 109,65 ms. **REQ-035 tenue.** HP `0183bb0d…`, HE `4c812b8d…`.
+- *État.* ✅ Adoptée (v6.3, référence actuelle). Reste non traité : erreur caméra / inférence du HP (`return 1`).
+
 ---
 
 ## 39. Affichage sous le NPU (audit boucle HP, piste 1)
@@ -1012,7 +1022,9 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Résultat (MESURÉ, cycle 99).* Sans le miroir MVE (conversion seule) : `classify_us` passe de **86,65 à 82,85 ms** (−3,8 ms, 58/58 identique). **Avec le miroir MVE** : le HE fige dans `ethosu_wait` sur la carte (cause inconnue, pas de faute NPU signalée). Le miroir MVE est donc désactivé.
 
-*État.* **Adoption partielle en cours** : option `DUAL_HE_MIRROR_MVE` OFF par défaut (conversion Helium seule conservée, gain −3,8 ms), miroir MVE mis de côté. Prochaine étape : adopter la conversion Helium seule, puis décider du miroir (investigation `ethosu_wait` ou fallback sur voie C pour le miroir seulement).
+*Verdict (MESURÉ, cycle 106, v6.2, intégration `422866d5`).* **Adoptée** : conversion Helium de l'imagette droite côté HE, miroir en C (`DUAL_HE_MIRROR_MVE=OFF` par défaut). Selftest 5 animaux : `classify_us` 86,65 → 82,70 ms, `e2e_us` 273,7 ms (302 au plus) ; scène vide : tour 109,0 ms, `hp_stalls`/`hp_dropped` 0. Rejeu 48 : 58 boîtes, espèces et logits identiques à `rejeu_fond12_c61.json` (`artifacts/res/rejeu_v62.json`). HP `0183bb0d…`, HE `8d297927…` (`artifacts/firmware/bicoeur-512-fond12-v6.2-he-helium-2026-12-19/`). Le gain (−3,95 ms) reste sous les −9 à −10 ms [POSÉ]. **Miroir MVE exclu** (fige le HE dans `ethosu_wait`, cause inconnue ; ne pas l'activer).
+
+*État.* ✅ Adoptée (v6.2).
 
 *Agent / branche.* 02 ; `exp/he-helium`.
 
