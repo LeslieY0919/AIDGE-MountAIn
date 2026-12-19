@@ -89,7 +89,7 @@ def verifier(hp: dict, he: dict, bornes: tuple[int, int]) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--hp", default=str(RACINE / "build/pipeline_dual_hp/pipeline_dual_hp.axf"))
-    ap.add_argument("--he", default=str(RACINE / "build/pipeline_dual_he/pipeline_dual_he.axf"))
+    ap.add_argument("--he", default=str(RACINE / "artifacts/firmware/bicoeur-512-fond12-v2-2026-12-16/pipeline_dual_he.axf"))  # HE v2 archivé (--he pour un autre)
     a = ap.parse_args()
     err = verifier(lire_elf(Path(a.hp)), lire_elf(Path(a.he)), _bornes_carte())
     for e in err:

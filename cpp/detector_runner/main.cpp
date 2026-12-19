@@ -22,6 +22,9 @@
 #include "dual_chain.hpp"   // bi-cœur : cpp/pipeline_dual/
 #include "dual_shared.hpp"
 #include "dual_species_names.hpp"   // généré par CMake (DUAL_SPECIES_DIR)
+#ifdef DUAL_FAST_PREPROCESS
+#include "preprocess_helium.h"
+#endif
 #else
 struct Species;   // espèce rendue par le HE : seulement en bi-cœur, draw_frame reçoit alors nullptr
 #endif
@@ -249,7 +252,11 @@ int main() {
 #endif
         const uint64_t t0 = board::cycles();
         if (CAMERA_FLIP_VERTICAL) image::flip_vertical(rgb, kImg, kImg, 3);
+#ifdef DUAL_FAST_PREPROCESS
+        dualpre::rgb888_to_codes_mve(rgb, kImg * kImg * 3, g_lut.table, input->data.int8);
+#else
         image::rgb888_to_codes(rgb, kImg * kImg, g_lut, input->data.int8);
+#endif
         const uint64_t t1 = board::cycles();
         if (!g_runner.invoke()) {
             printf("inférence en échec\n");

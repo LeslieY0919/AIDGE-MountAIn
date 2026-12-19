@@ -161,15 +161,29 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         set(DUAL_RESIZE_SOURCES camera_resize.cpp camera_wrap.c)
         set(DUAL_RESIZE_INCLUDES ${ALIF_SDK}/third_party/mlek/camera/source/alif/include)
     endif()
+    # Prétraitement RGB -> codes int8 en Helium (gather dans la table), identique à la boucle du SDK (audit point 1).
+    option(DUAL_FAST_PREPROCESS "HP : prétraitement RGB -> int8 en Helium à la place de la boucle octet par octet du SDK" ON)
+    set(DUAL_PRE_SOURCES "")
+    set(DUAL_PRE_DEFINES "")
+    if (DUAL_FAST_PREPROCESS)
+        set(DUAL_PRE_SOURCES preprocess_helium.cpp)
+        set(DUAL_PRE_DEFINES DUAL_FAST_PREPROCESS=1)
+    endif()
+    # Image RGB du détecteur en DTCM (rgb_dtcm.ld), audit point 2
+    option(DUAL_RGB_DTCM "HP : place rgb_image (786 Ko) en DTCM au lieu de SRAM0" OFF)
     alif_add_runner(pipeline_dual_hp
-        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
+        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
                 dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00200000
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE})
+        DEFINES DUAL_PUBLISH ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
+    if (DUAL_RGB_DTCM)
+        target_link_options(pipeline_dual_hp BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld")
+        set_property(TARGET pipeline_dual_hp APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/rgb_dtcm.ld)
+    endif()
     if (DUAL_FAST_RESIZE)
         target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=get_image_data")
     endif()
