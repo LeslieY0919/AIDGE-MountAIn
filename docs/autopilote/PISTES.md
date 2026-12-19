@@ -60,9 +60,10 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | – |
 | 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
 | 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
-| 47 | 4 registres AE/AWB manquants pour capteur réduit (prospection 3) | ⚪ non commencée | 02 | – |
+| 47 | 4 registres AE/AWB manquants pour capteur réduit / VGA (prospection 3) | 🟡 suspendue (plafond hors capteur ; option A VGA : 79,2 ms, trames noires) | 02 | `exp/camera-vga` |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
 | 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
+| 50 | Seuil de détection 0,15 en production (avec rejet fond12, marge −8) | 🔴 écartée (0,25 gardé : +1 animal pour +10 fausses alertes) | 03 | – |
 
 ---
 
@@ -1029,6 +1030,22 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Agent / branche.* 02 ; `exp/he-helium`.
 
 *Source.* `notes/2026-12-19-audit-he-mailbox.md` (R2, diagnostic démarrage HE) ; commit `da1228b7`.
+
+---
+
+## 50. Seuil de détection 0,15 en production
+
+*Question.* Avec le classifieur `fond12` (rejet à marge −8), abaisser le seuil du détecteur de 0,25 à 0,15 (REQ-010) rapporte-t-il assez d'animaux pour justifier les fausses alertes ?
+
+*Verdict (PC, `notes/2026-12-19-seuil-et-rejet.md`).* **Écartée, on garde 0,25.** Missouri : 433 contre 434/685 animaux (0,15 contre 0,25), 24–48 px 40 contre 41/97, images vides signalées 28 contre 38/329 ; rejeu 48 : chaîne 0,8125 contre 0,8333, aucune espèce juste perdue. 0,15 gagne **1 animal pour 10 fausses alertes de plus**. Réserve : écarts d'une boîte, sur PC seulement (pas de mesure carte).
+
+*Agent / branche.* 03 ; –. Voir aussi la piste 30 (classe « fond »).
+
+---
+
+## Capteur réduit / VGA : verdict de l'annexe « Rapide » (cycle 115)
+
+**Suspendue.** Le plafond de tour (≈ 79,5 ms en 416 comme en 320) vient de l'enchaînement capture/redimensionnement, pas du capteur (`notes/2026-12-19-annexe-rapide.md`). Le gain attendu du capteur VGA était faux : le redimensionnement coûte au prorata des pixels de sortie, donc une sortie capteur plus petite n'y change rien d'utile. Option A sur `exp/camera-vga` : 79,2 ms, trames noires. À reprendre seulement pour le gain mémoire (1,3 Mo de SRAM0).
 
 ---
 
