@@ -234,6 +234,43 @@ Le rejeu n'enregistre pas de temps utiles (HP arrêté). Image d'essai : 4 déte
 - **Gain attendu** : 416 : 109,6 → ≈ 66,7 ms (−43 ms, 15 img/s) ; 320 : idem, aucun gain de plus [POSÉ].
 - Rejeu 48 sur chaque image : décisions et espèces identiques à la référence TOSA ci-dessus.
 
+#### Résultats de l'étape 1 (MESURÉ, cycle 107, HE v6.1b `fd378a57…`, scène non vide mais sans animal retenu)
+
+| | 512 (v6.2, réf.) | 416 | 320 |
+|---|---|---|---|
+| image HP | `0183bb0d…` | `a6461d16…` | `9d5de0cf…` |
+| tour `loop_ms` | 109,0 | **79,8** | **79,4** |
+| cadence | 9,2 img/s | **12,45 img/s** | **12,46 img/s** |
+| `dt_attente_us` (attente caméra) | – | 31,0 ms | 51,4 ms |
+| `dt_cam_us` (capture sous le NPU) | – | 57,6 ms | 69,5 ms |
+| redim. caméra | – | 25,0 ms | 16,5 ms |
+| `hp_stalls` / `hp_dropped` | 0 / 0 | 0 / 0 | 0 / 0 |
+| rejeu 48 : détections identiques à la réf. TOSA | – | 48/48, 0 octet d'écart | 48/48, 0 octet d'écart |
+| espèces identiques (sur 43 retrouvés) | – | 40 | 41 |
+| chaîne carte / réf. TOSA | – | 79,2 % / 79,2 % | 81,3 % / 79,2 % |
+
+(512 : valeur donnée par l'orchestrateur, non remesurée ici ; `detecteur_ms` lu de `g_stats` vaut 70,9 / 76,8 ms car il englobe
+la capture faite sous le NPU en double tampon, il ne faut pas le lire comme le temps NPU : Vela 59 / 31 ms.) Fichiers :
+`artifacts/res/rapide_{416,320}_vide.json`, `rejeu_rapide_{416,320}.json`, journal `artifacts/mesures/*annexe-rapide*`.
+
+**Verdict sur l'hypothèse caméra : confirmée dans son principe, fausse dans son chiffre.** Le tour est identique en 416 et en
+320 (79,4 à 79,8 ms) alors que le NPU passe de 59 à 31 ms : la caméra borne, pas le NPU. Mais le cycle est de **≈ 79,5 ms
+(12,5 img/s)**, pas de 66,7 ms (valeur POSÉE). L'attente du CPU (`dt_attente_us`) grandit de 31 à 51 ms quand le NPU raccourcit :
+c'est le signe d'un cycle fixé par le capteur. Le 256 n'apporterait rien de plus.
+
+**Gain** : 512 → 416 : −29,2 ms, +36 % de cadence (9,2 → 12,45 img/s) sans nouveau code, rappel Missouri 79,6 % (PC) ; 416 → 320 : 0 ms.
+Le rejeu confirme que les deux images rendent les mêmes boîtes que la référence TOSA ; au 320 la chaîne carte vaut 1 image de plus
+que la référence (espèce différente sur 2 images, à examiner : écart de rejet ou d'espèce, non analysé).
+
+**Suite recommandée** : retenir le **416** comme « rapide mais utile » (12,45 img/s). Le **capteur réduit (étape 2) ne se justifie
+que s'il raccourcit la période de trame** : si le capteur reste à 12,5 img/s quelle que soit la fenêtre, le gain est nul (le plafond
+n'est pas le débit de lecture mais la cadence de trame, probablement fixée par la PLL / le mode MT9M114 en 1280×720). Étape
+préalable à ajouter (PC + 1 lecture carte, ≈ 0,5 j) : lire dans le pilote caméra la cadence programmée et les modes à cadence plus
+élevée (30 img/s du mode 720p annoncé par le capteur) ; si un mode à 30 img/s est utilisable, le plafond passe à ≈ 33 ms et le 320
+devient intéressant (≈ 30 img/s, NPU 31 ms : borne ≈ 35 ms) [POSÉ, non vérifié]. Sinon, s'arrêter au 416.
+
+La v6.2 a été remise sur la carte (HP `0183bb0d…`, HE `8d297927…`, vérifiée par `carte.py statut`).
+
 ### Étape 2 : capteur réduit à la taille du détecteur (code agent 02 + capteur 09, carte 01 ; ≈ 1,5 j)
 
 - Reprendre `notes/2026-12-19-spec-capteur-reduit.md` (aucun code n'existe : `DUAL_CAPTEUR_REDUIT` n'est pas dans le
