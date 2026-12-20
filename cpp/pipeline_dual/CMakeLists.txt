@@ -30,7 +30,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/dual.cmake)
 # Configuration par défaut (décision du 2026-12-16) : détecteur 512 × 512 sur HP, classifieur fond12 (rejet du fond, marge -8) sur HE ; fond11 (marge -16) reste sélectionnable.
 # Les sources générées (non versionnées, `exports/` est partagé) se refont par alif-aidge-gen-model, voir
 # docs/GUIDE_CARTE.md §5. DUAL_DETECTOR=416 et DUAL_CLASSIFIER=ancien redonnent l'image T8 ; -DMODEL_DIR=… prime.
-set(DUAL_DETECTOR "512" CACHE STRING "HP : résolution du détecteur par défaut, 512, 416 ou 320")
+set(DUAL_DETECTOR "512" CACHE STRING "HP : résolution du détecteur par défaut, 512, 416, 320 ou 640")
 set(DUAL_CLASSIFIER "fond12" CACHE STRING "HE : classifieur par défaut, fond12, fond11, terrain03 ou ancien")
 set_property(CACHE DUAL_DETECTOR PROPERTY STRINGS 512 416 320 640)
 set_property(CACHE DUAL_CLASSIFIER PROPERTY STRINGS fond12 fond11 terrain03 ancien)
@@ -86,9 +86,6 @@ if (NOT MODEL_DIR)
 endif()
 set(DETECTION_MAX_DET "5" CACHE STRING "Détections retenues par image, au plus (REQ-012)")
 set(LCD_IMAGE_SCALE "1" CACHE STRING "Zoom entier de l'image du modèle sur le LCD (HP)")
-if (NOT MODEL_DIR)
-    message(FATAL_ERROR "Indiquer le modèle : -DMODEL_DIR=<export>/generated")
-endif()
 if (NOT EXISTS "${MODEL_DIR}/model_io.hpp")
     message(FATAL_ERROR "MODEL_DIR = ${MODEL_DIR} : sources générées absentes (alif-aidge-gen-model, docs/GUIDE_CARTE.md §5)")
 endif()
@@ -276,6 +273,7 @@ else()
         # Miroir Helium : OFF par défaut, il fige le HE dans ethosu_wait sur la carte (cause non trouvée, cycle 95)
         option(DUAL_HE_MIRROR_MVE "HE : miroir de l'imagette en Helium (bloque le HE sur la carte)" OFF)
         if (DUAL_HE_MIRROR_MVE)
+            message(WARNING "DUAL_HE_MIRROR_MVE : l'option fige le HE dans ethosu_wait sur la carte (cause non trouvée, cycle 95) ; mesurer avant de l'activer.")
             list(APPEND DUAL_HE_PRE_DEFINES DUAL_HE_MIRROR_MVE=1)
         endif()
     endif()
@@ -288,6 +286,13 @@ else()
     # Arène du HE en SRAM0 libre (he_arena_sram0.ld) au lieu de SRAM1, partagée avec l'arène du détecteur du HP
     # (contention sous le NPU du HP, notes/2026-12-20-contention-npu-v66.md). OFF : image inchangée à l'octet.
     option(DUAL_HE_ARENA_SRAM0 "HE : arène TFLM en SRAM0 (0x023B8400, 293 888 o) au lieu de SRAM1" ON)
+    if (DUAL_DETECTOR STREQUAL "640" AND DUAL_HE_ARENA_SRAM0)
+        message(FATAL_ERROR
+            "DUAL_DETECTOR=640 + DUAL_HE_ARENA_SRAM0=ON : recouvrement en SRAM0.\n"
+            "  La zone partagée 640 (dual_shared_640.ld) va de 0x02361000 à 0x023DA000 ;\n"
+            "  l'arène du HE (he_arena_sram0.ld) va de 0x023B8400 à 0x02400000 : elles se recouvrent de 0x023B8400 à 0x023DA000.\n"
+            "  Ajouter -DDUAL_HE_ARENA_SRAM0=OFF pour garder l'arène du HE en SRAM1 (comme avant la v6.7).")
+    endif()
     set(DUAL_HE_ARENE_SZ 0x00080000)
     if (DUAL_HE_ARENA_SRAM0)
         set(DUAL_HE_ARENE_SZ 0x00047C00)
