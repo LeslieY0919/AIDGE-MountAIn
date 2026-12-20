@@ -289,6 +289,26 @@
   <p class="limite"><b>Réserves.</b> Marge d'arène du HE de 29 Kio seulement ; <code>DUAL_PATCH_HASH</code> désactivé, donc le HE ne contrôle plus l'intégrité des imagettes ; le gain de la v6.6 (10,7 ms) est inférieur aux 14,4 ms de recadrage, car le HE démarre plus tard.</p>
 </section>
 
+<section class="page redige" data-section="Mode démo">
+  <div class="surtitre">Restitution · démonstration</div>
+  <h1>Une démo sans caméra, pour la vidéo</h1>
+  <p class="message">Le PC injecte des images JPEG par la J-Link à la place de la caméra : la carte les décode, détecte et classe à 1,26 img/s.</p>
+  <div class="cles">
+    <div class="cle"><div class="val">75<small>Kio/s</small></div><div class="lib">Débit d'écriture de la J-Link : le JPEG s'impose</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.6</div></div>
+    <div class="cle he"><div class="val">1,26<small>img/s</small></div><div class="lib">Cadence à la qualité 70 ; décodage 74 ms (92,5 au plus), tour 110 ms</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.6</div></div>
+    <div class="cle pt"><div class="val">40<small>/52</small></div><div class="lib">Images de démo justes sur la référence PC</div>
+      <div class="src"><span class="etq pc">PC</span>FAITS §2.6</div></div>
+  </div>
+  <div class="deux">
+    <p><b>Principe.</b> Option <code>-DDUAL_DEMO=ON</code>, réservée au HP ; le build sans option reste identique à l'octet à la v6.7. Une image 512² RGB565 (512 Kio) mettrait 6,83 s : on envoie un JPEG 512² décodé par TJpgDec, de licence compatible avec l'AGPL v3. <span class="etq mesure">MESURÉ</span>FAITS §2.6</p>
+    <p><b>Résultats.</b> Selftest à 5 animaux : 5/5 boîtes (IoU 0,93 à 0,99) et 5/5 espèces ; <code>hp_stalls</code> et <code>hp_dropped</code> à 0. Carte et PC concordent aux écarts de décodage JPEG près. <span class="etq mesure">MESURÉ</span>FAITS §2.6</p>
+  </div>
+  <p><b>Jeu de démo.</b> 52 images sous licence CC BY, CC0 ou CDLA-Permissive-1.0, crédits dans <code>artifacts/demo/CREDITS.md</code>.</p>
+  <p class="limite"><b>Limites.</b> 3 échecs sont montrés volontairement dans la vidéo ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC. Ce mode remplace la caméra : il n'est pas la configuration de référence de la v6.7. FAITS §2.6.</p>
+</section>
+
 <section class="page redige" data-section="Exigences">
   <div class="surtitre">Exigences</div>
   <h1>Ce qui est tenu, et ce qui ne l'est pas</h1>

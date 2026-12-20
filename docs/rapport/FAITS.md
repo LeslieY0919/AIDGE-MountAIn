@@ -169,6 +169,19 @@ Progression avec 5 animaux (selftest), MESURÉ : tour 150,6 ms (v6.4) → 141,7 
 `hp_stalls` et `hp_dropped` valent 0 sur toutes les lignes pipelinées. Rejeu carte 48 images, `fond12` : 58/58 décisions de rejet identiques à TOSA, 54/58 codes identiques (4 écarts de recadrage), 2 boîtes rejetées des deux côtés (TAB §bicoeur-512-fond12, 17:58).
 Rejeu des 586 images sur la carte (T7, image T8) : rappel 91,47 %, chaîne 77,82 %, espèce 85,07 %, 0 écart (TAB §bi-coeur, 07:45).
 
+### 2.6 Mode démo pour la vidéo (images injectées par la J-Link)
+
+Sources : `notes/2026-12-20-mode-demo.md` (Format 2, cycles 156 à 158), `artifacts/firmware/demo-512-v6.7-2026-12-20/LISEZMOI.md`, `artifacts/demo/SELECTION.md`.
+
+- **Principe** : le PC écrit des images à la place de la caméra, par la J-Link, dans la SRAM8 ; option `-DDUAL_DEMO=ON`, réservée au HP. Le build sans option reste identique à l'octet à la v6.7 (HP `750109f7…`, HE `316a2b34…`). HP démo `fc8f05610ce5c25f`, 2 038 656 o. [MESURÉ, carte]
+- **Débit J-Link** : 75 Kio/s cœur en marche (indépendant de la vitesse SWD de 4 000 à 20 000 kHz). Une image 512² RGB565 (512 Kio) met 6,83 s, soit 0,15 img/s : trop lent. D'où une image JPEG 512² décodée par le HP avec TJpgDec (ChaN), licence permissive compatible avec l'AGPL v3. [MESURÉ, carte]
+- **Décodage et cadence** (20 images, qualité 70, JPEG ≤ 40 Kio) : décodage 74 ms en moyenne, 92,5 ms au plus ; **1,26 img/s** (0,96 img/s à la qualité 85) ; tour 110,3 ms ; `hp_stalls` et `hp_dropped` à 0. Le goulot reste la J-Link. [MESURÉ, carte]
+- **Selftest 5 animaux** (qualité 70) : 5/5 boîtes à IoU de 0,93 à 0,99 et 5/5 espèces identiques à la v6.7. À la qualité 85 : 4/5 boîtes (perte attendue du JPEG). [MESURÉ, carte]
+- **Carte contre PC** : sur 5 images, boîtes à 1 px près (5 px sur un bord), espèces identiques sur 8 boîtes sur 9 ; pas d'égalité exacte car le décodeur de la carte diffère de Pillow d'environ 1 code. [MESURÉ carte contre PC]
+- **Jeu de démo** : 52 images CC BY, CC0 ou CDLA-Permissive-1.0, crédits dans `artifacts/demo/CREDITS.md`. Référence PC (TOSA, détecteur 512, `fond12`, marge −8, miroir, JPEG q70) : **40 images justes sur 52**. [PC]
+- **Script de vidéo** (cycle 158) : 28 images en boucle, essai carte 28/28 prises, 0 erreur, boucle 136,6 s. [MESURÉ, carte]
+- **Limites** : 3 échecs sont montrés volontairement dans la vidéo ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC (l'écart vient de la chaîne, non de la carte) ; formats RGB bruts jamais essayés sur la carte ; l'injecteur n'a pas tourné plus de 20 images de suite hors du script de vidéo. Ce mode remplace la caméra : ce n'est pas la configuration de la v6.7 de référence.
+
 ### 2.5 Annexes en cours (provisoire)
 
 **« Rapide » 416 sur v6.3 (MESURÉ, carte, cycle 115)** : HE v6.3 `4c812b8d…` ; images dans `artifacts/firmware/rapide-416-v6.3-2026-12-19/`. Scène vide : tour 79,75 ms, **12,45 img/s**, `hp_stalls` et `hp_dropped` à 0. Selftest 4 animaux : tour 94,8 ms, 10,5 img/s, `e2e_us` 187,7 ms (216 au plus), HE 66,6 ms. Rejeu 48 : 58 boîtes, rappel 0,8958, chaîne 0,7917, identique à l'octet au rejeu v6.1b. Contre la référence TOSA reclassée avec miroir : décisions et espèces 58/58, codes 52/58 (écarts de recadrage de 4 à 12 codes). Plafond d'environ 79,5 ms, en 416 comme en 320 : il vient de l'enchaînement capture/redimensionnement, non du capteur. Remplace les chiffres « Rapide » mesurés sur la v6.1/HE v6.1b (79,8 ms, 79,2 %). Source : AGENTS « Rapide 416 sur v6.3 », `notes/2026-12-19-annexe-rapide.md`, `artifacts/res/comparer_rapide416_v63.json`.
