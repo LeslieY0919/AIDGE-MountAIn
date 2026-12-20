@@ -285,13 +285,24 @@ else()
     if (DUAL_HE_NPU_CALM)
         set(DUAL_HE_BOOT_DEFINES DUAL_HE_NPU_CALM=1)
     endif()
+    # Arène du HE en SRAM0 libre (he_arena_sram0.ld) au lieu de SRAM1, partagée avec l'arène du détecteur du HP
+    # (contention sous le NPU du HP, notes/2026-12-20-contention-npu-v66.md). OFF : image inchangée à l'octet.
+    option(DUAL_HE_ARENA_SRAM0 "HE : arène TFLM en SRAM0 (0x023B8400, 293 888 o) au lieu de SRAM1" ON)
+    set(DUAL_HE_ARENE_SZ 0x00080000)
+    if (DUAL_HE_ARENA_SRAM0)
+        set(DUAL_HE_ARENE_SZ 0x00047C00)
+    endif()
     alif_add_runner(pipeline_dual_he
         SOURCES main_he.cpp dual_he_boot.cpp ${CPP_DIR}/pipeline_runner/tflm_model.cpp ${DUAL_HE_PRE_SOURCES}
         MODEL_DIR ${MODEL_DIR}
-        ACTIVATION_BUF_SZ 0x00080000
+        ACTIVATION_BUF_SZ ${DUAL_HE_ARENE_SZ}
         INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop ${CPP_DIR}/dual_mailbox ${CMAKE_CURRENT_LIST_DIR}
         DEFINES ${DUAL_REJET_DEFINES} ${DUAL_HE_PRE_DEFINES} ${DUAL_HE_BOOT_DEFINES} ${DUAL_HASH_DEFINES})
     set(DUAL_TARGET pipeline_dual_he)
+    if (DUAL_HE_ARENA_SRAM0)
+        target_link_options(pipeline_dual_he BEFORE PRIVATE "SHELL:-T ${CMAKE_CURRENT_LIST_DIR}/he_arena_sram0.ld")
+        set_property(TARGET pipeline_dual_he APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/he_arena_sram0.ld)
+    endif()
     if (DUAL_HE_NPU_CALM)
         target_link_options(pipeline_dual_he PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")
     endif()

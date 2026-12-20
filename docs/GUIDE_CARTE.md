@@ -437,6 +437,7 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
 ```
 
 - Ne jamais passer par `flash_mram.sh` : il écrit une image unique et remplacerait les deux cœurs.
+- Option `-DDUAL_HE_ARENA_SRAM0` : **ON par défaut depuis le cycle 137** (v6.7). Place l'arène du HE en SRAM0 (0x023B8400, 293 888 o) au lieu de la SRAM1 ; `=OFF` redonne la v6.6 à l'octet (détails dans AGENTS.md, « v6.7 »).
 - `dual_mem_check.py` échoue sur un recouvrement de sections ALLOC hors `.bss.dual_shared`, qui doit tomber à la
   même adresse dans les deux images. Les TCM sont exemptées : elles sont locales à chaque cœur.
 - **Lecture réutilisable** : `python scripts/board/lire_dual.py --axf <pipeline_dual_hp.axf> --n 40 --pause-ms 400

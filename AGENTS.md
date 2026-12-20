@@ -326,6 +326,8 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
   - Zone partagée HP/HE : SRAM0 de `0x02340000` à `0x023B8280`, soit 492 160 o (`.bss.dual_shared`, section NOLOAD,
     même adresse dans les deux images). La région du lien `dual_shared.ld` va jusqu'à 768 Kio. L'écriture du HP
     jusqu'à `0x023B8280` est observée sans erreur, mais sans test dédié (à confirmer si la zone doit grossir).
+  - Arène du HE (v6.7, `-DDUAL_HE_ARENA_SRAM0`, ON par défaut) : SRAM0 de `0x023B8400` à `0x02400000`, 293 888 o réservés
+    (`he_arena_sram0.ld`, `ACTIVATION_BUF_SZ=0x47C00`). L'arène du HE n'est plus dans la SRAM1, partagée avec celle du détecteur du HP.
 - **Piège** : la zone partagée est NOLOAD, donc ni copiée ni mise à zéro au démarrage. Toute valeur qui n'est pas
   initialisée au boot par `cpp/pipeline_dual/dual_hp_boot.cpp` (constructeur, avant `main()`) est aléatoire
   (premier relevé T8 incohérent, corrigé le 2026-12-16). Initialiser chaque compteur explicitement.
@@ -385,6 +387,16 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     `rejeu_v65.json` (`artifacts/res/rejeu_v66.json`). HP `750109f7…` 2 031 744 o, HE `acbbe6ab…` inchangé ; `=OFF` redonne HP `4ab43309…`
     (v6.5). Réserves : le gain de 10,7 ms est inférieur aux 14,4 ms de recadrage, car le HE démarre plus tard ; le repli (publier l'image
     précédente si le crochet NPU n'a pas tourné) n'a pas été testé par injection. Nouvelle référence de la carte ; la v6.5 reste archivée.
+  - **v6.7 arène du HE en SRAM0 (MESURÉ, cycle 136, branche `exp/arene-he-sram0`, intégrée au cycle 137, carte laissée dessus)** :
+    cause : l'arène TFLM du HE et celle du détecteur du HP partagent la SRAM1, et le NPU du HP ralentit pendant la classification du
+    HE (porte : détecteur 121,5 ms HE en marche, 105 ms HE arrêté). Option `-DDUAL_HE_ARENA_SRAM0` (ON par défaut depuis le cycle 137,
+    `cpp/pipeline_dual/he_arena_sram0.ld`) : `g_arena` du HE à `0x023B8400`, 293 888 o réservés pour 264 592 o occupés. `=OFF` redonne
+    la v6.6 à l'octet. HP `750109f7…` 2 031 744 o inchangé ; HE `316a2b34…` 838 992 o (`=OFF` : `acbbe6ab…`). `dual_mem_check.py`
+    OK. Selftest 5 animaux, v6.6 → v6.7 : tour 131,03 → 118,05 ms, détecteur 121,47 → 108,5 ms, HE 84,17 → 84,26 ms, `e2e_us`
+    257,3 → 230,7 ms (max 262,3) ; scène vide tour 109,65 ms inchangé ; `hp_stalls`/`hp_dropped` 0. Rejeu 48 identique à
+    `rejeu_v66.json` hors temps (`artifacts/res/rejeu_v67.json`). Réserves : seulement 29 Kio de marge d'arène (264 592 o occupés
+    contre 293 888 o réservés), à revoir pour tout nouveau classifieur ; un `h` + `exit` dans le J-Link Commander ne tient pas le
+    HE arrêté (il relance le cœur) : utiliser `scripts/board/jlink/he_halt_tient.jlink`. Nouvelle référence de la carte ; la v6.6 reste archivée.
   - Ancienne configuration par défaut du cycle 47 :
   - **fond11 (MESURÉ, cycle 46)** : HP `eaddcff74a6f2d5d…` 2 028 800 o, HE `52c0d8e19a08d120…` 837 632 o. Scène vide : tour 182,7 ms, 5,4 img/s ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0. Surcoût du rejet nul face à terrain03. Rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA. Compteurs lus sur scène vide (cycle 47) : `he_rejected` 1, `he_classified` 1.
   - Les chiffres terrain03 ci-dessous (183 ms, 216 ms…) restent l'ancienne référence.

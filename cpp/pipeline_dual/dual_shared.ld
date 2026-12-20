@@ -15,4 +15,5 @@ SECTIONS
     KEEP(*(.bss.dual_shared .bss.dual_shared.*))
   } > DUAL_SHARED
 }
+ASSERT(ADDR(.bss.dual_shared) + SIZEOF(.bss.dual_shared) <= 0x023B8400, "zone partagée > 0x023B8400 : recouvre l'arène du HE (he_arena_sram0.ld)")
 INSERT AFTER .bss.sram1;
