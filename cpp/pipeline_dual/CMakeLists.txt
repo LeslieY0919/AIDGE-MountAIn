@@ -175,11 +175,14 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     option(DUAL_DEMO "HP : images injectées par la J-Link (SRAM8) à la place de la caméra, démonstration" OFF)
     set(DUAL_DEMO_SOURCES "")
     set(DUAL_DEMO_DEFINES "")
+    set(DUAL_DEMO_INCLUDES "")
     if (DUAL_DEMO)
         if (NOT DUAL_FAST_RESIZE OR DUAL_SELFTEST_FEED OR DUAL_DETECTOR STREQUAL "640")
             message(FATAL_ERROR "DUAL_DEMO demande DUAL_FAST_RESIZE=ON (le --wrap de get_image_data), DUAL_SELFTEST_FEED=OFF et un détecteur autre que 640 (SRAM8 y sert déjà)")
         endif()
-        set(DUAL_DEMO_SOURCES demo_feed.cpp)
+        # TJpgDec (ChaN, R0.03, cpp/third_party/tjpgd) pour le format JPEG de la démo ; sans l'option, rien n'est compilé en plus
+        set(DUAL_DEMO_SOURCES demo_feed.cpp demo_jpeg.cpp ${CMAKE_CURRENT_LIST_DIR}/../third_party/tjpgd/tjpgd.c)
+        set(DUAL_DEMO_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../third_party/tjpgd)
         # DETECTOR_RAW_SRAM8 : main.cpp met SRAM8 sous tension et dans la MPU avant tout accès (sans toucher à son code)
         set(DUAL_DEMO_DEFINES DUAL_DEMO=1 DETECTOR_RAW_SRAM8)
     endif()
@@ -253,7 +256,7 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ ${DUAL_ARENE_HP}
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
-                     ${DUAL_RESIZE_INCLUDES}
+                     ${DUAL_RESIZE_INCLUDES} ${DUAL_DEMO_INCLUDES}
         DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES} ${DUAL_DEFAUT_DEFINES} ${DUAL_CROP_DEFINES} ${DUAL_HASH_DEFINES} ${DUAL_DEMO_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     # R6 : NPU calmé avant l'activation de son IRQ (dual_hp_boot.cpp)

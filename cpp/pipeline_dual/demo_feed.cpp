@@ -1,6 +1,8 @@
 // Mode démo du HP (-DDUAL_DEMO=ON) : voir demo_feed.h. Appelé par __wrap_get_image_data (camera_wrap.c), c'est-à-dire
 // sous le NPU de l'image précédente avec le double tampon : la copie (≈ 768 Kio lus en SRAM8, lente) s'y cache.
 #include "demo_feed.h"
+#include "demo_jpeg.h"
+#include "board.hpp"
 
 #include <cstring>
 
@@ -40,10 +42,12 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
         g_demo.slot_adr[1] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_slot1));
         g_demo.seq[0] = g_demo.seq[1] = 0;
         g_demo.format[0] = g_demo.format[1] = DEMO_RGB888;
+        g_demo.taille[0] = g_demo.taille[1] = 0;
         g_demo.force_camera = 0;
         g_demo.seq_lu = 0;
         g_demo.courant = DEMO_AUCUN;
         g_demo.traitees = g_demo.nouvelles = g_demo.camera = g_demo.erreurs = 0;
+        g_demo.derniere_erreur = g_demo.decode_us = g_demo.decode_us_max = g_demo.decodees = 0;
         __DMB();
         g_demo.magic = DEMO_MAGIC;
     }
@@ -56,12 +60,66 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
     const uint32_t plus_recent = (s0 > s1) ? 0u : 1u;
     const uint32_t seq = plus_recent ? s1 : s0;
     uint32_t cur = g_demo.courant;
-    const bool nouvelle = (cur == DEMO_AUCUN) || seq != g_demo.seq_lu;
+    const bool nouvelle = seq != g_demo.seq_lu;
     if (nouvelle) cur = plus_recent;   // sinon : on relit le dernier emplacement pris
-    const uint32_t fmt = g_demo.format[cur];
+    if (cur == DEMO_AUCUN) {           // seule image publiée déjà refusée : la caméra sert jusqu'à la suivante
+        g_demo.camera = g_demo.camera + 1;
+        return 0;
+    }
     const uint32_t pixels = static_cast<uint32_t>(largeur) * static_cast<uint32_t>(hauteur);
-    if ((fmt != DEMO_RGB888 && fmt != DEMO_RGB565) || pixels * (fmt == DEMO_RGB888 ? 3u : 2u) > kSlot) {
+
+    // Refus (format, octets, taille) décidé AVANT de toucher au tampon de la chaîne.
+    auto refuser = [&](uint32_t code, bool nouvelle_refusee) -> int {
         g_demo.erreurs = g_demo.erreurs + 1;
+        g_demo.derniere_erreur = code;
+        if (nouvelle_refusee) g_demo.seq_lu = seq;   // l'emplacement refusé est rendu au PC ; `courant` ne bouge pas
+        return 0;
+    };
+    // Décode l'emplacement `e` (L'emplacement est écrit par la J-Link, hors du cache : invalider avant de lire, le cache D
+    // peut garder les lignes de l'image précédente du même emplacement). Rend le code d'erreur de demo_jpeg.h.
+    auto jpeg = [&](uint32_t e) -> uint32_t {
+        const uint32_t octets = g_demo.taille[e];
+        if (octets == 0 || octets > kSlot) return DEMO_JPEG_ERR_OCTETS;
+        const uint8_t* s = e ? g_slot1 : g_slot0;
+        SCB_InvalidateDCache_by_Addr(const_cast<uint8_t*>(s), static_cast<int32_t>((octets + 31u) & ~31u));
+        __DSB();
+        const uint64_t t0 = board::cycles();
+        const int rc = demo_jpeg_decode(s, octets, image_data, static_cast<uint32_t>(largeur), static_cast<uint32_t>(hauteur));
+        if (rc == DEMO_JPEG_OK) {
+            const uint32_t us = static_cast<uint32_t>((board::cycles() - t0) * 1000000u / board::core_clock_hz());
+            g_demo.decode_us = us;
+            if (us > g_demo.decode_us_max) g_demo.decode_us_max = us;
+            g_demo.decodees = g_demo.decodees + 1;
+        }
+        return static_cast<uint32_t>(rc);
+    };
+
+    const uint32_t fmt = g_demo.format[cur];
+    if (fmt == DEMO_JPEG) {
+        uint32_t rc = jpeg(cur);
+        if (rc != DEMO_JPEG_OK) {
+            const bool avait_precedente = !nouvelle ? false : (g_demo.courant != DEMO_AUCUN);
+            refuser(rc, nouvelle);
+            if (!avait_precedente) {   // pas d'image précédente (ou la relue est elle-même illisible) : la caméra sert
+                g_demo.camera = g_demo.camera + 1;
+                return 0;
+            }
+            // image précédente : `courant` n'a pas changé, on la décode à nouveau (le tampon peut être à moitié écrit)
+            const uint32_t prec = g_demo.courant;
+            if (g_demo.format[prec] != DEMO_JPEG || jpeg(prec) != DEMO_JPEG_OK) {
+                g_demo.camera = g_demo.camera + 1;
+                return 0;
+            }
+        } else if (nouvelle) {
+            g_demo.courant = cur;
+            g_demo.seq_lu = seq;
+            g_demo.nouvelles = g_demo.nouvelles + 1;
+        }
+        g_demo.traitees = g_demo.traitees + 1;
+        return 1;
+    }
+    if ((fmt != DEMO_RGB888 && fmt != DEMO_RGB565) || pixels * (fmt == DEMO_RGB888 ? 3u : 2u) > kSlot) {
+        refuser(200, false);
         g_demo.camera = g_demo.camera + 1;
         return 0;
     }
@@ -70,8 +128,7 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
         g_demo.seq_lu = seq;
         g_demo.nouvelles = g_demo.nouvelles + 1;
     }
-    // L'emplacement est écrit par la J-Link, hors du cache : invalider avant de lire (le cache D peut garder les lignes de
-    // l'image précédente du même emplacement).
+    // L'emplacement est écrit par la J-Link, hors du cache : invalider avant de lire.
     const uint8_t* src = cur ? g_slot1 : g_slot0;
     SCB_InvalidateDCache_by_Addr(const_cast<uint8_t*>(src), static_cast<int32_t>(kSlot));
     __DSB();
