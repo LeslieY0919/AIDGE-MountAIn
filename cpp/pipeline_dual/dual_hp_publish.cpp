@@ -35,7 +35,23 @@ struct Pending {
     uint32_t frame;
     uint64_t t_start;     // cycles, fin de la capture
     uint64_t t_posted;
+#ifdef DUAL_CROP_SOUS_NPU
+    bool crop_pending;    // piste 41 : recadrage et publication différés, la file ne rend pas cette image avant
+#endif
 };
+#ifdef DUAL_CROP_SOUS_NPU
+struct PendingCrop {
+    Pending* p;
+    const uint8_t* rgb;
+    int side;
+    int animal_class;
+    uint32_t frame;
+};
+PendingCrop g_pc{};
+#endif
+#ifdef DUAL_CROP_SOUS_NPU
+bool post_crop(Pending& p, const uint8_t* rgb, int side, int animal_class, uint32_t frame);
+#endif
 Pending g_queue[kQueue];
 int g_head = 0, g_count = 0;
 
@@ -99,6 +115,9 @@ void pump(bool wait_for_one) {
     purge_orphans(box);
     while (g_count > 0) {
         Pending& p = g_queue[g_head];
+#ifdef DUAL_CROP_SOUS_NPU
+        if (p.crop_pending) break;   // piste 41 : imagettes pas encore publiées, ni vide ni en vol
+#endif
         if (!p.has_slot) {
             finish_front();
             continue;
@@ -145,6 +164,9 @@ void dual_drain() {
 bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, int count, int animal_class,
                   uint32_t frame, uint32_t preprocess_us, uint32_t detect_us, uint32_t decode_us) {
     if (g_watch.deadline == 0) g_watch.init(board::core_clock_hz());
+#ifdef DUAL_CROP_SOUS_NPU
+    dual_crop_pending();   // filet : le crochet NPU n'a pas tourné, publier d'abord l'image précédente (tampon encore valide)
+#endif
     pump(false);
     while (g_count >= kQueue) pump(true);   // retard du HE : au plus 300 ms, puis les demandes sont abandonnées
     Pending& p = g_queue[(g_head + g_count) % kQueue];
@@ -165,7 +187,34 @@ bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, 
     for (int i = 0; i < count && i < DETECTION_MAX_DET; ++i) animals += dets[i].class_id == animal_class;
     ++g_count;
     if (animals == 0) return true;   // image vide : cas nominal fréquent, le HE n'est pas dérangé
+#ifdef DUAL_CROP_SOUS_NPU
+    // Piste 41 : le recadrage et la publication partent en tête du crochet NPU suivant (dual_crop_pending), le
+    // tampon RGB de cette image n'étant réécrit que par la capture de N+2, après ce recadrage. En rejeu
+    // (g_dual_drain != 0, scripts/board/replay_chain.py) le recadrage reste synchrone : g_chain doit être complet
+    // à l'arrêt suivant de la J-Link.
+    if (!g_dual_drain) {
+        p.crop_pending = true;
+        g_pc = {&p, rgb, side, animal_class, frame};
+        return true;
+    }
+    return post_crop(p, rgb, side, animal_class, frame);
+}
 
+void dual_crop_pending() {
+    if (!g_pc.p) return;
+    Pending& p = *g_pc.p;
+    const PendingCrop pc = g_pc;
+    g_pc = {};
+    p.crop_pending = false;
+    post_crop(p, pc.rgb, pc.side, pc.animal_class, pc.frame);
+}
+
+namespace {
+bool post_crop(Pending& p, const uint8_t* rgb, int side, int animal_class, uint32_t frame) {
+    DualChain& c = p.chain;
+    const yolov10::Detection* dets = c.dets;
+    const int count = c.detections < DETECTION_MAX_DET ? c.detections : DETECTION_MAX_DET;
+#endif
     dual::port::invalidate(&g_dual, 64);   // he_ready et patch_side sont écrits par le HE : relire la SRAM, pas le cache
     const uint32_t patch = g_dual.patch_side;
     if (g_dual.he_ready == 0 || patch == 0 || patch > dual::kPatchSide) {
@@ -223,6 +272,9 @@ bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, 
     g_dual.hp_posted = g_dual.hp_posted + 1;
     return true;
 }
+#ifdef DUAL_CROP_SOUS_NPU
+}  // namespace
+#endif
 
 __attribute__((noinline)) void dual_run_chain(uint8_t* rgb, const void* reserved, DualChain* out) {
     asm volatile("" ::"r"(rgb), "r"(reserved), "r"(out) : "memory");

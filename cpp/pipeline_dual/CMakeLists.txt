@@ -228,6 +228,15 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         set(DUAL_CROP_SOURCES crop_fast.cpp)
         set(DUAL_CROP_DEFINES DUAL_FAST_CROP=1)
     endif()
+    # Piste 41 : recadrage + publication de l'image N-1 en tête du crochet NPU de l'image N ; OFF : v6.5 à l'octet
+    option(DUAL_CROP_SOUS_NPU "HP : recadrer les imagettes sous le NPU de l'image suivante (demande le double tampon)" ON)
+    if (DUAL_CROP_SOUS_NPU AND NOT DUAL_DOUBLE_TAMPON)
+        message(WARNING "DUAL_CROP_SOUS_NPU demande DUAL_DOUBLE_TAMPON : option ignorée")
+        set(DUAL_CROP_SOUS_NPU OFF)
+    endif()
+    if (DUAL_CROP_SOUS_NPU)
+        list(APPEND DUAL_CROP_DEFINES DUAL_CROP_SOUS_NPU=1)
+    endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp ${DUAL_CROP_SOURCES} dual_hp_boot.cpp
                 dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES}

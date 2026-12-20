@@ -41,6 +41,9 @@ struct DualChain {
 // espèce).
 bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, int count, int animal_class,
                   uint32_t frame, uint32_t preprocess_us, uint32_t detect_us, uint32_t decode_us);
+// Piste 41 (DUAL_CROP_SOUS_NPU) : recadre et publie les imagettes de l'image dont dual_publish a différé le travail.
+// À appeler en tête du crochet NPU, avant la capture qui réécrit le tampon RGB ; sans effet s'il n'y a rien à faire.
+void dual_crop_pending();
 // Lit sans attendre les réponses déjà prêtes et met g_chain à jour.
 void dual_poll();
 // Attend toutes les réponses en vol (rejeu par la J-Link : g_dual_drain != 0 avant dual_run_chain).

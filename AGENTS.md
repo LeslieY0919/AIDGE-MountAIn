@@ -377,6 +377,14 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     2 031 584 o (`-DDUAL_FAST_CROP=ON`, `-DDUAL_PATCH_HASH=OFF`), HE `acbbe6ab…` 838 992 o. `-DDUAL_FAST_CROP=OFF -DDUAL_PATCH_HASH=ON`
     (HP et HE) redonne la v6.4. Réserve : sans `DUAL_PATCH_HASH`, le HE ne contrôle plus l'intégrité des imagettes. Nouvelle référence
     de la carte ; la v6.4 reste archivée.
+  - **v6.6 recadrage sous le NPU (MESURÉ, cycle 133, branche `exp/recadrage-sous-npu`, carte laissée dessus)** : le recadrage et la
+    publication de l'image N-1 sont différés en tête du crochet NPU de l'image N, avant la capture qui réécrit son tampon RGB
+    (`cpp/pipeline_dual/dual_hp_publish.cpp`, `-DDUAL_CROP_SOUS_NPU=ON` par défaut, `=OFF` redonne la v6.5). Selftest 5 animaux, v6.5 → v6.6 :
+    tour 142,5 → 131,8 ms, `hp_crop_us` 14,4 → 14,5 ms (désormais sous le NPU), HE 84,8 → 84,2 ms, `e2e_us` 264,5 → 258,1 ms ; scène
+    vide tour 109,65 ms ; stalls/drops 0. 0 octet d'écart sur 10 imagettes (`scripts/board/verif_recadrage.py`), rejeu 48 identique à
+    `rejeu_v65.json` (`artifacts/res/rejeu_v66.json`). HP `750109f7…` 2 031 744 o, HE `acbbe6ab…` inchangé ; `=OFF` redonne HP `4ab43309…`
+    (v6.5). Réserves : le gain de 10,7 ms est inférieur aux 14,4 ms de recadrage, car le HE démarre plus tard ; le repli (publier l'image
+    précédente si le crochet NPU n'a pas tourné) n'a pas été testé par injection. Nouvelle référence de la carte ; la v6.5 reste archivée.
   - Ancienne configuration par défaut du cycle 47 :
   - **fond11 (MESURÉ, cycle 46)** : HP `eaddcff74a6f2d5d…` 2 028 800 o, HE `52c0d8e19a08d120…` 837 632 o. Scène vide : tour 182,7 ms, 5,4 img/s ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0. Surcoût du rejet nul face à terrain03. Rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA. Compteurs lus sur scène vide (cycle 47) : `he_rejected` 1, `he_classified` 1.
   - Les chiffres terrain03 ci-dessous (183 ms, 216 ms…) restent l'ancienne référence.

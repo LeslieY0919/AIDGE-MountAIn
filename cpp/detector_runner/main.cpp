@@ -210,6 +210,10 @@ void draw_under_npu() {
 // N+1 dans l'autre tampon, puis l'affichage de l'image N (tampon courant, jamais réécrit pendant ce tour).
 void travail_sous_npu() {
     const uint64_t a = board::cycles();
+#ifdef DUAL_CROP_SOUS_NPU
+    // Piste 41 : imagettes de l'image N-1 (tampon réécrit par la capture ci-dessous : N+1 dans le tampon de N-1)
+    dual_crop_pending();
+#endif
     dt_capturer_suivante();
     draw_under_npu();
     dt_fin_travail(a, dual_npu_fini() != 0);
