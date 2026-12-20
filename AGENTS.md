@@ -368,8 +368,15 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     d'inférence, par `scripts/board/defaut_hp.py`) : HP repris en 2,24 à 2,28 s (mesuré au constructeur de boot), première classification
     du HE relue 5,35 à 5,42 s après l'injection ; `hp_stalls` / `hp_dropped` à 0. Scène vide : tour 109,65 ms, détecteur 105 ms. Rejeu 48
     identique à `rejeu_v63.json` (`artifacts/res/rejeu_v64.json`). Réserve : seule la faute d'inférence (code 9) a été injectée sur la
-    carte ; les chemins d'erreur caméra, `get_image_data` et init NPU ne sont pas testés matériellement. **Nouvelle référence de la
-    carte** ; la v6.3 reste archivée.
+    carte ; les chemins d'erreur caméra, `get_image_data` et init NPU ne sont pas testés matériellement. La v6.3 reste archivée.
+  - **v6.5 recadrage rapide (MESURÉ, cycle 130, branche `exp/recadrage-helium`, carte laissée dessus)** : recadrage des imagettes
+    précalculé (`cpp/pipeline_dual/crop_fast.cpp`, scalaire, sans Helium) et hachage FNV-1a hors du chemin nominal. Selftest 5 animaux
+    v6.4 → v6.5 : tour 150,6 → 141,7 ms, `hp_crop_us` 23,8 → 14,4 ms, HE 82,8 → 84,8 ms, `e2e_us` 272,9 → 264,3 ms. Scène vide : tour
+    109,97 ms. 0 octet d'écart : test hôte sur 5 805 recadrages (`cpp/pipeline_dual/host_test_crop/`), et 10 imagettes sur la carte
+    (`scripts/board/verif_recadrage.py`) ; rejeu 48 identique à `rejeu_v64.json` (`artifacts/res/rejeu_v65.json`). HP `4ab43309…`
+    2 031 584 o (`-DDUAL_FAST_CROP=ON`, `-DDUAL_PATCH_HASH=OFF`), HE `acbbe6ab…` 838 992 o. `-DDUAL_FAST_CROP=OFF -DDUAL_PATCH_HASH=ON`
+    (HP et HE) redonne la v6.4. Réserve : sans `DUAL_PATCH_HASH`, le HE ne contrôle plus l'intégrité des imagettes. Nouvelle référence
+    de la carte ; la v6.4 reste archivée.
   - Ancienne configuration par défaut du cycle 47 :
   - **fond11 (MESURÉ, cycle 46)** : HP `eaddcff74a6f2d5d…` 2 028 800 o, HE `52c0d8e19a08d120…` 837 632 o. Scène vide : tour 182,7 ms, 5,4 img/s ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0. Surcoût du rejet nul face à terrain03. Rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA. Compteurs lus sur scène vide (cycle 47) : `he_rejected` 1, `he_classified` 1.
   - Les chiffres terrain03 ci-dessous (183 ms, 216 ms…) restent l'ancienne référence.

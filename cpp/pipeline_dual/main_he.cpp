@@ -48,11 +48,13 @@ constexpr size_t kPatchBytes = kPatch * kPatch * 3;
 uint32_t to_us(uint32_t cycles) { return static_cast<uint32_t>(static_cast<uint64_t>(cycles) * 1000000u / SystemCoreClock); }
 uint32_t to_ms(uint32_t cycles) { return static_cast<uint32_t>(static_cast<uint64_t>(cycles) * 1000u / SystemCoreClock); }
 
+#ifdef DUAL_PATCH_HASH   // piste 42 : contrôle d'intégrité seulement si le HP a calculé le hachage
 uint32_t fnv1a(const uint8_t* bytes, size_t count) {
     uint32_t hash = 2166136261u;
     for (size_t i = 0; i < count; ++i) hash = (hash ^ bytes[i]) * 16777619u;
     return hash;
 }
+#endif
 
 // Espèce la plus probable et sa probabilité (softmax des logits déquantifiés), comme pipeline_runner
 void best_species(const int8_t* codes, int32_t* id, float* score) {
@@ -112,10 +114,12 @@ void serve(dual::Slot* slot, bool classifier_ok) {
     TfLiteTensor* input = g_classifier.input();
     for (uint32_t k = 0; k < req.n_boxes; ++k) {
         const uint8_t* patch = slot->patches[k];
+#ifdef DUAL_PATCH_HASH
         if (fnv1a(patch, kPatchBytes) != req.patch_hash[k]) {   // imagette altérée entre les deux cœurs
             rsp->status = 3;
             return;
         }
+#endif
         const uint32_t c1 = DWT->CYCCNT;
 #ifdef DUAL_HE_FAST_PREPROCESS
         dualpre::rgb888_to_codes_mve(patch, kPatch * kPatch * 3, g_lut.table, input->data.int8);

@@ -95,6 +95,12 @@ endif()
 
 set(CPP_DIR ${CMAKE_CURRENT_LIST_DIR}/..)
 option(DUAL_TRIAL "HP : firmware d'essai d'aller-retour (tâche T4) au lieu du détecteur" OFF)
+# Piste 42 : hachage FNV-1a des imagettes (HP les calcule, HE les contrôle), seulement en essai ou en rejeu
+option(DUAL_PATCH_HASH "HP et HE : calcul et contrôle du hachage FNV-1a des imagettes (hors chemin nominal)" OFF)
+set(DUAL_HASH_DEFINES "")
+if (DUAL_PATCH_HASH)
+    set(DUAL_HASH_DEFINES DUAL_PATCH_HASH=1)
+endif()
 if (ALIF_SUBSYSTEM STREQUAL "HP" AND DUAL_TRIAL)
     alif_add_runner(pipeline_dual_hp
         SOURCES main_hp_trial.cpp dual_hp_boot.cpp
@@ -214,14 +220,22 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     if (DUAL_HP_DEFAUT)
         set(DUAL_DEFAUT_DEFINES DUAL_HP_DEFAUT=1)
     endif()
+    # Piste 35 : recadrage des imagettes à positions précalculées (crop_fast.cpp), identique à l'octet à crop.cpp
+    option(DUAL_FAST_CROP "HP : recadrage rapide des imagettes (crop_fast.cpp) à la place de crop::resize_rgb888" ON)
+    set(DUAL_CROP_SOURCES "")
+    set(DUAL_CROP_DEFINES "")
+    if (DUAL_FAST_CROP)
+        set(DUAL_CROP_SOURCES crop_fast.cpp)
+        set(DUAL_CROP_DEFINES DUAL_FAST_CROP=1)
+    endif()
     alif_add_runner(pipeline_dual_hp
-        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
+        SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp ${DUAL_CROP_SOURCES} dual_hp_boot.cpp
                 dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ ${DUAL_ARENE_HP}
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES} ${DUAL_DEFAUT_DEFINES})
+        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES} ${DUAL_DEFAUT_DEFINES} ${DUAL_CROP_DEFINES} ${DUAL_HASH_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     # R6 : NPU calmé avant l'activation de son IRQ (dual_hp_boot.cpp)
     target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")
@@ -267,7 +281,7 @@ else()
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ 0x00080000
         INCLUDE_DIRS ${CPP_DIR}/pipeline_runner ${CPP_DIR}/crop ${CPP_DIR}/dual_mailbox ${CMAKE_CURRENT_LIST_DIR}
-        DEFINES ${DUAL_REJET_DEFINES} ${DUAL_HE_PRE_DEFINES} ${DUAL_HE_BOOT_DEFINES})
+        DEFINES ${DUAL_REJET_DEFINES} ${DUAL_HE_PRE_DEFINES} ${DUAL_HE_BOOT_DEFINES} ${DUAL_HASH_DEFINES})
     set(DUAL_TARGET pipeline_dual_he)
     if (DUAL_HE_NPU_CALM)
         target_link_options(pipeline_dual_he PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")

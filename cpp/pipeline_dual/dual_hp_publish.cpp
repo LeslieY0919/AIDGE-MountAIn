@@ -16,6 +16,13 @@ volatile uint32_t g_dual_drain = 0;
 volatile uint32_t g_dual_he_suspect = 0, g_dual_timeouts = 0, g_dual_orphans = 0, g_dual_abandoned = 0;
 }
 
+#ifdef DUAL_FAST_CROP
+#include "crop_fast.hpp"
+#define CROP_FN cropfast::crop_rgb888
+#else
+#define CROP_FN crop::crop_rgb888
+#endif
+
 namespace {
 dual::HeWatch g_watch;   // échéance de 300 ms (REQ-035), voir he_watch.hpp
 constexpr int kQueue = 8;                 // images en attente de rendu : au plus 2 avec emplacement + des vides
@@ -34,11 +41,13 @@ int g_head = 0, g_count = 0;
 
 uint32_t us_since(uint64_t c0, uint64_t c1) { return static_cast<uint32_t>((c1 - c0) * 1000000u / board::core_clock_hz()); }
 
+#ifdef DUAL_PATCH_HASH   // piste 42 : hachage d'intégrité des imagettes, seulement en essai ou en rejeu
 uint32_t fnv1a(const uint8_t* bytes, size_t count) {
     uint32_t hash = 2166136261u;
     for (size_t i = 0; i < count; ++i) hash = (hash ^ bytes[i]) * 16777619u;
     return hash;
 }
+#endif
 
 void finish_front() {
     g_chain = g_queue[g_head].chain;
@@ -191,11 +200,15 @@ bool dual_publish(const uint8_t* rgb, int side, const yolov10::Detection* dets, 
         if (dets[i].class_id != animal_class) continue;
         const uint32_t k = req.n_boxes;
         crop::Rect r{};
-        if (!crop::crop_rgb888(rgb, side, side, dets[i].x1, dets[i].y1, dets[i].x2, dets[i].y2, g_dual.crop_margin,
+        if (!CROP_FN(rgb, side, side, dets[i].x1, dets[i].y1, dets[i].x2, dets[i].y2, g_dual.crop_margin,
                                slot->patches[k], static_cast<int>(patch), &r))
             continue;
         c.rects[i] = r;
+#ifdef DUAL_PATCH_HASH
         c.patch_hash[i] = fnv1a(slot->patches[k], patch * patch * 3u);
+#else
+        c.patch_hash[i] = 0;
+#endif
         req.patch_hash[k] = c.patch_hash[i];
         p.det_index[k] = static_cast<uint32_t>(i);
         ++req.n_boxes;
