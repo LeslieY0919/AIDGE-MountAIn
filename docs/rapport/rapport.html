@@ -272,7 +272,7 @@
     <div class="cle he"><div class="val">230,7<small>ms</small></div><div class="lib">Latence de bout en bout, 5 animaux, 262,3 ms au plus</div>
       <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
     <div class="cle pt"><div class="val">12,53<small>img/s</small></div><div class="lib">Rapide 416, scène vide (tour 78,65 ms)</div>
-      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.5</div></div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.6</div></div>
   </div>
   <table>
     <tr><th>Version</th><th>Changement</th><th>Tour, 5 animaux</th><th><code>e2e_us</code></th></tr>
@@ -285,7 +285,7 @@
     <p><b>Cause trouvée.</b> Les arènes du détecteur (HP) et du classifieur (HE) partageaient la SRAM1 : le NPU du HP ralentissait pendant la classification du HE (détecteur 121,5 ms HE en marche, 105 ms HE arrêté). En SRAM0, le détecteur retombe à 108,5 ms avec 5 animaux. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
     <p><b>Identique à l'octet.</b> Rejeu de 48 images identique d'une version à l'autre ; recadrage vérifié sur 5 805 recadrages côté hôte et 10 imagettes relues sur la carte. Scène vide inchangée : 109,65 ms. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
   </div>
-  <p><b>Rapide 416 sur v6.7.</b> Scène vide : tour 78,65 ms, 12,53 img/s (v6.3 : 79,75 ms). Avec 4 animaux : tour 77,7 ms (12,66 img/s), <code>e2e_us</code> 184,4 ms (240,5 au plus). <span class="etq mesure">MESURÉ</span>FAITS §2.5. <b>Piste écartée :</b> afficher par le LCD en Helium (piste 34), car le travail sous le NPU ne dépassait déjà pas.</p>
+  <p><b>Rapide 416 sur v6.7.</b> Scène vide : tour 78,65 ms, 12,53 img/s (v6.3 : 79,75 ms). Avec 4 animaux : tour 77,7 ms (12,66 img/s), <code>e2e_us</code> 184,4 ms (240,5 au plus). <span class="etq mesure">MESURÉ</span>FAITS §2.6. <b>Piste écartée :</b> afficher par le LCD en Helium (piste 34), car le travail sous le NPU ne dépassait déjà pas.</p>
   <p class="limite"><b>Réserves.</b> Marge d'arène du HE de 29 Kio seulement ; <code>DUAL_PATCH_HASH</code> désactivé, donc le HE ne contrôle plus l'intégrité des imagettes ; le gain de la v6.6 (10,7 ms) est inférieur aux 14,4 ms de recadrage, car le HE démarre plus tard.</p>
 </section>
 
@@ -295,18 +295,18 @@
   <p class="message">Le PC injecte des images JPEG par la J-Link à la place de la caméra : la carte les décode, détecte et classe à 1,26 img/s.</p>
   <div class="cles">
     <div class="cle"><div class="val">75<small>Kio/s</small></div><div class="lib">Débit d'écriture de la J-Link : le JPEG s'impose</div>
-      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.6</div></div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.5</div></div>
     <div class="cle he"><div class="val">1,26<small>img/s</small></div><div class="lib">Cadence à la qualité 70 ; décodage 74 ms (92,5 au plus), tour 110 ms</div>
-      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.6</div></div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.5</div></div>
     <div class="cle pt"><div class="val">40<small>/52</small></div><div class="lib">Images de démo justes sur la référence PC</div>
-      <div class="src"><span class="etq pc">PC</span>FAITS §2.6</div></div>
+      <div class="src"><span class="etq pc">PC</span>FAITS §2.5</div></div>
   </div>
   <div class="deux">
-    <p><b>Principe.</b> Option <code>-DDUAL_DEMO=ON</code>, réservée au HP ; le build sans option reste identique à l'octet à la v6.7. Une image 512² RGB565 (512 Kio) mettrait 6,83 s : on envoie un JPEG 512² décodé par TJpgDec, de licence compatible avec l'AGPL v3. <span class="etq mesure">MESURÉ</span>FAITS §2.6</p>
-    <p><b>Résultats.</b> Selftest à 5 animaux : 5/5 boîtes (IoU 0,93 à 0,99) et 5/5 espèces ; <code>hp_stalls</code> et <code>hp_dropped</code> à 0. Carte et PC concordent aux écarts de décodage JPEG près. <span class="etq mesure">MESURÉ</span>FAITS §2.6</p>
+    <p><b>Principe.</b> Option <code>-DDUAL_DEMO=ON</code>, réservée au HP ; le build sans option reste identique à l'octet à la v6.7. Une image 512² RGB565 (512 Kio) mettrait 6,83 s : on envoie un JPEG 512² décodé par TJpgDec, de licence compatible avec l'AGPL v3. <span class="etq mesure">MESURÉ</span>FAITS §2.5</p>
+    <p><b>Résultats.</b> Selftest à 5 animaux : 5/5 boîtes (IoU 0,93 à 0,99) et 5/5 espèces ; <code>hp_stalls</code> et <code>hp_dropped</code> à 0. Carte et PC concordent aux écarts de décodage JPEG près. <span class="etq mesure">MESURÉ</span>FAITS §2.5</p>
   </div>
   <p><b>Jeu de démo.</b> 52 images sous licence CC BY, CC0 ou CDLA-Permissive-1.0, crédits dans <code>artifacts/demo/CREDITS.md</code>.</p>
-  <p class="limite"><b>Limites.</b> 3 échecs sont montrés volontairement dans la vidéo ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC. Ce mode remplace la caméra : il n'est pas la configuration de référence de la v6.7. FAITS §2.6.</p>
+  <p class="limite"><b>Limites.</b> 3 échecs sont montrés volontairement dans la vidéo (<code>artifacts/demo/SELECTION.md</code>) : le bouquetin lu lièvre, chamois ou sanglier, une scène multi-animaux de nuit infrarouge (oiseaux hors liste) et un cerf de nuit infrarouge non détecté ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC. Ce mode remplace la caméra : il n'est pas la configuration de référence de la v6.7. FAITS §2.5.</p>
 </section>
 
 <section class="page redige" data-section="Exigences">
@@ -475,12 +475,12 @@
   <p class="message">Un profil « Rapide » à 12,53 img/s est mesuré sur la carte (v6.7) ; un profil « Qualité » en 640, mesuré sur la carte (3,8 img/s), est écarté : il gagne sur les petits animaux sur PC mais perd de grands plans en int8.</p>
   <div class="deux">
     <div class="carte"><h3>Rapide : détecteur 416 (v6.7)</h3>
-      <p><b>12,53 img/s</b> en scène vide (tour 78,65 ms ; v6.3 : 12,45 img/s, 79,75 ms). Avec 4 animaux (selftest, v6.7) : tour 77,7 ms, <code>e2e_us</code> 184,4 ms (240,5 au plus). <i>Détail v6.3 :</i> Avec 4 animaux (selftest) : tour 94,8 ms, <code>e2e_us</code> 187,7 ms (216 au plus), HE 66,6 ms. Rejeu de 48 images : rappel 0,8958, chaîne 0,7917 ; contre la référence TOSA avec miroir, décisions et espèces 58/58, codes 52/58. Plafond d'environ 79,5 ms : il vient de l'enchaînement capture/redimensionnement, non du capteur. <span class="etq mesure">MESURÉ</span>FAITS §2.5.</p></div>
+      <p><b>12,53 img/s</b> en scène vide (tour 78,65 ms ; v6.3 : 12,45 img/s, 79,75 ms). Avec 4 animaux (selftest, v6.7) : tour 77,7 ms, <code>e2e_us</code> 184,4 ms (240,5 au plus). <i>Détail v6.3 :</i> Avec 4 animaux (selftest) : tour 94,8 ms, <code>e2e_us</code> 187,7 ms (216 au plus), HE 66,6 ms. Rejeu de 48 images : rappel 0,8958, chaîne 0,7917 ; contre la référence TOSA avec miroir, décisions et espèces 58/58, codes 52/58. Plafond d'environ 79,5 ms : il vient de l'enchaînement capture/redimensionnement, non du capteur. <span class="etq mesure">MESURÉ</span>FAITS §2.6.</p></div>
     <div class="carte"><h3>Qualité : détecteur 640 (non adopté)</h3>
-      <p>Au seuil 0,25, int8 TOSA, Missouri 1006 : 24–48 px, 66/97 contre 63/97 en 512 ; global 550/685 contre 549/685. Mais l'int8 fait perdre au 640 des grands plans : rejeu 48, 39/48 contre 43/48 en flottant. <span class="etq pc">PC</span>FAITS §2.5.</p></div>
+      <p>Au seuil 0,25, int8 TOSA, Missouri 1006 : 24–48 px, 66/97 contre 63/97 en 512 ; global 550/685 contre 549/685. Mais l'int8 fait perdre au 640 des grands plans : rejeu 48, 39/48 contre 43/48 en flottant. <span class="etq pc">PC</span>FAITS §2.6.</p></div>
   </div>
-  <p class="limite"><b>Mesuré sur la carte (v6.7, cycle 148).</b> 512 → 640, scène vide : tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux : tour 118,05 → 286,6 ms, <code>e2e_us</code> 230,7 / 262,3 → 481,3 / 500,2 ms ; rejeu 48 : rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292, comme la référence TOSA 640 (la perte vient de l'int8). <span class="etq mesure">MESURÉ</span> Verdict : faisable, non adopté, le 512 reste le défaut. <b>Seuil de détection :</b> 0,25 est gardé, 0,15 écarté. Avec le rejet du fond, 0,15 retrouve 434 animaux sur 685 contre 433, et signale 38 images vides sur 329 contre 28. <span class="etq pc">PC</span>FAITS §2.5.</p>
-  <p class="note">Sources : FAITS §2.5.</p>
+  <p class="limite"><b>Mesuré sur la carte (v6.7, cycle 148).</b> 512 → 640, scène vide : tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux : tour 118,05 → 286,6 ms, <code>e2e_us</code> 230,7 / 262,3 → 481,3 / 500,2 ms ; rejeu 48 : rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292, comme la référence TOSA 640 (la perte vient de l'int8). <span class="etq mesure">MESURÉ</span> Verdict : faisable, non adopté, le 512 reste le défaut. <b>Seuil de détection :</b> 0,25 est gardé, 0,15 écarté. Avec le rejet du fond, 0,15 retrouve 434 animaux sur 685 contre 433, et signale 38 images vides sur 329 contre 28. <span class="etq pc">PC</span>FAITS §2.6.</p>
+  <p class="note">Sources : FAITS §2.6.</p>
 </section>
 
 <section class="page redige" data-section="Données et licences">

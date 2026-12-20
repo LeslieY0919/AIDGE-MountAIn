@@ -162,14 +162,14 @@ Progression avec 5 animaux (selftest), MESURÉ : tour 150,6 ms (v6.4) → 141,7 
 - **v6.6** : recadrage et publication de l'image N-1 différés en tête du crochet NPU de l'image N (`-DDUAL_CROP_SOUS_NPU=ON`). Tour 142,5 → 131,8 ms, `e2e_us` 264,5 → 258,1 ms ; scène vide inchangée. **Réserve** : le gain de 10,7 ms est inférieur aux 14,4 ms de recadrage, car le HE démarre plus tard ; le repli (publier l'image précédente si le crochet n'a pas tourné) n'a pas été testé par injection.
 - **v6.7** : cause trouvée, une contention de la SRAM1 : les arènes du détecteur (HP) et du classifieur (HE) la partagent, et le NPU du HP ralentit pendant la classification du HE (détecteur 121,5 ms HE en marche, 105 ms HE arrêté). L'arène du HE passe en SRAM0 (`-DDUAL_HE_ARENA_SRAM0=ON`, `0x023B8400`, 293 888 o réservés pour 264 592 o occupés). Selftest 5 animaux : tour 131,03 → 118,05 ms, détecteur 121,47 → 108,5 ms, `e2e_us` 257,3 → 230,7 ms (max 262,3). Scène vide 109,65 ms ; `hp_stalls` et `hp_dropped` à 0 ; rejeu 48 identique à la v6.6 hors temps. **Réserve** : 29 Kio de marge d'arène seulement, à revoir pour tout nouveau classifieur.
 - **Piste 34 (LCD en Helium) écartée** : le travail sous le NPU ne dépassait déjà pas, le gain attendu est nul (décision de l'orchestrateur, cycle 144).
-- **Rapide 416 sur v6.7** : voir §2.5.
+- **Rapide 416 sur v6.7** : voir §2.6.
 
 **Exemple de la méthode de vérification (v6.1)** : le « 58/58 » annoncé au rejeu 48 de la v6.1 était faux. Le HE `a30ece31…` classait autrement que la v6 (7 espèces sur 58 différentes et les 58 logits écartés de `rejeu_fond12_c61.json`). Le rejeu image par image l'a révélé ; le HE reconstruit sans option redonne `fd378a57…`, et HP v6.1 + HE v6 rejoue identique (v6.1b). Ce HE n'est plus utilisé [MESURÉ, AGENTS « v6.1 robustesse »].
 
 `hp_stalls` et `hp_dropped` valent 0 sur toutes les lignes pipelinées. Rejeu carte 48 images, `fond12` : 58/58 décisions de rejet identiques à TOSA, 54/58 codes identiques (4 écarts de recadrage), 2 boîtes rejetées des deux côtés (TAB §bicoeur-512-fond12, 17:58).
 Rejeu des 586 images sur la carte (T7, image T8) : rappel 91,47 %, chaîne 77,82 %, espèce 85,07 %, 0 écart (TAB §bi-coeur, 07:45).
 
-### 2.6 Mode démo pour la vidéo (images injectées par la J-Link)
+### 2.5 Mode démo pour la vidéo (images injectées par la J-Link)
 
 Sources : `notes/2026-12-20-mode-demo.md` (Format 2, cycles 156 à 158), `artifacts/firmware/demo-512-v6.7-2026-12-20/LISEZMOI.md`, `artifacts/demo/SELECTION.md`.
 
@@ -180,9 +180,9 @@ Sources : `notes/2026-12-20-mode-demo.md` (Format 2, cycles 156 à 158), `artifa
 - **Carte contre PC** : sur 5 images, boîtes à 1 px près (5 px sur un bord), espèces identiques sur 8 boîtes sur 9 ; pas d'égalité exacte car le décodeur de la carte diffère de Pillow d'environ 1 code. [MESURÉ carte contre PC]
 - **Jeu de démo** : 52 images CC BY, CC0 ou CDLA-Permissive-1.0, crédits dans `artifacts/demo/CREDITS.md`. Référence PC (TOSA, détecteur 512, `fond12`, marge −8, miroir, JPEG q70) : **40 images justes sur 52**. [PC]
 - **Script de vidéo** (cycle 158) : 28 images en boucle, essai carte 28/28 prises, 0 erreur, boucle 136,6 s. [MESURÉ, carte]
-- **Limites** : 3 échecs sont montrés volontairement dans la vidéo ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC (l'écart vient de la chaîne, non de la carte) ; formats RGB bruts jamais essayés sur la carte ; l'injecteur n'a pas tourné plus de 20 images de suite hors du script de vidéo. Ce mode remplace la caméra : ce n'est pas la configuration de la v6.7 de référence.
+- **Limites** : 3 échecs sont montrés volontairement dans la vidéo (source `artifacts/demo/SELECTION.md`) : le bouquetin lu lièvre, chamois ou sanglier, une scène multi-animaux de nuit infrarouge (oiseaux hors liste) et un cerf de nuit infrarouge non détecté ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC (l'écart vient de la chaîne, non de la carte) ; formats RGB bruts jamais essayés sur la carte ; l'injecteur n'a pas tourné plus de 20 images de suite hors du script de vidéo. Ce mode remplace la caméra : ce n'est pas la configuration de la v6.7 de référence.
 
-### 2.5 Annexes en cours (provisoire)
+### 2.6 Annexes en cours (provisoire)
 
 **« Rapide » 416 sur v6.3 (MESURÉ, carte, cycle 115)** : HE v6.3 `4c812b8d…` ; images dans `artifacts/firmware/rapide-416-v6.3-2026-12-19/`. Scène vide : tour 79,75 ms, **12,45 img/s**, `hp_stalls` et `hp_dropped` à 0. Selftest 4 animaux : tour 94,8 ms, 10,5 img/s, `e2e_us` 187,7 ms (216 au plus), HE 66,6 ms. Rejeu 48 : 58 boîtes, rappel 0,8958, chaîne 0,7917, identique à l'octet au rejeu v6.1b. Contre la référence TOSA reclassée avec miroir : décisions et espèces 58/58, codes 52/58 (écarts de recadrage de 4 à 12 codes). Plafond d'environ 79,5 ms, en 416 comme en 320 : il vient de l'enchaînement capture/redimensionnement, non du capteur. Remplace les chiffres « Rapide » mesurés sur la v6.1/HE v6.1b (79,8 ms, 79,2 %). Source : AGENTS « Rapide 416 sur v6.3 », `notes/2026-12-19-annexe-rapide.md`, `artifacts/res/comparer_rapide416_v63.json`.
 
