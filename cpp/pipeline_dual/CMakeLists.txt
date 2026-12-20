@@ -208,6 +208,12 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         set(DUAL_ARENE_HP 0x00361000)   # 3 542 016 o ≥ 3 539 200 o (Vela : 3 456,25 Kio) ; finit où commence la zone partagée
         set(DUAL_Q640_DEFINES DETECTOR_RAW_SRAM8)
     endif()
+    # État Défaut du HP (piste 38) : faute -> compteur, 2 s, reset du cœur ; OFF : `return 1`, image v6.3 à l'octet
+    option(DUAL_HP_DEFAUT "HP : transition Défaut -> Démarrage après 2 s (CLAUDE.md §5) au lieu d'arrêter le HP" ON)
+    set(DUAL_DEFAUT_DEFINES "")
+    if (DUAL_HP_DEFAUT)
+        set(DUAL_DEFAUT_DEFINES DUAL_HP_DEFAUT=1)
+    endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp dual_hp_boot.cpp
                 dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES}
@@ -215,7 +221,7 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         ACTIVATION_BUF_SZ ${DUAL_ARENE_HP}
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES})
+        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES} ${DUAL_DEFAUT_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     # R6 : NPU calmé avant l'activation de son IRQ (dual_hp_boot.cpp)
     target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")

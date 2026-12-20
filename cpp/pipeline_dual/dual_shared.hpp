@@ -9,6 +9,7 @@
 
 #include "dual_mailbox.hpp"
 
+constexpr uint32_t kFaultMark = 0xFA017ED5;   // reprise par l'état Défaut
 constexpr uint32_t kDualMagic = 0x44554C31;   // « DUL1 »
 
 struct alignas(32) DualShared {
@@ -45,7 +46,11 @@ struct alignas(32) DualShared {
     // Poignée de main de démarrage (REQ-035), sur sa propre ligne de cache : écrite par le HP seul (puis nettoyée en
     // SRAM), lue par le HE seul (après invalidation). 0 = le HP démarre ; sinon identifiant du démarrage du HP.
     alignas(32) uint32_t boot_id;
-    uint32_t boot_id_pad[7];
+    // État Défaut du HP (DUAL_HP_DEFAUT, piste 38) : sur la ligne de boot_id (même taille qu'avant, sans effet si OFF).
+    uint32_t hp_faults;       // fautes du HP depuis le démarrage à froid (survit aux reprises par Défaut)
+    uint32_t hp_fault_code;   // dernier code : 1 board, 2 SRAM8, 3 init NPU/modèle, 4 entrée, 5 sorties, 6 init caméra, 7 caméra, 8 capture, 9 inférence
+    uint32_t hp_fault_mark;   // kFaultMark juste avant le reset : le démarrage suivant garde hp_faults
+    uint32_t boot_id_pad[4];
 };
 
 // Même symbole, même adresse dans les deux images (section .bss.dual_shared, 0x02340000).

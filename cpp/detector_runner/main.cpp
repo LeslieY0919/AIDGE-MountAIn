@@ -218,6 +218,26 @@ void travail_sous_npu() {
 
 }  // namespace
 
+#ifdef DUAL_HP_DEFAUT
+// Transition « Défaut → Démarrage après 2 s » (CLAUDE.md §5, piste 38) : au lieu de `return 1`, le HP note la faute
+// (g_dual.hp_faults, hp_fault_code), attend 2 s puis se réinitialise (SYSRESETREQ du cœur, cpp/pipeline_dual/dual_hp_boot.cpp).
+extern "C" volatile uint32_t g_dual_inject_fault;   // essai : la J-Link y écrit un code d'erreur (0 = rien)
+extern "C" void dual_hp_defaut_noter(uint32_t code);
+extern "C" [[noreturn]] void dual_hp_defaut_reset();
+namespace {
+[[noreturn]] void hp_defaut(uint32_t code) {
+    dual_hp_defaut_noter(code);
+    const uint64_t t = board::cycles();
+    const uint64_t attente = static_cast<uint64_t>(board::core_clock_hz()) * 2u;   // 2 s
+    while (board::cycles() - t < attente) {}
+    dual_hp_defaut_reset();
+}
+}  // namespace
+#define HP_FAIL(code) hp_defaut(code)
+#else
+#define HP_FAIL(code) return 1
+#endif
+
 #ifdef DUAL_DRAW_UNDER_NPU
 extern "C" void (*volatile g_dual_npu_work)(void);
 extern "C" volatile uint32_t g_dual_npu_skip;
@@ -226,14 +246,14 @@ extern "C" volatile uint32_t g_dual_npu_skip;
 int main() {
     if (!board::init()) {
         printf("board init failed\n");
-        return 1;
+        HP_FAIL(1);
     }
 #if defined(DETECTOR_ARENA_SRAM8) || defined(DETECTOR_RAW_SRAM8)
     // (DETECTOR_RAW_SRAM8 : trame caméra brute en SRAM8, qualite640.ld) SRAM8 est hors tension et hors MPU avec le SDK : à faire avant la première écriture dans l'arène.
     const uint32_t err_sram = extended_sram::power_on(PD_DBSS_MASK);
     const int mpu_sram = extended_sram::map_in_mpu();
     printf("SRAM8 : power_on 0x%x, MPU %d\n", static_cast<unsigned>(err_sram), mpu_sram);
-    if (err_sram != 0 || mpu_sram < 0) return 1;
+    if (err_sram != 0 || mpu_sram < 0) HP_FAIL(2);
 #endif
     printf("\nDétecteur YOLOv10 sur %s (coeur %s, %s), entrée %dx%dx3, modèle de %" PRIu32 " octets\n",
            board::name(), ALIF_SUBSYSTEM_NAME, model::kAccelerator, kImg, kImg, g_model_data_len);
@@ -242,7 +262,7 @@ int main() {
 
     if (!g_runner.init(g_model_data, board::arena(), board::arena_size())) {
         printf("model init failed\n");
-        return 1;
+        HP_FAIL(3);
     }
     g_stats.arena_used = static_cast<uint32_t>(g_runner.arena_used_bytes());
     printf("Arène TFLM : %u / %u octets occupés\n", static_cast<unsigned>(g_stats.arena_used),
@@ -251,14 +271,14 @@ int main() {
     TfLiteTensor* input = g_runner.input();
     if (input->type != kTfLiteInt8 || input->bytes != static_cast<size_t>(kImg * kImg * 3)) {
         printf("entrée inattendue : type %d, %u octets\n", input->type, static_cast<unsigned>(input->bytes));
-        return 1;
+        HP_FAIL(4);
     }
     yolov10::Level levels[kLevels];
-    if (!map_outputs(levels)) return 1;
+    if (!map_outputs(levels)) HP_FAIL(5);
 
     display::fill(board::framebuffer(), display::rgb565(16, 16, 16));
     if (!board::lcd_init()) printf("LCD init failed, continuing without display\n");
-    if (!board::camera_init(kImg, kImg)) return 1;
+    if (!board::camera_init(kImg, kImg)) HP_FAIL(6);
 
     const yolov10::Config cfg{kClasses, P::kConfThreshold, P::kClsLogitFloor, P::kNmsIou, DETECTION_MAX_DET};
     printf("Décodeur : seuil %.2f, fusion IoU %.2f, plancher %.1f, %d détections au plus\n",
@@ -267,16 +287,19 @@ int main() {
 
     uint64_t last_frame_cycles = board::cycles();
     float fps = 0.0f;
-    if (!board::camera_start()) return 1;
+    if (!board::camera_start()) HP_FAIL(7);
     for (uint32_t frame = 0;; ++frame) {
         // Attendre l'image lancée au tour précédent, puis lancer aussitôt la suivante : le capteur expose pendant
         // que celle-ci est traitée.
         const uint64_t tc = board::cycles();
+#ifdef DUAL_HP_DEFAUT
+        if (g_dual_inject_fault != 0) HP_FAIL(static_cast<uint32_t>(g_dual_inject_fault));   // essai : la J-Link écrit un code
+#endif
 #ifdef DUAL_DOUBLE_TAMPON
         // Image N, redimensionnée pendant le NPU du tour précédent (capture synchrone au premier tour)
         bool fatal = false;
         uint8_t* rgb = dt_image_courante(&fatal);
-        if (fatal) return 1;
+        if (fatal) HP_FAIL(8);
         if (!rgb) {
             printf("capture en échec\n");
             continue;
@@ -285,7 +308,7 @@ int main() {
         uint32_t frame_bytes = 0;
         uint8_t* rgb = board::camera_wait(&frame_bytes);
         const bool frame_ok = rgb && frame_bytes == static_cast<uint32_t>(kImg * kImg * 3);
-        if (!board::camera_start()) return 1;
+        if (!board::camera_start()) HP_FAIL(7);
         if (!frame_ok) {
             printf("capture en échec (%" PRIu32 " octets)\n", frame_bytes);
             continue;
@@ -326,7 +349,7 @@ int main() {
 #endif
         if (!g_runner.invoke()) {
             printf("inférence en échec\n");
-            return 1;
+            HP_FAIL(9);
         }
         const uint64_t t2 = board::cycles();
         map_outputs(levels);  // les pointeurs de données peuvent changer d'une inférence à l'autre

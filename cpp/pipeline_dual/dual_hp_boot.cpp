@@ -21,10 +21,40 @@ int __wrap_arm_ethosu_npu_init(void) {
 }
 }
 
+#ifdef DUAL_HP_DEFAUT
+// État Défaut (piste 38) : la faute est notée, puis le cœur HP est réinitialisé seul (SYSRESETREQ) après 2 s d'attente.
+// Choix : reset du cœur plutôt qu'une réinitialisation « propre » en place : caméra, LCD, NPU et TFLM repartent de
+// zéro par le chemin de démarrage déjà validé (R6, __wrap_arm_ethosu_npu_init calme le NPU) ; les reprises du HP seul
+// sont validées 10/10. g_dual_inject_fault : variable .bss, remise à 0 par le reset.
+extern "C" {
+volatile uint32_t g_dual_inject_fault = 0;
+void dual_hp_defaut_noter(uint32_t code) {
+    g_dual.hp_faults = g_dual.hp_faults + 1;
+    g_dual.hp_fault_code = code;
+    g_dual.hp_fault_mark = kFaultMark;
+    dual::port::clean(&g_dual.boot_id, 32);   // la ligne de boot_id porte ces trois champs
+    __asm volatile("dsb" ::: "memory");
+}
+[[noreturn]] void dual_hp_defaut_reset() {
+    __asm volatile("dsb\n isb" ::: "memory");
+    *reinterpret_cast<volatile uint32_t*>(0xE000ED0Cu) = 0x05FA0004u;   // SCB->AIRCR : VECTKEY | SYSRESETREQ
+    for (;;) __asm volatile("dsb");
+}
+}
+#endif
+
 namespace {
 __attribute__((constructor)) void dual_hp_boot() {
     // Magic à 0 en premier : un HE resté sur l'ancien démarrage (zone NOLOAD) doit s'arrêter avant la remise à zéro.
     g_dual.magic = 0;
+#ifdef DUAL_HP_DEFAUT
+    if (g_dual.hp_fault_mark == kFaultMark) {
+        g_dual.hp_fault_mark = 0;               // reprise après Défaut : hp_faults et hp_fault_code sont conservés
+    } else {
+        g_dual.hp_faults = 0;                   // démarrage à froid (zone NOLOAD : valeurs aléatoires)
+        g_dual.hp_fault_code = 0;
+    }
+#endif
     g_dual.boot_id = 0;
     dual::port::clean(&g_dual.boot_id, sizeof g_dual.boot_id);   // le HE voit tout de suite que le HP redémarre
     __asm volatile("dsb" ::: "memory");
