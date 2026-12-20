@@ -27,6 +27,25 @@ inline void rgb565_en_888(const uint16_t* s, uint8_t* d, uint32_t n) {
         d[3 * i + 2] = static_cast<uint8_t>(((v & 0x1Fu) << 3) | ((v & 0x1Cu) >> 2));
     }
 }
+
+// Image contenue dans chacun des tampons RGB de destination (au plus deux : double tampon). seq 0 = inconnu.
+struct Contenu {
+    const uint8_t* tampon;
+    uint32_t seq;
+};
+Contenu g_contenu[2];
+
+Contenu& contenu_de(const uint8_t* tampon) {
+    for (auto& c : g_contenu)
+        if (c.tampon == tampon) return c;
+    for (auto& c : g_contenu)
+        if (c.tampon == nullptr) {
+            c.tampon = tampon;
+            return c;
+        }
+    g_contenu[0] = Contenu{tampon, 0};   // plus de deux tampons : ne devrait pas arriver, on oublie le premier
+    return g_contenu[0];
+}
 }  // namespace
 
 extern "C" {
@@ -47,13 +66,14 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
         g_demo.seq_lu = 0;
         g_demo.courant = DEMO_AUCUN;
         g_demo.traitees = g_demo.nouvelles = g_demo.camera = g_demo.erreurs = 0;
-        g_demo.derniere_erreur = g_demo.decode_us = g_demo.decode_us_max = g_demo.decodees = 0;
+        g_demo.derniere_erreur = g_demo.decode_us = g_demo.decode_us_max = g_demo.decodees = g_demo.sautees = 0;
         __DMB();
         g_demo.magic = DEMO_MAGIC;
     }
     const uint32_t s0 = g_demo.seq[0], s1 = g_demo.seq[1];
     if (g_demo.force_camera || (s0 == 0 && s1 == 0) || static_cast<uint32_t>(largeur) > kMaxLargeur ||
         static_cast<uint32_t>(hauteur) > kMaxHauteur) {
+        contenu_de(image_data).seq = 0;   // la caméra va réécrire ce tampon
         g_demo.camera = g_demo.camera + 1;
         return 0;
     }
@@ -63,6 +83,7 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
     const bool nouvelle = seq != g_demo.seq_lu;
     if (nouvelle) cur = plus_recent;   // sinon : on relit le dernier emplacement pris
     if (cur == DEMO_AUCUN) {           // seule image publiée déjà refusée : la caméra sert jusqu'à la suivante
+        contenu_de(image_data).seq = 0;   // la caméra va réécrire ce tampon
         g_demo.camera = g_demo.camera + 1;
         return 0;
     }
@@ -80,6 +101,14 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
     auto jpeg = [&](uint32_t e) -> uint32_t {
         const uint32_t octets = g_demo.taille[e];
         if (octets == 0 || octets > kSlot) return DEMO_JPEG_ERR_OCTETS;
+        Contenu& deja = contenu_de(image_data);
+        const uint32_t seq_e = g_demo.seq[e];
+        if (seq_e != 0 && deja.seq == seq_e) {   // ce tampon contient déjà cette image : rien à refaire
+            g_demo.sautees = g_demo.sautees + 1;
+            g_demo.decodees = g_demo.decodees + 1;
+            return DEMO_JPEG_OK;
+        }
+        deja.seq = 0;   // le décodage réécrit le tampon (à moitié écrit en cas d'échec)
         const uint8_t* s = e ? g_slot1 : g_slot0;
         SCB_InvalidateDCache_by_Addr(const_cast<uint8_t*>(s), static_cast<int32_t>((octets + 31u) & ~31u));
         __DSB();
@@ -90,6 +119,7 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
             g_demo.decode_us = us;
             if (us > g_demo.decode_us_max) g_demo.decode_us_max = us;
             g_demo.decodees = g_demo.decodees + 1;
+            deja.seq = seq_e;
         }
         return static_cast<uint32_t>(rc);
     };
@@ -101,12 +131,14 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
             const bool avait_precedente = !nouvelle ? false : (g_demo.courant != DEMO_AUCUN);
             refuser(rc, nouvelle);
             if (!avait_precedente) {   // pas d'image précédente (ou la relue est elle-même illisible) : la caméra sert
+                contenu_de(image_data).seq = 0;   // la caméra va réécrire ce tampon
                 g_demo.camera = g_demo.camera + 1;
                 return 0;
             }
             // image précédente : `courant` n'a pas changé, on la décode à nouveau (le tampon peut être à moitié écrit)
             const uint32_t prec = g_demo.courant;
             if (g_demo.format[prec] != DEMO_JPEG || jpeg(prec) != DEMO_JPEG_OK) {
+                contenu_de(image_data).seq = 0;   // la caméra va réécrire ce tampon
                 g_demo.camera = g_demo.camera + 1;
                 return 0;
             }
@@ -120,6 +152,7 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
     }
     if ((fmt != DEMO_RGB888 && fmt != DEMO_RGB565) || pixels * (fmt == DEMO_RGB888 ? 3u : 2u) > kSlot) {
         refuser(200, false);
+        contenu_de(image_data).seq = 0;   // la caméra va réécrire ce tampon
         g_demo.camera = g_demo.camera + 1;
         return 0;
     }
@@ -132,6 +165,7 @@ int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
     const uint8_t* src = cur ? g_slot1 : g_slot0;
     SCB_InvalidateDCache_by_Addr(const_cast<uint8_t*>(src), static_cast<int32_t>(kSlot));
     __DSB();
+    contenu_de(image_data).seq = 0;
     if (fmt == DEMO_RGB888) {
         std::memcpy(image_data, src, pixels * 3u);
     } else {

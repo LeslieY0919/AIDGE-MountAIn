@@ -6,6 +6,11 @@
 // prend l'emplacement de `seq` le plus grand ; sans image nouvelle, il retraite le dernier (l'écran reste vivant) ; sans
 // aucune image, ou avec `force_camera` = 1, la caméra sert comme d'habitude. g_demo est en DTCM, hors des caches.
 //
+// Décodage sauté : le HP retient, pour chacun de ses deux tampons RGB, le `seq` de l'image qu'il contient (le tampon n'est lu que par
+// l'affichage et le recadrage). Sans image nouvelle, chaque tour retraite la dernière image : le décodage (≈ 90 ms, plus que la marge
+// sous le NPU) n'est refait que si le tampon de destination ne la contient pas déjà, soit deux décodages par image au plus. Le tampon
+// est oublié dès que la caméra le réécrit.
+//
 // Format DEMO_JPEG (version 2) : le PC écrit les octets du JPEG au début de l'emplacement, puis `taille[slot]`, puis
 // `format`, puis `seq` en dernier. Le HP décode (demo_jpeg.h) vers le tampon RGB888 de la chaîne. Image refusée (taille
 // autre que largeur × hauteur, flux corrompu, octets hors emplacement) : `erreurs` + 1, `derniere_erreur` renseigné, et
@@ -47,6 +52,7 @@ typedef struct {
     uint32_t decode_us;      // HP : durée du dernier décodage JPEG réussi (µs)
     uint32_t decode_us_max;  // HP : la plus longue
     uint32_t decodees;       // HP : images JPEG décodées avec succès (y compris les relectures de la précédente)
+    uint32_t sautees;        // HP : relectures servies sans décoder (le tampon RGB de destination contenait déjà l'image)
 } DemoCtl;
 
 extern volatile DemoCtl g_demo;
