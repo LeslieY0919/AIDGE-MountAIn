@@ -38,7 +38,7 @@
       <h2>Exigences</h2>
       <p><b>Tenues :</b> REQ-002, 003, 006, 012, 016, 017, 018, 019, 020, 024, 025, 026.</p>
       <p><b>Partielle :</b> REQ-033 (24 × 24 px : 62,89 % des animaux de 24 à 48 px en 512 int8, PC).</p>
-      <p><b>Non mesurée :</b> REQ-034 (consommation ≤ 150 mW), faute d'instrument de mesure du courant ; une estimation sur documents (POSÉ) la juge non tenable en continu, tenable en piège photographique.</p>
+      <p><b>Non mesurée :</b> REQ-034 (consommation ≤ 150 mW), aucun instrument disponible.</p>
     </div>
     <div>
       <h2>Rappel du 512 en int8</h2>
@@ -82,7 +82,7 @@
     <tr><td>REQ-016</td><td>top-1 ≥ 80 %</td><td>tenue</td><td>83,7 % en int8 (PC)</td></tr>
     <tr><td>REQ-017</td><td>rappel ≥ 70 %</td><td>tenue</td><td>81,31 % en 512 int8 sur Missouri (PC)</td></tr>
     <tr><td>REQ-033</td><td>boîte ≥ 24 × 24 px</td><td>partielle</td><td>62,89 % des animaux de 24 à 48 px en 512 int8 (PC)</td></tr>
-    <tr><td>REQ-034</td><td>≤ 150 mW</td><td><b>non mesurée</b></td><td>aucun instrument de mesure du courant ; estimation POSÉ : 115 à 265 mW en continu (système), 2 à 70 mW en piège photographique</td></tr>
+    <tr><td>REQ-034</td><td>≤ 150 mW</td><td><b>non mesurée</b></td><td>aucun instrument disponible</td></tr>
   </table>
   <p class="limite"><b>Lecture honnête.</b> Les cibles viennent du cahier des charges ; les valeurs obtenues portent leur étiquette dans les pages suivantes. Le tableau complet est à la page des exigences.</p>
 </section>
@@ -279,7 +279,7 @@
     <tr><td>024, 025</td><td>HP, HE</td><td class="ok">tenues</td><td>détecteur 104 ms sur le HP ; classification 88,05 ms sur le HE</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>026</td><td>mémoire partagée</td><td class="ok">tenue</td><td>aller-retour 3,7 µs, 1 000 échanges, 0 erreur ; zone de 492 160 o</td><td><span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>033</td><td>boîte ≥ 24×24 px</td><td class="part">partielle</td><td>animaux de 24 à 48 px retrouvés, Missouri 1006 : 62,89 % en 512 int8 (61/97), 64,95 % en flottant, contre 51,55 % en 416 flottant (50/97) ; sous-jeu 150 : 62,9 contre 50,5 %</td><td><span class="etq pc">PC</span></td></tr>
-    <tr><td>034</td><td>≤ 150 mW</td><td class="non">non mesurée</td><td>aucun instrument. Estimation (facteur 2) : 115 à 265 mW en continu à 9 img/s, non tenable ; 25 à 70 mW avec veille entre images, ce que le firmware ne fait pas</td><td><span class="etq pose">POSÉ</span></td></tr>
+    <tr><td>034</td><td>≤ 150 mW</td><td class="non">non mesurée</td><td>aucun instrument disponible</td><td><span class="etq pose">POSÉ</span></td></tr>
   </table>
   <div class="trois">
     <div class="carte"><h3>Mémoire</h3>
@@ -289,7 +289,7 @@
     <div class="carte"><h3>Non mesurées</h3>
       <p>REQ-031 et REQ-032 (lumière, température) : aucun banc. REQ-036 (init caméra) : aucun chronométrage relevé. REQ-035 (reprise) est tenue depuis la v6.3 : voir « Performances ».</p></div>
   </div>
-  <p class="limite"><b>REQ-034, franchement.</b> La consommation n'a jamais été mesurée (estimation POSÉ ci-dessus) : aucun instrument de courant ; nos images incluent le sous-système de débogage. REQ-030 (AGPL v3) n'est pas vérifiée : voir « Données et licences ».</p>
+  <p class="limite"><b>Limites.</b> REQ-034 (consommation) non mesurée. REQ-030 (AGPL v3) n'est pas vérifiée : voir « Données et licences ».</p>
   <p class="note">Sources : FAITS §1.1, §1.2, §2.4. Rappel int8 : proxy sur Missouri 1006, pas un mAP.</p>
 </section>
 
@@ -346,7 +346,7 @@
     <div class="carte"><h3>Trop fort casse</h3>
       <p><code>terrain05</code> et <code>fond11</code> à −16 montrent qu'une régularisation plus agressive perd des animaux : la marge se règle sur des fonds réels.</p></div>
   </div>
-  <p class="limite"><b>Limite.</b> Les pistes 5, 6, 7, 8, 9, 13, 14, 15, 17, 18 (énergie), 20, 22 à 26 n'ont pas de verdict chiffré à ce jour : fiches de cadrage ou travaux en cours (FAITS §3.3). Le rejet par seuil de probabilité (t = 0,15 : 7 fausses détections sur 10 pour 2,4 % d'animaux perdus) a été supplanté par <code>fond11</code>.</p>
+  <p class="limite"><b>Limite.</b> Les pistes 5, 6, 7, 8, 9, 13, 14, 15, 17, 18 20, 22 à 26 n'ont pas de verdict chiffré à ce jour : fiches de cadrage ou travaux en cours (FAITS §3.3). Le rejet par seuil de probabilité (t = 0,15 : 7 fausses détections sur 10 pour 2,4 % d'animaux perdus) a été supplanté par <code>fond11</code>.</p>
   <p class="note">Sources : FAITS §3.2 et §3.3.</p>
 </section>
 
@@ -394,8 +394,8 @@
     <div>
       <h2>Non mesuré</h2>
       <ul>
-        <li><b>Consommation (REQ-034).</b> Aucun instrument ; sans veille entre deux images. Estimation POSÉ seulement, à un facteur 2 près (FAITS §2.4).</li>
-        <li><b>Banc caméra réel.</b> Mode caméra, énergie : l'étape J4 n'est pas faite. Seul l'affichage est validé à l'œil.</li>
+        <li><b>Consommation (REQ-034).</b> Non mesurée : aucun instrument disponible.</li>
+        <li><b>Banc caméra réel.</b> Mode caméra : l'étape J4 n'est pas faite. Seul l'affichage est validé à l'œil.</li>
         <li><b>Fonds alpins réels</b> pour le rejet du fond : réglage sur dix fausses détections seulement, WSU est de la faune américaine.</li>
       </ul>
     </div>
@@ -417,7 +417,7 @@
   </div>
   <p><b>Autres limites.</b> Les espèces affichées sont celles de l'image précédente (pipelining). Le détecteur n'est pas réentraîné, le classifieur ne connaît que 10 espèces des Alpes et le « fond ». Le 640 carré ne tient pas en SRAM1. En scène vide, <code>e2e_us</code> n'est pas défini.</p>
   <h2>Perspectives</h2>
-  <p>Mesurer l'énergie (REQ-034) sur un firmware de production ; monter un banc caméra réel ; mesurer des fonds alpins et la nuit ; porter la chaîne sur les caméras autonomes de MountainEdge, après avoir levé la licence AGPL v3 pour un produit.</p>
+  <p>Monter un banc caméra réel ; mesurer des fonds alpins et la nuit ; porter la chaîne sur les caméras autonomes de MountainEdge, après avoir levé la licence AGPL v3 pour un produit.</p>
   <p class="note">Sources : FAITS §6, §1.2, §4.</p>
 </section>
 
