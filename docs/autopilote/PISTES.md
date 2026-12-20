@@ -47,14 +47,14 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
 | 32 | Filtre / égalisation des images sombres : détecteur écarté (64,2 % nuit sans filtre, aucun ne fait mieux) ; imagette écartée (égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable) | 🔴 détecteur ; 🔴 imagette | 04 | `exp/filtre-sombre` (fusionnée) |
 | 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
-| 34 | Affichage LCD en Helium | ⚪ non commencée | 02 | `exp/affichage-helium` (non commencée) |
+| 34 | Affichage LCD en Helium | ⚪ non commencée (**prochaine candidate**, cycle 134) | 02 | `exp/affichage-helium` (non commencée) |
 | 35 | Recadrage des imagettes précalculé + Helium | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
 | 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.4 : R6 ✅, R2 ✅ 0,64 s au plus, Défaut → Démarrage ✅ 2,24 à 2,28 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
-| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée (prochaine candidate) | 02 | – |
+| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ✅ adoptée (v6.6, cycle 133) | 02 | `exp/recadrage-sous-npu` |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
 | 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | – |
@@ -714,6 +714,8 @@ et `loop_ms` par `lire_dual.py`.
 *Question.* Le blit scalaire (26 cycles/pixel, 17 ms mesurés) tient-il en ~3-4 ms en Helium ?
 *Référence à battre.* `draw_ms` 17 ms (MESURÉ, v2).
 *Gain visé [POSÉ].* −13 à −14 ms par tour. *Coût.* F à M ; garder `LCD_MIRROR` et `LCD_ROTATE_180`.
+> **Reprise (cycle 134)** : depuis v5/v6 l'affichage est sous le NPU, donc le gain en tour est **0 en scène vide** (tour 109,65 ms ≈ NPU 105 ms). Il reste utile seulement quand le crochet dépasse le NPU : selftest 5 animaux, `npu_ms` 117 contre 105 ms à vide (`notes/2026-12-20-detecteur-selftest-118ms.md`), soit ≤ ~12 ms [POSÉ] récupérables sur le tour (131,8 ms en v6.6). Mesure de décision : `draw_ms` (17 ms → ~4 ms visé) puis tour et `npu_ms` au selftest ; octet identique de l'image LCD à la voie C ; repli `-DDUAL_LCD_HELIUM=OFF`. Cout F à M, sans risque pour la carte (flash HP seul, gel 2026-12-24).
+
 *Mesure de décision.* `draw_ms` sur 40 lectures ; contrôle visuel (aucune incidence sur détections et espèces).
 *Agent / branche.* 02 ; `exp/affichage-helium`.
 
@@ -837,7 +839,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 ## 41. Recadrage des imagettes N sous le NPU N+1 (audit, piste 3)
 
-> **Mise à jour (cycle 130)** : le recadrage est désormais à 14,4 ms (v6.5) ; gain restant [POSÉ] ≤ ~14 ms avec 5 animaux, 0 en scène vide. Prochaine candidate du chemin chaud.
+> **Verdict (cycle 133) : adoptée en v6.6** (`exp/recadrage-sous-npu`, `-DDUAL_CROP_SOUS_NPU=ON` par défaut) : recadrage et `box.publish` de l'image N-1 faits dans le crochet NPU de l'image N. MESURÉ, selftest 5 animaux v6.5 → v6.6 : tour 142,5 → 131,8 ms, `e2e_us` 264,5 → 258,1 ms, HE 84,8 → 84,2 ms, stalls et drops 0 ; scène vide 109,97 → 109,65 ms ; rejeu 48 identique, 0 octet d'écart sur 10 imagettes. Gain réel −10,7 ms pour ≤ 14 ms espérés (le HE démarre plus tard). Réserve : repli non testé par injection.
 
 *Question.* Le recadrage des imagettes (23,9 ms pour 5 animaux, MESURÉ v2) peut-il passer sous le NPU de l'image suivante ?
 
