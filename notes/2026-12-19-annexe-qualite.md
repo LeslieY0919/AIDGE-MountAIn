@@ -291,6 +291,49 @@ python scripts/board/replay_chain.py --build build/q640_hp --axf pipeline_dual_h
 cd C:/Dev/AIDGE/AIDGE-MountAIn.agents/03-resolution-et-petits-animaux && source scripts/board/env.sh && python scripts/npu/sdk_eval_chain.py --detector exports/npu/exp-det640-2026-12-16 --classifier exports/npu/fond12-2026-12-16-he --dataset data/datasets/inat/faune --max-per-class 5 --jobs 8 --out artifacts/res/ref_tosa_fond12_640_c105.json
 ```
 
+### E3 sur v6.7 — commandes prêtes (cycle 146, PC, carte non touchée)
+
+Base v6.7 (HP `750109f7…`, HE `316a2b34…`). Depuis la v6.7, CMake refuse `DUAL_DETECTOR=640` avec l'arène du HE en SRAM0 (recouvrement avec la zone partagée 640) : le HE se construit avec `-DDUAL_HE_ARENA_SRAM0=OFF` (arène en SRAM1 `0x08200000`, sans contention puisque l'arène du détecteur 640 est en SRAM0). Aucun code modifié ; les images E3 de la base v6.1b (`qualite-640-fond12-e3-*`) ne sont plus à flasher.
+
+| Image | sha256 (16) | Taille | MRAM |
+|---|---|---|---|
+| HP 640 | `c16e9c93d60fee9e` | 2 110 352 o | `0x80008000` → `0x8020B390` (sous `0x80300000`) |
+| HE 640 | `5fce89333df6bc07` | 838 992 o | `0x80300000` |
+| HP 640 selftest | `579b88a341a7548d` | 3 339 184 o | `0x80008000` → `0x803373B0` |
+| HE 640 selftest | `65a16dc84dffb962` | 838 992 o | `0x80370000` |
+
+`dual_mem_check.py` OK pour les deux paires. Marges : SRAM0 arène 3 542 016 o + zone partagée jusqu'à `0x023D92A0` (24 928 o libres sous `0x023E0000`) ; SRAM1 HP 1 996 992 o sur 2 097 152 ; SRAM8 1 843 200 o sur 2 097 152. Détail : `artifacts/firmware/qualite-640-v6.7-2026-12-20/LISEZMOI.md`.
+
+Mesure, **une seule commande** (le verrou se relâche entre deux commandes ; le script remet la v6.7 en sortie, même en cas d'échec) :
+
+```
+cd C:/Dev/AIDGE/AIDGE-MountAIn.agents/03-resolution-et-petits-animaux && source scripts/board/env.sh && python scripts/board/carte.py executer --attendre 1800 --quoi "E3 640 sur v6.7" -- bash scripts/board/e3_640.sh
+```
+
+`scripts/board/e3_640.sh` : (1) flash HP 640 + HE 640 `@0x80300000`, 20 s, `lire_dual.py --n 40` (scène vide, `artifacts/res/e3_v67_vide.json`) ; (2) flash selftest HP + HE `@0x80370000`, `lire_dual.py` (`e3_v67_selftest.json`) ; (3) reflash HP 640 + HE 640, `replay_chain.py` contre `ref_tosa_fond12_m8_640_c109.json` (`rejeu_640_v67.json`) ; (4) remise de `bicoeur-512-fond12-v6.7-arene-he-sram0-2026-12-20/`. Attendus : `npu_ms` ≤ 230, tour ≤ 350 ms, `hp_stalls` = `hp_dropped` = 0 ; référence v6.7 : tour 109,65 ms, détecteur 105 ms. Risques inchangés (trame en SRAM8 noire ou figée : voir plus haut). À enregistrer ensuite par `mesures.py ajouter --etiquette MESURÉ`.
+
+### E3 sur v6.7 — résultats (cycle 148, [MESURÉ] sur la carte)
+
+Images : HP 640 `c16e9c93d60fee9e`, HE 640 `5fce89333df6bc07`, selftest HP `579b88a341a7548d` + HE `65a16dc84dffb962` (`@0x80370000`). Journaux : `artifacts/res/e3_v67_vide.json`, `e3_v67_selftest.json`, `rejeu_640_v67.json` ; enregistrés sous le sujet `qualite-640`.
+
+| | 512 (v6.7) | 640 (E3 sur v6.7) | Écart |
+|---|---|---|---|
+| Scène vide, tour | 109,65 ms (9,1 img/s) | **260,6 ms (3,8 img/s)** | +151 ms |
+| Détecteur (NPU) | 105 ms | **208 ms** (Vela : 195,15) | +103 ms |
+| Capture / prétraitement / affichage | – | 46 / 4 / 29 ms | |
+| Selftest 5 animaux, tour | 118,05 ms | **286,6 ms** (3,4 img/s) | +168 ms |
+| `e2e_us` moyen / max | 230,7 / 262,3 ms | **481,3 / 500,2 ms** | ≈ ×2 |
+| HE (5 imagettes) / recadrage HP | 84,3 / 14,5 ms | 84,2 / 14,9 ms | inchangés |
+| `hp_stalls` / `hp_dropped` | 0 / 0 | 0 / 0 | |
+| Rejeu 48 : rappel / chaîne | 0,8958 / 0,8125 (512) | **0,8125 / 0,7292** | −0,083 / −0,083 |
+
+- **Aucune trame noire ni figée** : `capture_ms` 46 à 55 ms et `g_stats` évolue, le selftest rend les 5 boîtes de `selftest.json` (boîtes identiques, toutes bouquetin). Le risque SRAM8 est levé.
+- **Attendus tenus** : `npu_ms` 208 ≤ 230, tour 261 à 287 ms ≤ 350, stalls et drops à 0, REQ-003 (≤ 1 s) et REQ-006 (≥ 1 img/s) tenues.
+- **Rejeu 48** : sur 48 images (2 écartées hors champ), 48/48 mêmes nombres de détections que la référence TOSA 640 (`ref_tosa_fond12_m8_640_c109.json`), mêmes images (octets identiques), 39/39 animaux retrouvés par les deux (9 par aucun), espèces identiques 35/39 ; chaîne 0,7292 contre 0,6875 pour la référence. Le rappel 0,8125 est exactement celui du 640 TOSA : la carte reproduit le PC, la perte vient du modèle int8 en 640 sur les gros plans, pas du firmware. Temps du rejeu (HP arrêté) sans valeur.
+- **Incident** : le 1er rejeu a tourné sur 586 images (oubli de `--max-per-class 5`, corrigé dans `e3_640.sh`) ; le 2e a échoué sur un `WaitHalt` J-Link sans reproduction ; le rejeu a donc été relancé seul par `scripts/board/e3_640_rejeu.sh` (flash 640, pause de 30 s, rejeu, remise) et a abouti. Une remise v6.7 interrompue a été refaite : carte vérifiée sur HP `750109f7…` / HE `316a2b34…`.
+
+**Verdict E3 : le 640 ne bat pas le 512 sur la précision du rejeu iNat (grands animaux) : −4 animaux sur 48 (0,8125 contre 0,8958), chaîne −0,083.** Son gain est ailleurs : sur les pièges photo, +3 animaux de 24–48 px (66/97 contre 63/97 à 0,25) et −14 images vides signalées sur 329 [PC, E1]. Il coûte **+103 ms de NPU, tour ×2,4 (260 ms, 3,8 img/s) et latence de bout en bout ×2,1 (481 ms)**, avec 25 Kio de marge SRAM0 et le double tampon coupé. Le 512 reste la configuration par défaut ; le 640 n'est défendable que comme mode « petits animaux lointains », au prix d'un recul sur les grands plans (cf. diagnostic int8, section précédente). **E3 clos** : faisable, mesuré, non adopté.
+
 ### E1 — commande unique (cycle 102)
 
 ```

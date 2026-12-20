@@ -22,7 +22,7 @@ dans les sources lues. Les chiffres viennent de `docs/autopilote/PISTES.md`, `do
 
 | # | Piste | Statut | Gain | Coût | Verdict en une ligne |
 |---|---|---|---|---|---|
-| A | Détecteur 640 (piste 28, annexe Qualité) | suspendue | +4,1 pt sur 24–48 px avant rejet (PC, int8, 150 images) ; après rejet fond12 : 0 pt (40/97 = 40/97, PC) | ≈ +95 ms de NPU (POSÉ), arène 3 456 Kio, double tampon perdu | l'int8 comprime la tête stride 32 et le rejet efface le gain |
+| A | Détecteur 640 (piste 28, annexe Qualité) | clos : faisable, mesuré, non adopté (E3 carte, cycle 148) | +4,1 pt sur 24–48 px avant rejet (PC, int8, 150 images) ; après rejet fond12 : 0 pt (40/97 = 40/97, PC) | ≈ +95 ms de NPU (POSÉ), arène 3 456 Kio, double tampon perdu | l'int8 comprime la tête stride 32 et le rejet efface le gain ; sur la carte (E3, MESURÉ) tour 260,6 ms, rappel rejeu 0,8125 contre 0,8958 |
 | B | 640, arène en SRAM6–9 (piste 28, E0) | abandonnée (plan B) | – | NPU 8,8× plus lent en SRAM8 (MESURÉ) | SRAM8 inutilisable pour l'arène |
 | C | Écrêtage par nœud stride 32 (piste 51) | suspendue avec le 640 (non essayée) | – | non relevé | à ne tenter que si le 640 redevient utile |
 | D | Détecteur 544 (repli) | écarté, non exporté en int8 | 24–48 px 67/97 en flottant (PC) | NPU 123,71 ms estimé Vela (PC) | +6 images vides, arène à la limite |
@@ -83,10 +83,10 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
    tampon retiré. Redimensionnement lisant SRAM8 : +5 à 10 ms (POSÉ).
 6. **Gain.** Brut : +3 boîtes sur 24–48 px à 0,25 (PC). Net après rejet fond12 : 0 boîte sur 24–48 px à 0,25 ; +5
    animaux sur 685 (+0,7 pt) ; chaîne du rejeu plus faible. Écarts d'une à cinq boîtes sur 97 : dans le bruit.
-7. **Verdict et cause.** Suspendue ; **E1 passée, gain effacé par le rejet du fond à l'étape E2 (438 contre 433 animaux sur 685, 40 contre 40 en 24–48 px, chaîne au rejeu 48 de 0,73 contre 0,81) ; E3 (640 sur la carte) en cours au cycle 147, piste ouverte**. Cause : l'int8 comprime les scores de classe de la
+7. **Verdict et cause.** Clos : **faisable, mesuré, non adopté ; le 512 reste le défaut**. E1 passée, gain effacé par le rejet du fond à l'étape E2 (438 contre 433 animaux sur 685, 40 contre 40 en 24–48 px, chaîne au rejeu 48 de 0,73 contre 0,81) ; E3 sur la carte (MESURÉ, cycle 148, `exp/640-v67`, v6.7) : scène vide tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux tour 118,05 → 286,6 ms, `e2e_us` 230,7/262,3 → 481,3/500,2 ms ; rejeu 48 rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292, égal à la référence TOSA 640 (la perte vient de l'int8, pas du firmware) ; aucune trame noire, stalls et drops à 0. Gain seulement sur les petits animaux, sur PC (E1 : +3 animaux de 24–48 px, −14 images vides signalées). Cause : l'int8 comprime les scores de classe de la
    tête stride 32 étage après étage, aucun tenseur fautif unique n'est trouvé (PSA non étayé), et le rejet `fond12` retire
-   les boîtes de petits animaux que le 640 gagnait. Rien n'a été mesuré sur la carte pour le 640 lui-même à ce jour.
-8. **Non essayé.** E3 sur la carte (essai en cours au cycle 147, branche `exp/640-v67`, sans résultat à la date de ce document) ; écrêtage par nœud de `classes.2.1.0` et
+   les boîtes de petits animaux que le 640 gagnait. Le 640 a été mesuré sur la carte au cycle 148 (voir ci-dessus).
+8. **Non essayé.** écrêtage par nœud de `classes.2.1.0` et
    `classes.2.1.1` avec calibration élargie à cette branche (piste C) ; référence TOSA 640 à seuil 0,10 sur la carte ;
    sondes `--taps` pour trouver le tenseur fautif ; E4 (TTA en int8) et E5 (classifieur 160 avec recette `fond12`).
 

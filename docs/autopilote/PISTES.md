@@ -41,7 +41,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
 | 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
 | 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles` |
-| 28 | 640 carré avec arène en SRAM6–9 | 🟠 suspendue (E1 passée, gain effacé par le rejet du fond à l'étape E2 ; int8 comprime la tête stride 32 ; essai E3 sur la carte en cours au cycle 147) | 03 | `exp/640-sram-etendue` |
+| 28 | 640 carré avec arène en SRAM6–9 | ⚫ clos (E3 mesuré au cycle 148 : faisable, non adopté, le 512 reste le défaut ; tour 260,6 ms, rappel rejeu 0,8125 contre 0,8958) | 03 | `exp/640-v67`, `exp/qualite-640`, `exp/det640`, `exp/det640-carte` |
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
@@ -441,14 +441,15 @@ affichée, énergie estimée (piste 18).
 
 *Valeur concours.* Haute si NPU < 200 ms (70 %+ rappel petits animaux, 2+ img/s). Moyenne sinon.
 
-*Agent / branche.* 03 / `exp/640-sram-etendue`.
+*Agent / branche.* 03 / `exp/640-v67` (E3 sur la carte), `exp/qualite-640` (E1 à E2, PC), `exp/det640`, `exp/det640-carte`.
 
 *Résultat flottant (PC, GPU, 2026-12-16, 150 images, seuil 0,25, ventilation `par_seuil_ref416`, `artifacts/res/ct150-flot-gpu{512,640}.json`).* Le 640 gagne **+5,1 points sur 24–48 px** sur le 512 en flottant (70,1 % contre 65,0 %, soit 68 contre 63 boîtes sur 97) et +4,8 points de rappel global, avec moins de vides signalées (8/49 contre 10/49). Le flottant surestime le rappel de 1 à 2 points par rapport à l'int8 : le gain int8 attendu est donc plutôt de +3 à +4 points, à confirmer en TOSA int8 (non mesuré). Coût NPU du 640 sur le MDv6 : non mesuré sur carte. Au-delà, le 768 n'apporte rien sur 24–48 px (67,0 %, vides 12/49) ; le 1024 monte le rappel global à 74,0 % mais signale 18 vides sur 49.
 
 *Verdicts E0 et E1 (annexe « Qualité », `notes/2026-12-19-annexe-qualite.md`).*
 - **E0** : arène en SRAM0 aussi rapide qu'en SRAM1 ; SRAM8 **8,8× plus lente**.
 - **E1 (PC, int8, 1 006 images Missouri, 640 contre 512) : passe.** Seuil 0,25 : animaux 549 → 550 sur 685 ; 24–48 px 63 → 66 sur 97 ; images vides signalées 81 → 67 sur 329. Seuil 0,15 : 561 → 570 ; 64 → 69 ; 112 → 91. Gain global faible (+1 animal à 0,25), gain 24–48 px de +3 boîtes sur 97 (+3 à +5 points) et moins de fausses alertes ; fragile (97 boîtes, écarts d'une à cinq boîtes).
-- **E1 passée, gain effacé par le rejet du fond à l'étape E2** (438 contre 433 animaux sur 685, 40 contre 40 en 24–48 px, chaîne au rejeu 48 de 0,73 contre 0,81, cf. ci-dessous). **E3 (640 sur la carte)** : non lancé à l'écriture de cette fiche ; essai en cours au cycle 147 (branche `exp/640-v67`), la piste reste ouverte. **Piste suspendue (PC, cycles 117–119, annexe Qualité, `exp/qualite-640` 362a59ff non fusionnée).** L'int8 comprime les scores de la tête stride 32 (maxima int8/flottant 0,96 → 0,74 → 0,64 en 640). Après rejet fond12 (−8), 640 à 0,25 : 438 animaux/685, 40/97 entre 24 et 48 px, chaîne 0,7292 au rejeu 48, contre 433, 40 et 0,8125 pour le 512 : écarts dans le bruit pour ≈ 95 ms de NPU de plus (POSÉ).
+- **E1 passée, gain effacé par le rejet du fond à l'étape E2** (438 contre 433 animaux sur 685, 40 contre 40 en 24–48 px, chaîne au rejeu 48 de 0,73 contre 0,81, cf. ci-dessous). **Piste suspendue (PC, cycles 117–119, annexe Qualité, `exp/qualite-640` 362a59ff non fusionnée).** L'int8 comprime les scores de la tête stride 32 (maxima int8/flottant 0,96 → 0,74 → 0,64 en 640). Après rejet fond12 (−8), 640 à 0,25 : 438 animaux/685, 40/97 entre 24 et 48 px, chaîne 0,7292 au rejeu 48, contre 433, 40 et 0,8125 pour le 512 : écarts dans le bruit pour ≈ 95 ms de NPU de plus (POSÉ).
+- **E3 clos (MESURÉ, cycle 148, `exp/640-v67`, annexe Qualité)** : sur v6.7, 512 → 640, scène vide tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux tour 118,05 → 286,6 ms, `e2e_us` 230,7/262,3 → 481,3/500,2 ms ; rejeu 48 rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292 (la carte égale la référence TOSA 640 : la perte vient de l'int8 en 640, pas du firmware) ; aucune trame noire, `hp_stalls`/`hp_dropped` 0. Gain seulement sur les petits animaux, sur PC (E1 : +3 animaux de 24–48 px, −14 images vides signalées). **Verdict : faisable, mesuré, non adopté ; le 512 reste le défaut.**
 
 ---
 
