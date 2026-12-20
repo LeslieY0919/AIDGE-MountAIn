@@ -409,8 +409,7 @@ recadre et publie les imagettes dans une zone partagée ; le HE classe et rend l
 superpose la détection de l'image N+1 à la classification de l'image N. Faits mesurés : [AGENTS.md](../AGENTS.md)
 (section « Bi-cœur »).
 
-**Configuration par défaut (2026-12-16) : détecteur 512 × 512 sur HP + classifieur `fond12` sur HE (rejet du fond, marge −8 ; `fond11` à −16 était le défaut du cycle 47)**, avec les
-noms d'espèces du classifieur sur le LCD. Les deux builds se font sans option de modèle :
+**Configuration par défaut (v6.7, 2026-12-20, cycle 137) : détecteur 512 × 512 sur HP + classifieur `fond12` sur HE (rejet du fond, marge −8), double tampon RGB et recadrage sous le NPU sur HP, arène du HE en SRAM0** (`fond11` à −16 était le défaut du cycle 47 ; la v6.7 est archivée dans `artifacts/firmware/bicoeur-512-fond12-v6.7-arene-he-sram0-2026-12-20/`). Les noms d'espèces du classifieur s'affichent sur le LCD. Les deux builds se font sans option de modèle :
 
 ```sh
 source scripts/board/env.sh
@@ -436,6 +435,35 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
     --he build/pipeline_dual_he/pipeline_dual_he.mram.bin@0x80300000 --note "<branche, but>"
 ```
 
+**Options et défauts** (recopiées de `cpp/pipeline_dual/CMakeLists.txt`, état du 2026-12-20 ; les options `DUAL_*` sont
+à passer en `-DNOM=valeur` au configure du HP ou du HE, selon le cas) :
+
+| Option | Défaut | Effet |
+|---|---|---|
+| `DUAL_DETECTOR` | 512 | HP : détecteur 512, 416, 320 ou 640. Le 640 prend `qualite640.ld`, coupe le double tampon et **demande `-DDUAL_HE_ARENA_SRAM0=OFF`** (la zone partagée du 640 va jusqu'à 0x023DA000, dans l'arène du HE en SRAM0). |
+| `DUAL_CLASSIFIER` | fond12 | HE : classifieur fond12, fond11, terrain03 ou ancien. |
+| `DUAL_REJET_MARGE` | −8 avec fond12, −16 avec fond11, vide sinon | HE : marge de rejet du fond ; vide = sans rejet. |
+| `MODEL_DIR` | celui de `DUAL_DETECTOR` / `DUAL_CLASSIFIER` | Sources générées à utiliser à la place des défauts. |
+| `DETECTION_MAX_DET` | 5 | Détections retenues par image (REQ-012). |
+| `LCD_IMAGE_SCALE` | 1 | Zoom entier de l'image du modèle sur le LCD (HP). |
+| `DUAL_SPECIES_DIR` | celui du classifieur | HP : source des noms d'espèces affichés. |
+| `DUAL_SELFTEST_FEED` | OFF | HP : remplace chaque capture par `DUAL_SELFTEST_IMAGE` (mesure sur scène chargée, sans geste). |
+| `DUAL_SELFTEST_IMAGE` | vide | Fichier RGB888 brut 416 × 416 utilisé par `DUAL_SELFTEST_FEED`. |
+| `DUAL_TRIAL` | OFF | HP : firmware d'essai d'aller-retour (T4) au lieu du détecteur. |
+| `DUAL_PATCH_HASH` | OFF | HP et HE : hachage FNV-1a des imagettes. **OFF : le HE ne contrôle plus l'intégrité des imagettes.** |
+| `DUAL_FAST_RESIZE` | ON | HP : redimensionnement caméra séparable en Helium (`--wrap`), identique à l'octet à celui du SDK. |
+| `DUAL_FAST_PREPROCESS` | ON | HP : conversion RGB → int8 en Helium, identique à la boucle du SDK. |
+| `DUAL_DRAW_UNDER_NPU` | ON | HP : affichage pendant l'attente du NPU ; OFF redonne la v4. |
+| `DUAL_RGB_DTCM` | OFF | HP : image RGB en DTCM au lieu de SRAM0 ; aucun gain mesuré, incompatible avec le double tampon. |
+| `DUAL_DOUBLE_TAMPON` | ON (OFF en 640) | HP : second tampon RGB en DTCM, image suivante redimensionnée sous le NPU ; OFF redonne la v5. |
+| `DUAL_HP_DEFAUT` | ON | HP : faute → compteur, 2 s, reset du cœur (CLAUDE.md §5) ; OFF redonne la v6.3. |
+| `DUAL_FAST_CROP` | ON | HP : recadrage précalculé (`crop_fast.cpp`), identique à l'octet ; OFF (avec `DUAL_PATCH_HASH=ON`) redonne la v6.4. |
+| `DUAL_CROP_SOUS_NPU` | ON (OFF sans double tampon) | HP : recadrage et publication de l'image N-1 sous le NPU de N ; OFF redonne la v6.5. |
+| `DUAL_HE_FAST_PREPROCESS` | ON | HE : conversions de l'imagette (droite et miroir) en Helium ; OFF : boucles octet par octet. |
+| `DUAL_HE_MIRROR_MVE` | OFF | HE : miroir de l'imagette en Helium. **Ne pas activer : fige le HE dans `ethosu_wait` sur la carte.** |
+| `DUAL_HE_NPU_CALM` | ON | HE : NPU calmé avant l'activation de son IRQ (REQ-035) ; OFF : pas de calme, reset du HE pendant une inférence possible. |
+| `DUAL_HE_ARENA_SRAM0` | ON | HE : arène TFLM en SRAM0 (0x023B8400, 293 888 o) au lieu de SRAM1 ; OFF redonne la v6.6. Voir `DUAL_DETECTOR`. |
+
 - Ne jamais passer par `flash_mram.sh` : il écrit une image unique et remplacerait les deux cœurs.
 - Option `-DDUAL_HE_ARENA_SRAM0` : **ON par défaut depuis le cycle 137** (v6.7). Place l'arène du HE en SRAM0 (0x023B8400, 293 888 o) au lieu de la SRAM1 ; `=OFF` redonne la v6.6 à l'octet (détails dans AGENTS.md, « v6.7 »).
 - `dual_mem_check.py` échoue sur un recouvrement de sections ALLOC hors `.bss.dual_shared`, qui doit tomber à la
@@ -443,8 +471,19 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
 - **Lecture réutilisable** : `python scripts/board/lire_dual.py --axf <pipeline_dual_hp.axf> --n 40 --pause-ms 400
   [--sortie x.json]` (verrou pris) lit à chaud `g_dual`, `g_stats` et `g_chain`, et rend en JSON moyenne/min/max de
   `e2e_us`, `rtt_us`, classification HE, recadrage, tour, img/s, plus `hp_stalls`, `hp_dropped` et les espèces. Une valeur
-  par réponse du HE ; sans animal `e2e_us` n'est pas défini. Chiffres de la config finale 512 + terrain03 : 0 animal, tour
-  183 ms, 5,39 img/s ; 5 animaux (variante selftest), e2e 320 ms en moyenne et 331 ms au plus, 4,58 img/s (voir AGENTS.md).
+  par réponse du HE ; sans animal `e2e_us` n'est pas défini. Chiffres de la config finale v6.7 (512, MESURÉ) : scène vide, tour 109,65 ms (9,1 img/s) ;
+  5 animaux (selftest), tour 118,05 ms, `e2e_us` 230,7 ms (262,3 ms au plus) ; Rapide 416 : scène vide 78,65 ms (12,53 img/s),
+  selftest 4 animaux 77,7 ms. Détail et historique dans AGENTS.md (section « Bi-cœur »).
+- **Console UART du HP** : `cpp/detector_runner/main.cpp` (l. 413-426) écrit une ligne d'état toutes les 16 images, d'environ
+  190 caractères (temps, `e2e` et stalls du HE sur la même ligne). Ce coût est **inclus dans toutes les mesures v6.x** : le
+  `printf` a été laissé tel quel au gel du code. Le commentaire du code estime environ 1 ms pour 12 caractères à 115 200 bauds,
+  soit de l'ordre de 15 ms une fois sur 16 images (estimation, non mesurée séparément).
+- **Arrêter le HE par la J-Link** : `scripts/board/jlink/he_halt_tient.jlink` (`h`, puis attente de 75 s, puis `g`) tient
+  l'arrêt du HE pendant la mesure. `scripts/board/jlink/he_halt.jlink` (`h`, `exit`) **ne tient pas** l'arrêt : `exit` relance le cœur.
+- **Scripts de carte utiles, hors de la liste ci-dessus** :
+  - `scripts/board/r2_reset_he.py` : N resets du HE seul pendant le service, mesure la reprise (REQ-035, critère 10/10 en moins de 2 s).
+  - `scripts/board/defaut_hp.py` : N fautes injectées sur le HP (état Défaut, DUAL_HP_DEFAUT), mesure la reprise.
+  - `scripts/board/ref_rejet_tosa.py` : ajoute le rejet du fond (marge m) à la sortie de `sdk_eval_chain.py` (classifieur fond12), pour la référence du rejeu.
 - **Reset des deux cœurs sans flasher** : `python scripts/board/reset_dual.py` (HE puis HP) ou `--mode he-seul` (HE redémarré seul, puis HP), sous verrou, avec ses scripts J-Link dans `scripts/board/jlink/`. Depuis le cycle 61 (image `bicoeur-512-fond12-v2-2026-12-16`) le HE refait sa poignée de main quand le HP redémarre (`boot_id`) : compteurs à 0 dans les deux cas. Avant, un reset laissait le HE sur le `magic` périmé de la zone NOLOAD. Après un reset J-Link du HP, reflasher avant `replay_chain.py`.
 - **Lire `g_dual` et `g_stats` par la J-Link** (sans geste sur la carte) : `selftest_chain.lire` lit des zones
   mémoire par `JLink` sur le cœur HP (`AE722F80F55D5_HP`). Les symboles viennent de `pipeline_dual_hp.axf`.

@@ -398,6 +398,9 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     `rejeu_v66.json` hors temps (`artifacts/res/rejeu_v67.json`). Réserves : seulement 29 Kio de marge d'arène (264 592 o occupés
     contre 293 888 o réservés), à revoir pour tout nouveau classifieur ; un `h` + `exit` dans le J-Link Commander ne tient pas le
     HE arrêté (il relance le cœur) : utiliser `scripts/board/jlink/he_halt_tient.jlink`. Nouvelle référence de la carte ; la v6.6 reste archivée.
+
+  **Historique (configurations antérieures)**
+
   - Ancienne configuration par défaut du cycle 47 :
   - **fond11 (MESURÉ, cycle 46)** : HP `eaddcff74a6f2d5d…` 2 028 800 o, HE `52c0d8e19a08d120…` 837 632 o. Scène vide : tour 182,7 ms, 5,4 img/s ; 5 animaux : tour 216,3 ms, `e2e_us` 325 / 333 ms, HE 88,1 ms ; `hp_stalls` et `hp_dropped` à 0. Surcoût du rejet nul face à terrain03. Rejeu 48 images : 58/58 décisions et espèces identiques à la référence TOSA. Compteurs lus sur scène vide (cycle 47) : `he_rejected` 1, `he_classified` 1.
   - Les chiffres terrain03 ci-dessous (183 ms, 216 ms…) restent l'ancienne référence.
