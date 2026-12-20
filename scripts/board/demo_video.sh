@@ -31,7 +31,17 @@ remettre_v67() {
   "$PY" scripts/board/carte.py statut
 }
 trap remettre_v67 EXIT
-trap 'echo "Ctrl-C"; exit 130' INT
+ENFANT=""
+arreter() {   # bash ne traite un signal qu'après la fin de son enfant natif : l'enfant tourne donc en tâche de fond (wait)
+  echo "== arrêt demandé ($1)"
+  if [ -n "$ENFANT" ]; then
+    WINPID=$(ps -p "$ENFANT" 2>/dev/null | awk 'NR==2{print $4}')
+    [ -n "$WINPID" ] && taskkill //T //F //PID "$WINPID" > /dev/null 2>&1
+  fi
+  exit 130
+}
+trap 'arreter INT' INT
+trap 'arreter TERM' TERM
 
 "$PY" scripts/board/carte.py statut
 echo "== flash du HP démo + HE v6.7"
@@ -44,5 +54,7 @@ ARGS=(--axf "$DEMO/pipeline_dual_hp.axf" --liste "$LISTE" --qualite 70 --max-oct
       --cadence "$CADENCE" --pause "$PAUSE" --boucle --chaine --json "$JSON" --quoi "demo video")
 [ -n "$TOURS" ] && ARGS+=(--n $((TOURS * N)))
 echo "== injection : $N images par tour, cadence $CADENCE s, pause $PAUSE s, tours ${TOURS:-sans fin (Ctrl-C)}"
-"$PY" scripts/board/demo_injecter.py "${ARGS[@]}"
+"$PY" scripts/board/demo_injecter.py "${ARGS[@]}" &
+ENFANT=$!
+wait $ENFANT
 echo "== fin de la démo"

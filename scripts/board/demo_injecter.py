@@ -21,6 +21,7 @@ import json
 import statistics
 import struct
 import subprocess
+import signal
 import sys
 import tempfile
 import time
@@ -132,6 +133,7 @@ def en_jpeg(chemin: Path, mode: str, qualite: int = QUALITE, max_octets: int = M
 
 
 def main() -> int:
+    signal.signal(signal.SIGINT, signal.default_int_handler)   # lancé en tâche de fond par bash, SIGINT serait ignoré
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--axf", type=Path, required=True, help="pipeline_dual_hp.axf du HP démo flashé (symboles)")
     ap.add_argument("--images", nargs="+", default=[], help="dossier(s) ou fichier(s) : jpg, png, rgb")
