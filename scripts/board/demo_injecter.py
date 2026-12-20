@@ -134,7 +134,9 @@ def en_jpeg(chemin: Path, mode: str, qualite: int = QUALITE, max_octets: int = M
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--axf", type=Path, required=True, help="pipeline_dual_hp.axf du HP démo flashé (symboles)")
-    ap.add_argument("--images", nargs="+", required=True, help="dossier(s) ou fichier(s) : jpg, png, rgb")
+    ap.add_argument("--images", nargs="+", default=[], help="dossier(s) ou fichier(s) : jpg, png, rgb")
+    ap.add_argument("--liste", type=Path, help="fichier texte : un chemin d'image par ligne (lignes vides et # ignorées)")
+    ap.add_argument("--pause", type=float, default=0.0, help="arrêt supplémentaire (s) après chaque image, pour lire l'écran")
     ap.add_argument("--cadence", type=float, default=0.0, help="période minimale entre deux publications (s)")
     ap.add_argument("--boucle", action="store_true", help="reprendre la liste en boucle (avec --n ou --duree, sinon infini)")
     ap.add_argument("--n", type=int, help="nombre d'images injectées au plus")
@@ -153,7 +155,13 @@ def main() -> int:
     a = ap.parse_args()
     a.attente_ms = max(a.attente_ms, 800) if a.chaine else a.attente_ms
 
-    fichiers = lister(a.images)
+    entrees = list(a.images)
+    if a.liste:
+        entrees += [l.strip() for l in a.liste.read_text(encoding="utf-8").splitlines()
+                    if l.strip() and not l.strip().startswith("#")]
+    if not entrees:
+        sys.exit("aucune image : --images ou --liste")
+    fichiers = lister(entrees)
     t_prep = time.perf_counter()
     jpegs: dict[Path, tuple[bytes, int]] = {}
     for f in fichiers:
@@ -195,7 +203,8 @@ def main() -> int:
         debut = t_pub = time.perf_counter()
         t_prec = None
         k = 0
-        while True:
+        try:
+          while True:
             if a.n is not None and k >= a.n:
                 break
             if a.duree is not None and time.perf_counter() - debut >= a.duree:
@@ -270,6 +279,11 @@ def main() -> int:
                                                       zip(ch["especes"], ch["scores"])) or "aucune détection")
                       + f" ({ch['detections']} détection(s))", flush=True)
             k += 1
+            if a.pause > 0:
+                time.sleep(a.pause)
+                t_pub = time.perf_counter()
+        except KeyboardInterrupt:
+            print("\nCtrl-C : arrêt de l'injection, journal écrit", flush=True)
         if a.rendre_camera:
             c.session([f"w4 0x{c.s['g_demo'][0] + 4 * DEMO.index('force_camera'):08X} 0x1"], [], tmp, "cam")
         fin = time.perf_counter()
