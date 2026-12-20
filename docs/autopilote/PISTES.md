@@ -51,7 +51,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 35 | Recadrage des imagettes précalculé + Helium | ⚪ non commencée | 02 | `exp/recadrage-helium` (non commencée) |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
-| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.3 : R6 ✅, R2 ✅ 0,64 s au plus, REQ-035 tenue) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
+| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.4 : R6 ✅, R2 ✅ 0,64 s au plus, Défaut → Démarrage ✅ 2,24 à 2,28 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
@@ -64,7 +64,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
 | 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
 | 50 | Seuil de détection 0,15 en production (avec rejet fond12, marge −8) | 🔴 écartée (0,25 gardé : +1 animal pour +10 fausses alertes) | 03 | – |
-| 51 | Écrêtage par nœud de la tête stride 32 (640) | 💡 idée, non essayée | 03 | – |
+| 51 | Écrêtage par nœud de la tête stride 32 (640) | 🟠 suspendue avec le 640 | 03 | – |
 
 ---
 
@@ -776,7 +776,8 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Verdicts (MESURÉ, 2026-12-19).*
 - **v6.1 (cycles 93–102)** : R6 ✅ (10/10 resets du HP seul sans faute). R2 ❌ : reprise du HE en 1,23 à 4,31 s (cycle 102 : 3,14 s au 1er reset, aucune au 2e en 15 s), REQ-035 non tenue. Le HE `a30ece31…` de la v6.1 est **fautif (build non reproductible : 7 espèces sur 58 différentes), à ne plus utiliser** ; référence juste **v6.1b** = HP v6.1 `8b5d0e8e…` + HE v6 `fd378a57…`.
 - **v6.3 (cycle 111, `exp/reprise-he`)** : correctif R2 côté HE (`he_resume.hpp`, `npu_calm.hpp`, `DUAL_HE_NPU_CALM=ON`, repères `he_boot`, `he_boot_ms`, `he_stale`). **10/10 resets du HE seul repris en 0,43 / 0,485 / 0,64 s (min / moy / max)** (`artifacts/res/r2_reset_he_c108.json`) ; rejeu 48 identique ; tour 109,65 ms. **REQ-035 tenue.** HP `0183bb0d…`, HE `4c812b8d…`.
-- *État.* ✅ Adoptée (v6.3, référence actuelle). Reste non traité : erreur caméra / inférence du HP (`return 1`).
+- **v6.4 (cycle 125, MESURÉ)** : sur erreur, le HP attend 2 s puis se réinitialise (SYSRESETREQ). 5/5 fautes d'inférence injectées : HP repris en 2,24 à 2,28 s, première classification HE 5,35 à 5,42 s après l'injection ; tour 109,65 ms inchangé, rejeu 48 identique. Images `artifacts/firmware/bicoeur-512-fond12-v6.4-defaut-hp-2026-12-20/` (HP `44321f62…` + HE `4c812b8d…`), nouvelle référence de la carte.
+- *État.* ✅ Adoptée (v6.4). Réserve : seule la faute d'inférence a été injectée ; l'erreur caméra n'a pas été provoquée.
 
 ---
 
@@ -1047,6 +1048,8 @@ autour des Concat/Add) est en cours chez l'agent 03.
 ## 51. Écrêtage par nœud de la tête stride 32 (640)
 
 *Question.* Écrêter par nœud les sorties `classes.2.1.0` et `classes.2.1.1` (tête stride 32), avec une calibration élargie limitée à cette branche, évite-t-il la compression des scores int8 du 640 (maxima int8/flottant 0,96 → 0,74 → 0,64) ?
+
+*Verdict (PC, cycle 125).* **Suspendue avec le 640** (réservée au 640). Rejeu 48 (flottant / int8) : 512 → 43/43, 416 → 40/43, 640 → 43/39. Rapport médian des scores stride 32 : 0,90 en 512, 1,00 en 416, 0,86 en 640. Source : `notes/2026-12-19-annexe-qualite.md`, section « Grands plans en 512 et 416 ».
 
 *Statut.* **Idée, non essayée.** Les variantes d'export MAX/KL/AA/calibration 128 n'ont rien donné (rejeu 48 de 33 à 40/48, contre 43/48 en flottant). Gain espéré [POSÉ] : retrouver le niveau flottant du 640 ; à ne tenter que si le 640 redevient utile (piste 28 suspendue, ≈ +95 ms de NPU).
 
