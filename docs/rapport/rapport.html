@@ -363,14 +363,14 @@
     <tr><td><b>29</b> · Deux passes</td><td>+1,0 pt (A/B) et +2,1 pts (C) sur 24–48 px : critère de +3 non atteint</td><td><span class="etq pc">PC</span></td></tr>
     <tr><td><code>terrain05</code></td><td>test 83,6 contre 84,6 % pour <code>terrain03</code> ; nuit 63,2 contre 64,2 %</td><td><span class="etq pc">PC</span></td></tr>
     <tr><td><code>fond11</code> à −16 sur WSU</td><td>vides 67 → 41 (−39 %), mais 41 animaux sur 215 perdus (19 %, contre 2,2 % sur le banc alpin)</td><td><span class="etq pc">PC</span></td></tr>
-    <tr><td><b>28</b> · 640 carré</td><td>+4,1 pts sur 24–48 px en int8 (67,01 contre 62,89 %) ; Vela 195,2 ms ; arène de 3 456 Kio, plus que SRAM1 (2,5 Mio). Pas de verdict écrit, non mesuré sur la carte</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>28</b> · 640 carré</td><td>+4,1 pts sur 24–48 px en int8 (67,01 contre 62,89 %) ; Vela 195,2 ms ; arène de 3 456 Kio, plus que SRAM1 (2,5 Mio). Mesuré sur la carte (cycle 148) : tour 260,6 ms contre 109,65 ms, rappel rejeu 0,8125 contre 0,8958 ; non adopté</td><td><span class="etq pc">PC</span> / <span class="etq mesure">MESURÉ</span></td></tr>
     <tr><td>768, 1024 (flottant)</td><td>768 : 67,0 % sur 24–48 px, 12 vides sur 49 ; 1024 : 74,0 % global, 18 vides sur 49</td><td><span class="etq pc">PC</span></td></tr>
   </table>
   <div class="trois">
     <div class="carte"><h3>Le NPU se paie en passes</h3>
       <p>Tuiles et deux passes multiplient les inférences : pour un gain de une à deux boîtes sur 97, le coût passe de 104 ms à plus de 400.</p></div>
     <div class="carte"><h3>La mémoire borne la résolution</h3>
-      <p>Le 640 carré gagne quatre points mais son arène dépasse SRAM1. Les SRAM6 à SRAM9 offrent de la place, au prix d'un débit NPU non mesuré.</p></div>
+      <p>Le 640 carré gagne quatre points sur PC mais son arène dépasse SRAM1 ; placée en SRAM0, elle tourne sur la carte, au prix d'un tour de 260,6 ms (voir l'annexe Qualité).</p></div>
     <div class="carte"><h3>Trop fort casse</h3>
       <p><code>terrain05</code> et <code>fond11</code> à −16 montrent qu'une régularisation plus agressive perd des animaux : la marge se règle sur des fonds réels.</p></div>
   </div>
@@ -443,7 +443,7 @@
     <div class="carte"><h3>Reset J-Link du HP</h3>
       <p>Après un reset J-Link du HP, <code>replay_chain.py</code> échoue (HP en faute) : il faut reflasher avant un rejeu. Les temps d'un rejeu ne valent rien, le HP étant arrêté.</p></div>
   </div>
-  <p><b>Autres limites.</b> Les espèces affichées sont celles de l'image précédente (pipelining). Le détecteur n'est pas réentraîné, le classifieur ne connaît que 10 espèces des Alpes et le « fond ». Le 640 carré ne tient pas en SRAM1. En scène vide, <code>e2e_us</code> n'est pas défini.</p>
+  <p><b>Autres limites.</b> Les espèces affichées sont celles de l'image précédente (pipelining). Le détecteur n'est pas réentraîné, le classifieur ne connaît que 10 espèces des Alpes et le « fond ». Le 640 carré ne tient pas en SRAM1 (arène placée en SRAM0 pour l'essai, non adopté). En scène vide, <code>e2e_us</code> n'est pas défini.</p>
   <h2>Perspectives</h2>
   <p>Monter un banc caméra réel ; mesurer des fonds alpins et la nuit ; porter la chaîne sur les caméras autonomes de MountainEdge, après avoir levé la licence AGPL v3 pour un produit.</p>
   <p class="note">Sources : FAITS §6, §1.2, §4.</p>
@@ -452,14 +452,14 @@
 <section class="page redige" data-section="Annexes en cours">
   <div class="surtitre">Annexes en cours · provisoire</div>
   <h1>Deux variantes à l'étude</h1>
-  <p class="message">Un profil « Rapide » à 12,53 img/s est mesuré sur la carte (v6.7) ; un profil « Qualité » en 640 gagne sur les petits animaux mais perd de grands plans en int8, sur PC seulement. Section en cours.</p>
+  <p class="message">Un profil « Rapide » à 12,53 img/s est mesuré sur la carte (v6.7) ; un profil « Qualité » en 640, mesuré sur la carte (3,8 img/s), est écarté : il gagne sur les petits animaux sur PC mais perd de grands plans en int8.</p>
   <div class="deux">
     <div class="carte"><h3>Rapide : détecteur 416 (v6.7)</h3>
       <p><b>12,53 img/s</b> en scène vide (tour 78,65 ms ; v6.3 : 12,45 img/s, 79,75 ms). Avec 4 animaux (selftest, v6.7) : tour 77,7 ms, <code>e2e_us</code> 184,4 ms (240,5 au plus). <i>Détail v6.3 :</i> Avec 4 animaux (selftest) : tour 94,8 ms, <code>e2e_us</code> 187,7 ms (216 au plus), HE 66,6 ms. Rejeu de 48 images : rappel 0,8958, chaîne 0,7917 ; contre la référence TOSA avec miroir, décisions et espèces 58/58, codes 52/58. Plafond d'environ 79,5 ms : il vient de l'enchaînement capture/redimensionnement, non du capteur. <span class="etq mesure">MESURÉ</span>FAITS §2.5.</p></div>
-    <div class="carte"><h3>Qualité : détecteur 640 (en cours)</h3>
+    <div class="carte"><h3>Qualité : détecteur 640 (non adopté)</h3>
       <p>Au seuil 0,25, int8 TOSA, Missouri 1006 : 24–48 px, 66/97 contre 63/97 en 512 ; global 550/685 contre 549/685. Mais l'int8 fait perdre au 640 des grands plans : rejeu 48, 39/48 contre 43/48 en flottant. <span class="etq pc">PC</span>FAITS §2.5.</p></div>
   </div>
-  <p class="limite"><b>En cours.</b> L'image 640 n'est pas construite : aucun chiffre de cadence ni de latence sur la carte. <b>Seuil de détection :</b> 0,25 est gardé, 0,15 écarté. Avec le rejet du fond, 0,15 retrouve 434 animaux sur 685 contre 433, et signale 38 images vides sur 329 contre 28. <span class="etq pc">PC</span>FAITS §2.5.</p>
+  <p class="limite"><b>Mesuré sur la carte (v6.7, cycle 148).</b> 512 → 640, scène vide : tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux : tour 118,05 → 286,6 ms, <code>e2e_us</code> 230,7 / 262,3 → 481,3 / 500,2 ms ; rejeu 48 : rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292, comme la référence TOSA 640 (la perte vient de l'int8). <span class="etq mesure">MESURÉ</span> Verdict : faisable, non adopté, le 512 reste le défaut. <b>Seuil de détection :</b> 0,25 est gardé, 0,15 écarté. Avec le rejet du fond, 0,15 retrouve 434 animaux sur 685 contre 433, et signale 38 images vides sur 329 contre 28. <span class="etq pc">PC</span>FAITS §2.5.</p>
   <p class="note">Sources : FAITS §2.5.</p>
 </section>
 

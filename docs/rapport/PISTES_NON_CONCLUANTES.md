@@ -22,7 +22,7 @@ dans les sources lues. Les chiffres viennent de `docs/autopilote/PISTES.md`, `do
 
 | # | Piste | Statut | Gain | Coût | Verdict en une ligne |
 |---|---|---|---|---|---|
-| A | Détecteur 640 (piste 28, annexe Qualité) | clos : faisable, mesuré, non adopté (E3 carte, cycle 148) | +4,1 pt sur 24–48 px avant rejet (PC, int8, 150 images) ; après rejet fond12 : 0 pt (40/97 = 40/97, PC) | ≈ +95 ms de NPU (POSÉ), arène 3 456 Kio, double tampon perdu | l'int8 comprime la tête stride 32 et le rejet efface le gain ; sur la carte (E3, MESURÉ) tour 260,6 ms, rappel rejeu 0,8125 contre 0,8958 |
+| A | Détecteur 640 (piste 28, annexe Qualité) | clos : faisable, mesuré, non adopté (E3 carte, cycle 148) | +4,1 pt sur 24–48 px avant rejet (PC, int8, 150 images) ; après rejet fond12 : 0 pt (40/97 = 40/97, PC) | +103 ms de NPU (MESURÉ, carte), arène 3 456 Kio, double tampon perdu | l'int8 comprime la tête stride 32 et le rejet efface le gain ; sur la carte (E3, MESURÉ) tour 260,6 ms, rappel rejeu 0,8125 contre 0,8958 |
 | B | 640, arène en SRAM6–9 (piste 28, E0) | abandonnée (plan B) | – | NPU 8,8× plus lent en SRAM8 (MESURÉ) | SRAM8 inutilisable pour l'arène |
 | C | Écrêtage par nœud stride 32 (piste 51) | suspendue avec le 640 (non essayée) | – | non relevé | à ne tenter que si le 640 redevient utile |
 | D | Détecteur 544 (repli) | écarté, non exporté en int8 | 24–48 px 67/97 en flottant (PC) | NPU 123,71 ms estimé Vela (PC) | +6 images vides, arène à la limite |
@@ -78,8 +78,8 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
      score moyen des animaux retrouvés 0,684 contre 0,857 en flottant ; maxima int8/flottant 0,96 → 0,74 → 0,64
      (`PLAN.md` l. 85). Variantes d'export : MAX 40/48, calib128 40/48, KL 36/48, AA 33/48 (aucune n'atteint 43/48).
      Abaisser le seuil de l'int8 640 à 0,05 donne 44/48.
-5. **Coût.** NPU ≈ +95 ms (POSÉ) ; Vela 195,15 ms contre 101,24 ms pour le 512 (PC) ; tour estimé ≈ 255 ms, 3,9 img/s
-   (POSÉ) ; arène 3 456,25 Kio d'un seul tenant, marges minces (34 624 o en SRAM1) ; deux images à relier ; double
+5. **Coût.** NPU +103 ms (MESURÉ, carte : 105 → 208 ms) ; Vela 195,15 ms contre 101,24 ms pour le 512 (PC) ; tour 260,6 ms, 3,8 img/s
+   (MESURÉ, carte) ; arène 3 456,25 Kio d'un seul tenant, marges minces (34 624 o en SRAM1) ; deux images à relier ; double
    tampon retiré. Redimensionnement lisant SRAM8 : +5 à 10 ms (POSÉ).
 6. **Gain.** Brut : +3 boîtes sur 24–48 px à 0,25 (PC). Net après rejet fond12 : 0 boîte sur 24–48 px à 0,25 ; +5
    animaux sur 685 (+0,7 pt) ; chaîne du rejeu plus faible. Écarts d'une à cinq boîtes sur 97 : dans le bruit.
@@ -113,7 +113,7 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
 3. **Banc.** Prévu : rejeu 48 en 640 ≥ 43/48 et rapport des maxima int8/flottant > 0,9 (PC).
 4. **Résultats.** Aucun. Mesures de contexte (PC) : rejeu 48 flottant/int8 512 → 43/43, 416 → 40/43, 640 → 43/39 ;
    rapport médian stride 32 : 0,90 en 512, 1,00 en 416, 0,86 en 640.
-5. **Coût.** non relevé (le 640 coûte ≈ +95 ms de NPU, POSÉ).
+5. **Coût.** non relevé (le 640 coûte +103 ms de NPU, MESURÉ, carte).
 6. **Gain.** Aucun. Gain espéré [POSÉ] : retrouver le niveau flottant du 640.
 7. **Verdict.** Suspendue avec le 640. L'int8 n'abîme pas les grands plans en 512 ; cas isolé à surveiller : plan de 508 px, logit 4,0 → 0,25 (PC).
 8. **Non essayé.** Tout.
@@ -430,8 +430,8 @@ Contradictions relevées au cycle 147 et corrigées au cycle 148 dans `PISTES.md
 - **Option A (VGA)** : les trames à 0 ne sont pas un résultat de l'option ; la scène était noire même en 1280 × 720 (v6.3, éclairage). L'option n'a pas été jugée sur l'image. Le « gain attendu nul » reste un motif distinct.
 - **Rapide 416, codes** : deux références. 52/58 contre la référence reclassée par `comparer_rejet_tosa.py --classifier exports/npu/fond12-2026-12-16-he --marge -8` (écarts de recadrage de 4 à 12 codes) ; 58/58 décisions, espèces et codes contre `ref_tosa_fond12_m8_416_miroir_c126.json`. Les deux sont vrais.
 - **Piste 51** : suspendue avec le 640 (écrêtage non essayé). L'int8 n'abîme pas les grands plans en 512 ; cas isolé : plan de 508 px, logit 4,0 → 0,25.
-- **Piste 28** : « E1 passée, gain effacé par le rejet du fond à l'étape E2 » ; piste ouverte, essai E3 en cours au cycle 147. Le « 70,1 % contre 65,0 % » (flottant, 150 images) et le « 61 → 67 » de l'annexe (flottant, 1 006, caméra) sont d'autres jeux : à ne pas mélanger.
+- **Piste 28** : « E1 passée, gain effacé par le rejet du fond à l'étape E2 » ; clos au cycle 148 (E3 mesuré sur la carte, non adopté). Le « 70,1 % contre 65,0 % » (flottant, 150 images) et le « 61 → 67 » de l'annexe (flottant, 1 006, caméra) sont d'autres jeux : à ne pas mélanger.
 - **Piste 27** : la branche est `exp/tuiles` (git) ; `PISTES.md` corrigé.
 
-- **Données manquantes** : coût de la piste 12 en ms, du 544 en int8, du 640 sur la carte (jamais lancé), du filtre sombre sur
+- **Données manquantes** : coût de la piste 12 en ms, du 544 en int8, du filtre sombre sur
   la carte, de `terrain05` détaillé.

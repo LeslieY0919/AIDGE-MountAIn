@@ -177,7 +177,7 @@ Rejeu des 586 images sur la carte (T7, image T8) : rappel 91,47 %, chaîne 77,82
 
 Note sur 109,0 et 109,65 ms : ce sont deux mesures de deux versions (v6.2, v6.3), non une contradiction ; l'écart de 0,65 ms est celui de deux relevés de scène vide.
 
-**« Qualité » 640 (en cours, PC)** : détecteur 640 contre 512, int8 TOSA, Missouri 1006, réduction caméra. Au seuil 0,25 : animaux retrouvés 550/685 contre 549/685 (global), 66/97 contre 63/97 sur 24 à 48 px (+3,1 points), images vides signalées 67/329 contre 81/329. Au seuil 0,15 : 570/685 contre 561/685, 69/97 contre 64/97, vides 91/329 contre 112/329. Contrepartie : l'int8 fait perdre au 640 de grands plans, rejeu 48 : 39/48 contre 43/48 en flottant [PC ; `notes/2026-12-19-annexe-qualite.md` : la perte vient de l’int8, pas du modèle, le flottant 640 retrouvant 43/48]. **Non mesuré sur la carte** : image 640 non construite ; le « +95 ms » est POSÉ et non repris. Source : `notes/2026-12-19-annexe-qualite.md` §E1, TAB §qualite-e1-int8-640-512.
+**« Qualité » 640 (PC, puis MESURÉ carte)** : détecteur 640 contre 512, int8 TOSA, Missouri 1006, réduction caméra. Au seuil 0,25 : animaux retrouvés 550/685 contre 549/685 (global), 66/97 contre 63/97 sur 24 à 48 px (+3,1 points), images vides signalées 67/329 contre 81/329. Au seuil 0,15 : 570/685 contre 561/685, 69/97 contre 64/97, vides 91/329 contre 112/329. Contrepartie : l'int8 fait perdre au 640 de grands plans, rejeu 48 : 39/48 contre 43/48 en flottant [PC ; `notes/2026-12-19-annexe-qualite.md` : la perte vient de l’int8, pas du modèle, le flottant 640 retrouvant 43/48]. **Mesuré sur la carte (v6.7, cycle 148, `exp/640-v67`)** : 512 → 640, scène vide : tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms (+103 ms de NPU) ; selftest 5 animaux : tour 118,05 → 286,6 ms, `e2e_us` 230,7 / 262,3 → 481,3 / 500,2 ms ; rejeu 48 : rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292, identique à la référence TOSA 640 (la perte vient de l'int8) ; `hp_stalls` / `hp_dropped` 0. Verdict : faisable, mesuré, non adopté, le 512 reste le défaut. Source : `notes/2026-12-19-annexe-qualite.md` §E3 sur v6.7, TAB `qualite-640`. Gains PC : `notes/2026-12-19-annexe-qualite.md` §E1, TAB §qualite-e1-int8-640-512.
 
 **Seuil de détection (PC)** : 0,25 gardé, 0,15 écarté. Avec le rejet `fond12`, Missouri : au seuil 0,25 549 → 433 animaux sur 685, vides 81 → 28 sur 329 ; au seuil 0,15 561 → 434 sur 685, vides 112 → 38 sur 329. Le seuil 0,15 gagne 1 animal pour 10 vides de plus. Source : `notes/2026-12-19-seuil-et-rejet.md`.
 
@@ -207,7 +207,7 @@ Statut lu dans les fiches de PISTES.md (le tableau de tête est en retard, voir 
 | 29 Deux passes | +1,0 pt (A/B), +2,1 pts (C) sur 24–48 px, critère +3 non atteint ; 63,9 / 65,0 % contre 62,9 % | PC | PISTES §29 ; TAB §deux-passes, §deux-passes-AB |
 | `terrain05` | test 83,6 % contre `terrain03` 84,6 % ; nuit 63,2 contre 64,2 % | PC | PISTES §16 |
 | `fond11` à marge −16 sur fonds forestiers WSU | vides 67 → 41 (−39 %) mais animaux détectés perdus 41/215 (19 % contre 2,2 % sur le banc alpin) | PC | PISTES §30 (WSU Lynx) |
-| 28 / 640 carré | flottant : +5,1 pts sur 24–48 px (70,1 contre 65,0 %), int8 TOSA +4,1 pts (67,01 contre 62,89 %) ; Vela 195,2 ms, arène 3 456 Kio > SRAM1 (2,5 Mio) ; 640×384 : flottant 60,9 % contre 66,3 % (512 carré), 94,96 ms. **Pas de verdict écrit dans la fiche ; non mesuré sur carte** | PC | TAB §det640-tosa-int8-150, §det640-export-vela, §det640x384-* ; PISTES §28 |
+| 28 / 640 carré | flottant : +5,1 pts sur 24–48 px (70,1 contre 65,0 %), int8 TOSA +4,1 pts (67,01 contre 62,89 %) ; Vela 195,2 ms, arène 3 456 Kio > SRAM1 (2,5 Mio) ; 640×384 : flottant 60,9 % contre 66,3 % (512 carré), 94,96 ms. **Mesuré sur carte au cycle 148 : non adopté** (voir « Qualité » 640) | PC / MESURÉ | TAB §det640-tosa-int8-150, §det640-export-vela, §det640x384-* ; PISTES §28 |
 | 768, 1024 (flottant) | 768 : 24–48 px 67,0 %, vides 12/49 ; 1024 : global 74,0 %, 18 vides / 49 | PC | TAB §res-flottant-gpu-640-1024 |
 
 ### 3.3 Sans verdict chiffré à ce jour
@@ -254,7 +254,7 @@ Rejet par seuil de probabilité (piste 30, étape 3) : t = 0,15 rejette 7 fausse
 7. **Nuit / IR** : 201 images de nuit, aucune espèce alpine de nuit ; 64,2 % de top-1 ; heuristique « niveaux de gris » confond IR et noir et blanc diurne ; jeu équilibré de ≥ 100 images IR de 24–48 px manquant (PISTES §31).
 8. **Les espèces affichées sont celles de l'image N−1** (pipelining).
 9. **Détecteur non réentraîné** (consigne) ; classifieur sur 10 espèces des Alpes + « fond » seulement.
-10. **Bi-cœur en 640** non tenu en SRAM1 (arène 3 456 Kio) ; SRAM6–9 : débit NPU non mesuré.
+10. **Bi-cœur en 640** : arène de 3 456 Kio hors SRAM1, placée en SRAM0 (plan A) ; mesuré sur la carte au cycle 148, tour 260,6 ms, non adopté.
 11. **e2e sans animal non défini** : `e2e_us` garde la dernière valeur écrite ; ne pas la lire comme une mesure de scène vide (AGENTS).
 
 ## 7. Incohérences relevées entre sources
