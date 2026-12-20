@@ -170,6 +170,19 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
         set(DUAL_RESIZE_SOURCES camera_resize.cpp camera_wrap.c)
         set(DUAL_RESIZE_INCLUDES ${ALIF_SDK}/third_party/mlek/camera/source/alif/include)
     endif()
+    # Mode démo (cycle 152) : la trame caméra est remplacée par une image écrite par le PC (J-Link) dans deux emplacements
+    # de SRAM8 (demo_feed.cpp, protocole dans demo_feed.h et notes/2026-12-20-mode-demo.md). OFF : image inchangée à l'octet.
+    option(DUAL_DEMO "HP : images injectées par la J-Link (SRAM8) à la place de la caméra, démonstration" OFF)
+    set(DUAL_DEMO_SOURCES "")
+    set(DUAL_DEMO_DEFINES "")
+    if (DUAL_DEMO)
+        if (NOT DUAL_FAST_RESIZE OR DUAL_SELFTEST_FEED OR DUAL_DETECTOR STREQUAL "640")
+            message(FATAL_ERROR "DUAL_DEMO demande DUAL_FAST_RESIZE=ON (le --wrap de get_image_data), DUAL_SELFTEST_FEED=OFF et un détecteur autre que 640 (SRAM8 y sert déjà)")
+        endif()
+        set(DUAL_DEMO_SOURCES demo_feed.cpp)
+        # DETECTOR_RAW_SRAM8 : main.cpp met SRAM8 sous tension et dans la MPU avant tout accès (sans toucher à son code)
+        set(DUAL_DEMO_DEFINES DUAL_DEMO=1 DETECTOR_RAW_SRAM8)
+    endif()
     # Prétraitement RGB -> codes int8 en Helium (gather dans la table), identique à la boucle du SDK (audit point 1).
     option(DUAL_FAST_PREPROCESS "HP : prétraitement RGB -> int8 en Helium à la place de la boucle octet par octet du SDK" ON)
     set(DUAL_PRE_SOURCES "")
@@ -236,12 +249,12 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     endif()
     alif_add_runner(pipeline_dual_hp
         SOURCES ${CPP_DIR}/detector_runner/main.cpp ${DUAL_PRE_SOURCES} ${CPP_DIR}/yolov10_decode/yolov10_decode.cpp ${CPP_DIR}/crop/crop.cpp ${DUAL_CROP_SOURCES} dual_hp_boot.cpp
-                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES}
+                dual_hp_publish.cpp ${DUAL_FEED_SOURCES} ${DUAL_RESIZE_SOURCES} ${DUAL_HOOK_SOURCES} ${DUAL_DT_SOURCES} ${DUAL_DEMO_SOURCES}
         MODEL_DIR ${MODEL_DIR}
         ACTIVATION_BUF_SZ ${DUAL_ARENE_HP}
         INCLUDE_DIRS ${CPP_DIR}/yolov10_decode ${CPP_DIR}/crop ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_BINARY_DIR}/generated
                      ${DUAL_RESIZE_INCLUDES}
-        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES} ${DUAL_DEFAUT_DEFINES} ${DUAL_CROP_DEFINES} ${DUAL_HASH_DEFINES})
+        DEFINES DUAL_PUBLISH ${DUAL_Q640_DEFINES} ${DUAL_FEED_DEFINES} DETECTION_MAX_DET=${DETECTION_MAX_DET} LCD_IMAGE_SCALE=${LCD_IMAGE_SCALE} ${DUAL_PRE_DEFINES} ${DUAL_HOOK_DEFINES} ${DUAL_DT_DEFINES} ${DUAL_DEFAUT_DEFINES} ${DUAL_CROP_DEFINES} ${DUAL_HASH_DEFINES} ${DUAL_DEMO_DEFINES})
     set(DUAL_TARGET pipeline_dual_hp)
     # R6 : NPU calmé avant l'activation de son IRQ (dual_hp_boot.cpp)
     target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=arm_ethosu_npu_init")
@@ -255,6 +268,10 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     endif()
     if (DUAL_FAST_RESIZE)
         target_link_options(pipeline_dual_hp PRIVATE "LINKER:--wrap=get_image_data")
+    endif()
+    if (DUAL_DEMO)
+        include(${CMAKE_CURRENT_LIST_DIR}/../extended_sram/extended_sram.cmake)
+        extended_sram_enable(pipeline_dual_hp)   # emplacements de démo en SRAM8 ; main.cpp l'alimente (DETECTOR_RAW_SRAM8)
     endif()
     if (DUAL_DETECTOR STREQUAL "640")
         include(${CMAKE_CURRENT_LIST_DIR}/../extended_sram/extended_sram.cmake)

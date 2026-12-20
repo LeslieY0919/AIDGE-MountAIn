@@ -1,0 +1,86 @@
+// Mode démo du HP (-DDUAL_DEMO=ON) : voir demo_feed.h. Appelé par __wrap_get_image_data (camera_wrap.c), c'est-à-dire
+// sous le NPU de l'image précédente avec le double tampon : la copie (≈ 768 Kio lus en SRAM8, lente) s'y cache.
+#include "demo_feed.h"
+
+#include <cstring>
+
+#include "RTE_Components.h"
+#include CMSIS_device_header
+#include "extended_sram.hpp"
+
+namespace {
+constexpr uint32_t kMaxLargeur = 512, kMaxHauteur = 512;   // le plus grand détecteur servi (512 × 512 × 3)
+constexpr uint32_t kSlot = kMaxLargeur * kMaxHauteur * 3;  // 786 432 o, multiple de 32
+// Deux emplacements en SRAM8 (script extended_sram.ld) : sections NOLOAD, que le HP ne touche pas au démarrage.
+EXTENDED_SRAM_SECTION("sram8") uint8_t g_slot0[kSlot];
+EXTENDED_SRAM_SECTION("sram8") uint8_t g_slot1[kSlot];
+
+// Même dilatation 5/6 bits -> 8 bits que camera_resize.cpp (unpack) : le PC la reproduit pour les trames RGB565.
+inline void rgb565_en_888(const uint16_t* s, uint8_t* d, uint32_t n) {
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t v = s[i];
+        d[3 * i + 0] = static_cast<uint8_t>(((v >> 8) & 0xF8u) | (((v >> 8) & 0xE0u) >> 5));
+        const uint32_t w = v >> 3;
+        d[3 * i + 1] = static_cast<uint8_t>((w & 0xFCu) | ((w & 0xC0u) >> 6));
+        d[3 * i + 2] = static_cast<uint8_t>(((v & 0x1Fu) << 3) | ((v & 0x1Cu) >> 2));
+    }
+}
+}  // namespace
+
+extern "C" {
+volatile DemoCtl g_demo __attribute__((used));   // .bss du SDK (DTCM) : mis à zéro au démarrage
+
+int demo_feed_get(uint8_t* image_data, int largeur, int hauteur) {
+    if (g_demo.magic != DEMO_MAGIC) {   // premier appel : initialisation, `magic` en dernier
+        g_demo.version = DEMO_VERSION;
+        g_demo.largeur = static_cast<uint32_t>(largeur);
+        g_demo.hauteur = static_cast<uint32_t>(hauteur);
+        g_demo.slot_octets = kSlot;
+        g_demo.slot_adr[0] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_slot0));
+        g_demo.slot_adr[1] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_slot1));
+        g_demo.seq[0] = g_demo.seq[1] = 0;
+        g_demo.format[0] = g_demo.format[1] = DEMO_RGB888;
+        g_demo.force_camera = 0;
+        g_demo.seq_lu = 0;
+        g_demo.courant = DEMO_AUCUN;
+        g_demo.traitees = g_demo.nouvelles = g_demo.camera = g_demo.erreurs = 0;
+        __DMB();
+        g_demo.magic = DEMO_MAGIC;
+    }
+    const uint32_t s0 = g_demo.seq[0], s1 = g_demo.seq[1];
+    if (g_demo.force_camera || (s0 == 0 && s1 == 0) || static_cast<uint32_t>(largeur) > kMaxLargeur ||
+        static_cast<uint32_t>(hauteur) > kMaxHauteur) {
+        g_demo.camera = g_demo.camera + 1;
+        return 0;
+    }
+    const uint32_t plus_recent = (s0 > s1) ? 0u : 1u;
+    const uint32_t seq = plus_recent ? s1 : s0;
+    uint32_t cur = g_demo.courant;
+    const bool nouvelle = (cur == DEMO_AUCUN) || seq != g_demo.seq_lu;
+    if (nouvelle) cur = plus_recent;   // sinon : on relit le dernier emplacement pris
+    const uint32_t fmt = g_demo.format[cur];
+    const uint32_t pixels = static_cast<uint32_t>(largeur) * static_cast<uint32_t>(hauteur);
+    if ((fmt != DEMO_RGB888 && fmt != DEMO_RGB565) || pixels * (fmt == DEMO_RGB888 ? 3u : 2u) > kSlot) {
+        g_demo.erreurs = g_demo.erreurs + 1;
+        g_demo.camera = g_demo.camera + 1;
+        return 0;
+    }
+    if (nouvelle) {   // avant la copie : l'autre emplacement est libre pour le PC, celui-ci n'est plus écrit
+        g_demo.courant = cur;
+        g_demo.seq_lu = seq;
+        g_demo.nouvelles = g_demo.nouvelles + 1;
+    }
+    // L'emplacement est écrit par la J-Link, hors du cache : invalider avant de lire (le cache D peut garder les lignes de
+    // l'image précédente du même emplacement).
+    const uint8_t* src = cur ? g_slot1 : g_slot0;
+    SCB_InvalidateDCache_by_Addr(const_cast<uint8_t*>(src), static_cast<int32_t>(kSlot));
+    __DSB();
+    if (fmt == DEMO_RGB888) {
+        std::memcpy(image_data, src, pixels * 3u);
+    } else {
+        rgb565_en_888(reinterpret_cast<const uint16_t*>(src), image_data, pixels);
+    }
+    g_demo.traitees = g_demo.traitees + 1;
+    return 1;
+}
+}

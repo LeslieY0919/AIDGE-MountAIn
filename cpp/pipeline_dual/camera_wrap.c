@@ -8,6 +8,9 @@
 #include "tiff.h"
 #include "timer_alif.h"
 #include "camera_resize.h"
+#ifdef DUAL_DEMO
+#include "demo_feed.h"
+#endif
 
 #if !CIMAGE_USE_RGB565 || CIMAGE_COLOR_CORRECTION
 #error "camera_wrap.c ne couvre que la chaîne RGB565 sans correction de couleur (MT9M114 1280x720)"
@@ -25,6 +28,13 @@ const uint8_t *__wrap_get_image_data(int ml_width, int ml_height, tiff_header_t 
     }
     tprof2 = 0;
     const uint32_t t0 = Get_SysTick_Cycle_Count32();
+#ifdef DUAL_DEMO
+    // Mode démo (demo_feed.h) : image injectée par la J-Link à la place de la trame caméra, qui reste lue mais ignorée.
+    if (demo_feed_get(image_data, ml_width, ml_height)) {
+        tprof3 = Get_SysTick_Cycle_Count32() - t0;
+        return image_data;
+    }
+#endif
     const int res = camres_resize_rgb565(raw_image, CIMAGE_X, CIMAGE_Y, image_data, ml_width, ml_height);
     tprof3 = Get_SysTick_Cycle_Count32() - t0;
     return res < 0 ? NULL : image_data;
