@@ -467,6 +467,7 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
   (le HP est arrêté par la J-Link, `g_dual_drain` est posé pour que `g_chain` soit complet). Le résultat se compare à la
   référence `exports/npu/ref-win-2026-12-16-replay50.json` ; le rejeu ne donne pas de temps de bout en bout
   représentatifs.
+- **État Défaut du HP (v6.4)** : `-DDUAL_HP_DEFAUT` (ON par défaut ; `=OFF` redonne le HP v6.3) fait passer chaque erreur du HP par `HP_FAIL(code)` : attente de 2 s puis reset du cœur. `scripts/board/defaut_hp.py` injecte une faute par la J-Link (un code dans `g_dual_inject_fault`), sous verrou.
 - La carte mémoire, les adresses et les tailles des deux images sont dans [AGENTS.md](../AGENTS.md), section « Bi-cœur ».
 
 ## 6. Ce qu'on voit sur la carte
