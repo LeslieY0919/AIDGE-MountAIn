@@ -58,3 +58,22 @@ Si le détecteur reste ≈ 107 : la capture/redimensionnement est le facteur d'i
 
 Non restaurée par moi : l'agent 02 la tient (piste 38) avec HP selftest `df754a88…` + HE v6.3 `4c812b8d…`. Restaurer la
 v6.3 par défaut (HP `0183bb0d…`) serait écraser son essai.
+
+## Verdict (cycle 124, MESURÉ)
+
+Essai v5 (`build/dual_c100_st_off` : affichage sous NPU, sans double tampon, HE v6.3, selftest 512, 40 lectures dans une seule
+commande verrouillée, `artifacts/res/c124_st512_v5_affichage.json`) : `invoke()` **110,56 ms** (106–111), `draw_ms` 17, tour
+182,4 ms, e2e 298 ms, HE 82,8 ms, stalls/drops 0.
+
+| Variante (selftest 512) | `invoke()` | écart au séquentiel |
+|---|---|---|
+| ni double tampon ni affichage sous NPU | 106,85 | – |
+| affichage seul sous NPU (v5) | 110,56 | +3,7 |
+| capture + affichage sous NPU (v6.3) | 117,25 | +10,4 |
+
+Les deux travaux gonflent `invoke()`, la **capture/redimensionnement pèse le plus** (~6,7 ms de plus, deux tiers) ; l'affichage
+seul n'en ajoute que 3,7. Contention mémoire compatible, mais elle reste [POSÉ] (non isolée). Le chiffre de la vidéo reste 117 ms.
+
+Carte remise sur la v6.3 (HP `0183bb0d…`, HE `4c812b8d…`), confirmé par `carte.py statut`. Au départ elle portait le HP selftest
+DEFAUT=ON de 02 (`df754a88…`) + HE v6.3, pas la v6.4 : v6.3 remise par la consigne.
+Archive vidéo : `artifacts/firmware/bicoeur-512-fond12-v6.3-reprise-he-2026-12-19/selftest/`.
