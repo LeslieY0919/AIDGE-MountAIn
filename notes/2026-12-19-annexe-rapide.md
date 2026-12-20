@@ -422,7 +422,7 @@ Risques :
 
 ### Option A suspendue ; livrable « Rapide 416 » sur la v6.3 (agent 01, cycle 115, MESURÉ)
 
-- **Option A (capteur VGA) suspendue** : la scène est noire (même la v6.3 en 1280 × 720 lit des trames à 0). Il faut un éclairage au retour de l'utilisateur
+- **Option A (capteur VGA) suspendue** : la scène est noire (même la v6.3 en 1280 × 720 lit des trames à 0) ; ces trames noires viennent de l'éclairage, pas de l'option, qui n'a donc pas été jugée sur l'image. Il faut un éclairage au retour de l'utilisateur
   (`@@HUMAIN`) avant de la rejuger.
 - **Livrable** : `artifacts/firmware/rapide-416-v6.3-2026-12-19/` (HP `ba832e4f…`, HP selftest `b444f07a…`, HE `4c812b8d…` = v6.3 inchangé ; `LISEZMOI.md`).
 - Scène vide : tour **79,75 ms, 12,45 img/s**, stalls et drops 0 (même chiffre que sur la v6.1b). Selftest 4 animaux : tour 94,8 ms, `e2e_us` 187,7 ms
@@ -493,3 +493,8 @@ en 416 (4 en 512), de 4 à 12 codes au plus, qui ne change aucune espèce ni dé
 recadrage déjà connus en 512 (images 115712460_195297397, 108883153_183409848, 125278894_212442002, 102872499_172056870,
 101953828_170336627, 118694031_200568116). Les boîtes elles-mêmes sont identiques (vérifiées à part par l'orchestrateur).
 La référence à comparer au rejeu est donc à régénérer avec `--miroir` (ou à remplacer par ce script).
+
+**Deux références, deux chiffres pour les codes (précision du cycle 148).** 52/58 : contre la référence reclassée par
+`comparer_rejet_tosa.py --classifier exports/npu/fond12-2026-12-16-he --marge -8` (écarts de recadrage de 4 à 12 codes) ;
+58/58 décisions, espèces et codes : contre `artifacts/res/ref_tosa_fond12_m8_416_miroir_c126.json` (avec miroir). L'ancienne `_c104`
+est sans miroir (d'où les « 0/58 logits » plus haut).

@@ -40,8 +40,8 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
 | 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
 | 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
-| 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles-2x512` |
-| 28 | 640 carré avec arène en SRAM6–9 | 🟠 suspendue (E1 passée, mais int8 comprime la tête stride 32 ; E3 non lancé) | 03 | `exp/640-sram-etendue` |
+| 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles` |
+| 28 | 640 carré avec arène en SRAM6–9 | 🟠 suspendue (E1 passée, gain effacé par le rejet du fond à l'étape E2 ; int8 comprime la tête stride 32 ; essai E3 sur la carte en cours au cycle 147) | 03 | `exp/640-sram-etendue` |
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
@@ -57,10 +57,10 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ✅ adoptée (v6.6, cycle 133) | 02 | `exp/recadrage-sous-npu` |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
-| 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | – |
+| 44 | Passe Aidge Rescale P1/P1b (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | `exp/passe-rescale` |
 | 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
 | 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
-| 47 | 4 registres AE/AWB manquants pour capteur réduit / VGA (prospection 3) | 🟡 suspendue (plafond hors capteur ; option A VGA : 79,2 ms, trames noires) | 02 | `exp/camera-vga` |
+| 47 | 4 registres AE/AWB manquants pour capteur réduit / VGA (prospection 3) | 🟡 suspendue (plafond hors capteur ; option A VGA : 79,2 ms, scène noire même en 720p, non jugée sur l'image) | 02 | `exp/camera-vga` |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
 | 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
 | 50 | Seuil de détection 0,15 en production (avec rejet fond12, marge −8) | 🔴 écartée (0,25 gardé : +1 animal pour +10 fausses alertes) | 03 | – |
@@ -405,7 +405,7 @@ affichée, énergie estimée (piste 18).
 
 *Valeur concours.* Haute : attaque le point faible n° 1 (petits animaux) sans réentraînement.
 
-*Agent / branche.* 03 / `exp/tuiles-2x512`.
+*Agent / branche.* 03 / `exp/tuiles`.
 
 *Résultat (PC, TOSA int8, `scripts/detector/eval_tuiles.py`, 2026-12-16, `par_seuil_ref416`, seuil 0,25).* Les images du jeu font 2048×1536 ou 1920×1080 : le carré central de la passe 1 couvre déjà toute la hauteur, donc deux tuiles côte à côte n'augmentent pas la résolution (même échelle, seule la largeur latérale en plus, hors des références) et n'ont pas été mesurées. Le seul moyen d'augmenter la résolution est de découper le carré central : grille 2×2, recouvrement 12 %, zoom ≈ 1,8 (variante G4 = 4 passes, G4P = G4 + vue entière = 5 passes). **Mesuré sur 50 images seulement** (1 sur 3 du sous-jeu de 150 ; 36 boîtes 24–48 px) : la machine, partagée, ne donnait que ~6 images par tranche de 8 min. Référence 512 seul sur les mêmes 50 images (lignes de `ct150-sq512.json`).
 
@@ -448,7 +448,7 @@ affichée, énergie estimée (piste 18).
 *Verdicts E0 et E1 (annexe « Qualité », `notes/2026-12-19-annexe-qualite.md`).*
 - **E0** : arène en SRAM0 aussi rapide qu'en SRAM1 ; SRAM8 **8,8× plus lente**.
 - **E1 (PC, int8, 1 006 images Missouri, 640 contre 512) : passe.** Seuil 0,25 : animaux 549 → 550 sur 685 ; 24–48 px 63 → 66 sur 97 ; images vides signalées 81 → 67 sur 329. Seuil 0,15 : 561 → 570 ; 64 → 69 ; 112 → 91. Gain global faible (+1 animal à 0,25), gain 24–48 px de +3 boîtes sur 97 (+3 à +5 points) et moins de fausses alertes ; fragile (97 boîtes, écarts d'une à cinq boîtes).
-- **E3 (640 sur la carte)** : non lancé. **Piste suspendue (PC, cycles 117–119, annexe Qualité, `exp/qualite-640` 362a59ff non fusionnée).** L'int8 comprime les scores de la tête stride 32 (maxima int8/flottant 0,96 → 0,74 → 0,64 en 640). Après rejet fond12 (−8), 640 à 0,25 : 438 animaux/685, 40/97 entre 24 et 48 px, chaîne 0,7292 au rejeu 48, contre 433, 40 et 0,8125 pour le 512 : écarts dans le bruit pour ≈ 95 ms de NPU de plus (POSÉ).
+- **E1 passée, gain effacé par le rejet du fond à l'étape E2** (438 contre 433 animaux sur 685, 40 contre 40 en 24–48 px, chaîne au rejeu 48 de 0,73 contre 0,81, cf. ci-dessous). **E3 (640 sur la carte)** : non lancé à l'écriture de cette fiche ; essai en cours au cycle 147 (branche `exp/640-v67`), la piste reste ouverte. **Piste suspendue (PC, cycles 117–119, annexe Qualité, `exp/qualite-640` 362a59ff non fusionnée).** L'int8 comprime les scores de la tête stride 32 (maxima int8/flottant 0,96 → 0,74 → 0,64 en 640). Après rejet fond12 (−8), 640 à 0,25 : 438 animaux/685, 40/97 entre 24 et 48 px, chaîne 0,7292 au rejeu 48, contre 433, 40 et 0,8125 pour le 512 : écarts dans le bruit pour ≈ 95 ms de NPU de plus (POSÉ).
 
 ---
 
@@ -924,7 +924,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 ---
 
-## 44. Passe Aidge Rescale L1+L2 (prospection 3)
+## 44. Passe Aidge Rescale P1/P1b (prospection 3)
 
 *Question.* La chaîne de Rescale autour des Concat du détecteur (60 Rescale, 22,8 ms / 22,5 % d'après Vela 5.1) peut-elle être réduite en alignant les échelles des producteurs de Concat (L1 : entrées du Concat ; L2 : sortie du Concat), conformément à la règle publiée de LiteRT/ExecuTorch (une seule échelle pour toutes les entrées et la sortie d'un Concat) ?
 
@@ -938,11 +938,11 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mesure de décision.* Export détecteur 512 modifié, Vela 5.1 : nombre de Rescale et cycles estimés ; flasher sur HP, `npu_ms` par `lire_dual.py` ; rejeu 48 images : 58/58 décisions et espèces identiques à l'ancienne référence TOSA.
 
-*Agent / branche.* 03 ; –.
+*Agent / branche.* 03 ; `exp/passe-rescale` (la prospection la nommait « L1+L2 » ; réalisée sous les noms P1 et P1b).
 
 *Source.* `notes/2026-12-19-prospection-3.md` § 2 (MatMul et Rescale), § 4 tableau pistes 2 et 5.
 
-*État.* **Mise de côté**. Vela 5.1 : 101,24 ms → estimation PC après passe L1+L2 : **86,92 ms** (−14,3 ms). Sur la carte, branche `exp/passe-rescale` (commit `da760992`) : `npu_ms` **106** contre 105 pour la référence — **aucun gain mesuré**. Diagnostic sans carte : modèle embarqué correct, configuration Vela identique (`ethos-u55-256`, `Shared_Sram`). Hypothèse restante : sur le NPU réel, une passe TABLE coûte autant qu'une passe RESCALE. Le profilage PMU n'a pas été fait (coût jugé trop élevé avant le gel).
+*État.* **Mise de côté**. Vela 5.1 : 101,24 ms → estimation PC après P1+P1b : **86,92 ms** (−14,3 ms ; P1 seul 87,74 ms, gain de P1b 0,82 ms ; `TABLEAU.md`, `exp/passe-rescale@03ecdbe`). Sur la carte, branche `exp/passe-rescale` (mesure `@14979cc`, v6 ; tête de branche `da76099`) : `npu_ms` **106** contre 105 pour la référence — **aucun gain mesuré**. Diagnostic sans carte : modèle embarqué correct, configuration Vela identique (`ethos-u55-256`, `Shared_Sram`). Hypothèse restante : sur le NPU réel, une passe TABLE coûte autant qu'une passe RESCALE. Le profilage PMU n'a pas été fait (coût jugé trop élevé avant le gel).
 
 ---
 
@@ -1062,7 +1062,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Verdict (PC, cycle 125).* **Suspendue avec le 640** (réservée au 640). Rejeu 48 (flottant / int8) : 512 → 43/43, 416 → 40/43, 640 → 43/39. Rapport médian des scores stride 32 : 0,90 en 512, 1,00 en 416, 0,86 en 640. Source : `notes/2026-12-19-annexe-qualite.md`, section « Grands plans en 512 et 416 ».
 
-*Statut.* **Idée, non essayée.** Les variantes d'export MAX/KL/AA/calibration 128 n'ont rien donné (rejeu 48 de 33 à 40/48, contre 43/48 en flottant). Gain espéré [POSÉ] : retrouver le niveau flottant du 640 ; à ne tenter que si le 640 redevient utile (piste 28 suspendue, ≈ +95 ms de NPU).
+*Statut.* **Suspendue avec le 640** (aucun essai de l'écrêtage par nœud). Les variantes d'export MAX/KL/AA/calibration 128 n'ont rien donné (rejeu 48 de 33 à 40/48, contre 43/48 en flottant). Gain espéré [POSÉ] : retrouver le niveau flottant du 640 ; à ne tenter que si le 640 redevient utile (piste 28 suspendue, ≈ +95 ms de NPU). L'int8 n'abîme pas les grands plans en 512 (écart de 1 animal) ; un cas isolé à surveiller : un grand plan de 508 px, logit 4,0 → 0,25 (`annexe-qualite.md`, « Grands plans en 512 et 416 »).
 
 *Mesure de décision.* Rejeu 48 en 640 ≥ 43/48 et rapport des maxima int8/flottant > 0,9 sur la tête stride 32 (PC).
 
@@ -1072,7 +1072,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 ## Capteur réduit / VGA : verdict de l'annexe « Rapide » (cycle 115)
 
-**Suspendue.** Le plafond de tour (≈ 79,5 ms en 416 comme en 320) vient de l'enchaînement capture/redimensionnement, pas du capteur (`notes/2026-12-19-annexe-rapide.md`). Le gain attendu du capteur VGA était faux : le redimensionnement coûte au prorata des pixels de sortie, donc une sortie capteur plus petite n'y change rien d'utile. Option A sur `exp/camera-vga` : 79,2 ms, trames noires. À reprendre seulement pour le gain mémoire (1,3 Mo de SRAM0).
+**Suspendue.** Le plafond de tour (≈ 79,5 ms en 416 comme en 320) vient de l'enchaînement capture/redimensionnement, pas du capteur (`notes/2026-12-19-annexe-rapide.md`). Le gain attendu du capteur VGA était faux : le redimensionnement coûte au prorata des pixels de sortie, donc une sortie capteur plus petite n'y change rien d'utile. Option A sur `exp/camera-vga` : 79,2 ms. Les trames lues à 0 ne sont pas un résultat de l'option : la scène était noire même en 1280 × 720 sur la v6.3 (éclairage ; annexe Rapide), l'option n'a donc pas pu être jugée sur l'image. À reprendre seulement pour le gain mémoire (1,3 Mo de SRAM0).
 
 ---
 

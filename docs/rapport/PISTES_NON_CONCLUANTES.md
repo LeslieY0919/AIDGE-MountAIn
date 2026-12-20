@@ -24,7 +24,7 @@ dans les sources lues. Les chiffres viennent de `docs/autopilote/PISTES.md`, `do
 |---|---|---|---|---|---|
 | A | Détecteur 640 (piste 28, annexe Qualité) | suspendue | +4,1 pt sur 24–48 px avant rejet (PC, int8, 150 images) ; après rejet fond12 : 0 pt (40/97 = 40/97, PC) | ≈ +95 ms de NPU (POSÉ), arène 3 456 Kio, double tampon perdu | l'int8 comprime la tête stride 32 et le rejet efface le gain |
 | B | 640, arène en SRAM6–9 (piste 28, E0) | abandonnée (plan B) | – | NPU 8,8× plus lent en SRAM8 (MESURÉ) | SRAM8 inutilisable pour l'arène |
-| C | Écrêtage par nœud stride 32 (piste 51) | suspendue, non essayée | – | non relevé | à ne tenter que si le 640 redevient utile |
+| C | Écrêtage par nœud stride 32 (piste 51) | suspendue avec le 640 (non essayée) | – | non relevé | à ne tenter que si le 640 redevient utile |
 | D | Détecteur 544 (repli) | écarté, non exporté en int8 | 24–48 px 67/97 en flottant (PC) | NPU 123,71 ms estimé Vela (PC) | +6 images vides, arène à la limite |
 | E | TTA miroir | écartée | −1 à +2 boîtes sur 97 (« moyenne », PC flottant) | ≈ +200 ms (POSÉ) | dans le bruit |
 | F | Imagette 160 | non concluante | iNat +3,5 pt, nuit −5,5 pt (PC int8) | HE ≈ 130 ms (POSÉ) | la perte de nuit annule le gain |
@@ -35,7 +35,7 @@ dans les sources lues. Les chiffres viennent de `docs/autopilote/PISTES.md`, `do
 | K | Augmenter artificiellement la résolution | non mesurée en tant que telle | – | – | jugée sans gain d'après I, J et la chaîne caméra |
 | L | Entrée 16:9 (piste 12) | non retenue | aucun en flottant (47,7 % contre 50,5 %, PC) | non relevé | pas de gain |
 | M | Filtre des images sombres (piste 32) | détecteur et imagette écartés | imagette nuit +7,0 pt (PC) | ~7 ms/image (POSÉ) | rejet du fond dégradé, jeu trop petit |
-| N | Capteur VGA / réduit (option A, pistes 47) | suspendue | tour 79,2 ms (MESURÉ) = sans gain | I2C, 4 registres AE/AWB | trames noires, gain attendu nul |
+| N | Capteur VGA / réduit (option A, pistes 47) | suspendue | tour 79,2 ms (MESURÉ) = sans gain | I2C, 4 registres AE/AWB | scène noire même en 720p (éclairage), gain attendu nul |
 | O | P1b / passe Rescale (piste 44) | mise de côté | Vela −14,3 ms (PC) ; carte 0 ms (MESURÉ) | 1,5 jour | le gain de l'estimateur n'existe pas sur le NPU |
 | P | Vela 5.2 (piste 37 bis) | écartée | estimé −29,8 ms (PC) ; carte 0 ms (MESURÉ) | – | gain d'estimateur seulement |
 | Q | Vela A3 / A6 (piste 37) | abandonnées | 0,11 ms / 0,16 ms (PC) | – | détecteur limité par le calcul NPU |
@@ -83,10 +83,10 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
    tampon retiré. Redimensionnement lisant SRAM8 : +5 à 10 ms (POSÉ).
 6. **Gain.** Brut : +3 boîtes sur 24–48 px à 0,25 (PC). Net après rejet fond12 : 0 boîte sur 24–48 px à 0,25 ; +5
    animaux sur 685 (+0,7 pt) ; chaîne du rejeu plus faible. Écarts d'une à cinq boîtes sur 97 : dans le bruit.
-7. **Verdict et cause.** Suspendue ; **E3 (640 sur la carte) non lancé**. Cause : l'int8 comprime les scores de classe de la
+7. **Verdict et cause.** Suspendue ; **E1 passée, gain effacé par le rejet du fond à l'étape E2 (438 contre 433 animaux sur 685, 40 contre 40 en 24–48 px, chaîne au rejeu 48 de 0,73 contre 0,81) ; E3 (640 sur la carte) en cours au cycle 147, piste ouverte**. Cause : l'int8 comprime les scores de classe de la
    tête stride 32 étage après étage, aucun tenseur fautif unique n'est trouvé (PSA non étayé), et le rejet `fond12` retire
-   les boîtes de petits animaux que le 640 gagnait. Rien n'a été mesuré sur la carte pour le 640 lui-même.
-8. **Non essayé.** E3 sur la carte (carte non flashée avec le 640) ; écrêtage par nœud de `classes.2.1.0` et
+   les boîtes de petits animaux que le 640 gagnait. Rien n'a été mesuré sur la carte pour le 640 lui-même à ce jour.
+8. **Non essayé.** E3 sur la carte (essai en cours au cycle 147, branche `exp/640-v67`, sans résultat à la date de ce document) ; écrêtage par nœud de `classes.2.1.0` et
    `classes.2.1.1` avec calibration élargie à cette branche (piste C) ; référence TOSA 640 à seuil 0,10 sur la carte ;
    sondes `--taps` pour trouver le tenseur fautif ; E4 (TTA en int8) et E5 (classifieur 160 avec recette `fond12`).
 
@@ -109,13 +109,13 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
 ## C. Écrêtage par nœud de la tête stride 32 (piste 51)
 
 1. **Idée.** Écrêter par nœud `classes.2.1.0` et `classes.2.1.1` pour éviter la compression des scores du 640.
-2. **Implémentation.** Aucune ; pas de branche (`PISTES.md` §51 : « Idée, non essayée »).
+2. **Implémentation.** Aucune ; pas de branche (`PISTES.md` §51 : suspendue avec le 640, écrêtage non essayé).
 3. **Banc.** Prévu : rejeu 48 en 640 ≥ 43/48 et rapport des maxima int8/flottant > 0,9 (PC).
 4. **Résultats.** Aucun. Mesures de contexte (PC) : rejeu 48 flottant/int8 512 → 43/43, 416 → 40/43, 640 → 43/39 ;
    rapport médian stride 32 : 0,90 en 512, 1,00 en 416, 0,86 en 640.
 5. **Coût.** non relevé (le 640 coûte ≈ +95 ms de NPU, POSÉ).
 6. **Gain.** Aucun. Gain espéré [POSÉ] : retrouver le niveau flottant du 640.
-7. **Verdict.** Suspendue avec le 640.
+7. **Verdict.** Suspendue avec le 640. L'int8 n'abîme pas les grands plans en 512 ; cas isolé à surveiller : plan de 508 px, logit 4,0 → 0,25 (PC).
 8. **Non essayé.** Tout.
 
 ## D. Détecteur 544 (repli de l'annexe Qualité)
@@ -187,7 +187,7 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
 
 1. **Idée.** Découper 1280×720 en tuiles de 512 chevauchantes (SAHI-like, Akyon et al., arXiv:2202.06934) : +5 à +7 pt
    attendus (POSÉ, tiré d'un jeu aérien).
-2. **Implémentation.** Branche `exp/tuiles` (`PISTES.md` indique `exp/tuiles-2x512`), script `scripts/detector/eval_tuiles.py`.
+2. **Implémentation.** Branche `exp/tuiles`, script `scripts/detector/eval_tuiles.py`.
 3. **Banc.** 50 images (1 sur 3 du sous-jeu 150 ; 36 boîtes de 24–48 px), int8 TOSA, seuil 0,25 ; PC. Sorties
    `artifacts/res/ct150-tuiles-s50-{G4,G4P}.json`.
 4. **Résultats.** 512 seul : global 59,0 %, 24–48 px 58,3 % (21/36), vides 3/12, 0,11 animal en trop/image. G4 (4 passes) :
@@ -424,18 +424,14 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
 
 ## Contradictions et lacunes relevées
 
-- **P1b / piste 44** : `PISTES.md` §44 nomme la passe « L1+L2 » et donne la branche « – », alors que la branche
-  `exp/passe-rescale` existe et que `PLAN.md` et `TABLEAU.md` parlent de P1/P1b ; les 86,92 ms de la piste 44 sont ceux de
-  « P1+P1b » ; commits cités différents (`da760992` en PISTES, `14979cc` et `03ecdbe` en TABLEAU).
-- **Option A (VGA)** : `PLAN.md` et `PISTES.md` écrivent « trames noires » comme résultat de l'option, alors que l'annexe
-  Rapide précise que la scène est noire même en 1280 × 720 (v6.3) : cause d'éclairage, pas de l'option. Le « gain attendu
-  nul » et la suspension pour manque de lumière sont deux motifs distincts.
-- **Rapide 416, codes 52/58 ou 58/58** : `AGENTS.md` (cycle 115) et `annexe-rapide.md` écrivent 52/58 ; `PLAN.md` l. 83 dit
-  que le 52/58 venait d'une référence recalculée sans miroir et donne 58/58.
-- **Piste 51** : tableau « suspendue » mais texte « idée, non essayée ».
-- **Piste 28** : état « E1 passée » alors que l'étape E2 efface le gain après rejet ; le texte de `PISTES.md` mentionne
-  aussi « 70,1 % contre 65,0 % » (flottant, 150 images) et l'annexe « 61 → 67 » (flottant, 1 006, caméra) : jeux différents,
-  à ne pas mélanger.
-- **Piste 27** : branche `exp/tuiles-2x512` dans PISTES, `exp/tuiles` dans git.
+Contradictions relevées au cycle 147 et corrigées au cycle 148 dans `PISTES.md`, `PLAN.md` et l'annexe Rapide :
+
+- **P1b / piste 44** : nommée désormais « P1/P1b », branche `exp/passe-rescale`. Les 86,92 ms sont ceux de « P1+P1b » (P1 seul 87,74 ms, gain de P1b 0,82 ms, PC, `03ecdbe`) ; la mesure carte (`npu_ms` 106 contre 105) porte sur `14979cc` ; tête de branche `da76099`.
+- **Option A (VGA)** : les trames à 0 ne sont pas un résultat de l'option ; la scène était noire même en 1280 × 720 (v6.3, éclairage). L'option n'a pas été jugée sur l'image. Le « gain attendu nul » reste un motif distinct.
+- **Rapide 416, codes** : deux références. 52/58 contre la référence reclassée par `comparer_rejet_tosa.py --classifier exports/npu/fond12-2026-12-16-he --marge -8` (écarts de recadrage de 4 à 12 codes) ; 58/58 décisions, espèces et codes contre `ref_tosa_fond12_m8_416_miroir_c126.json`. Les deux sont vrais.
+- **Piste 51** : suspendue avec le 640 (écrêtage non essayé). L'int8 n'abîme pas les grands plans en 512 ; cas isolé : plan de 508 px, logit 4,0 → 0,25.
+- **Piste 28** : « E1 passée, gain effacé par le rejet du fond à l'étape E2 » ; piste ouverte, essai E3 en cours au cycle 147. Le « 70,1 % contre 65,0 % » (flottant, 150 images) et le « 61 → 67 » de l'annexe (flottant, 1 006, caméra) sont d'autres jeux : à ne pas mélanger.
+- **Piste 27** : la branche est `exp/tuiles` (git) ; `PISTES.md` corrigé.
+
 - **Données manquantes** : coût de la piste 12 en ms, du 544 en int8, du 640 sur la carte (jamais lancé), du filtre sombre sur
   la carte, de `terrain05` détaillé.
