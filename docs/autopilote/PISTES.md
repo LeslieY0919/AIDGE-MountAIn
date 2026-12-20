@@ -31,7 +31,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 15 | Mode caméra adapté | ⚪ | 05 | `exp/mode-camera` |
 | 16 | Images de nuit / infrarouge | 🟢 `terrain03` adopté (nuit 64,2 %) | 04 | `exp/nuit-ir` |
 | 17 | Banc caméra réel | ⚪ | 05 | `exp/banc-camera` |
-| 18 | Énergie | ⚪ | 05 | `exp/energie` |
+| 18 | Énergie | ⛔ abandonnée (décision humaine du 2026-12-20) | 05 | `exp/energie` |
 | 19 | Pipelining HP / HE | 🟢 adoptée (T8 double tampon mesurée sur carte) | 02 | `exp/pipeline-bi-coeur` |
 | 20 | Rejet « espèce inconnue » | 🟡 reportée — non mesurée sur carte (porte marge ≥ 6 codes) | 04 | `exp/rejet-inconnu` |
 | 21 | Vote temporel et suivi des boîtes | 🟢 vote ; ⚪ suivi | 04 | `exp/suivi` |
@@ -48,14 +48,14 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 32 | Filtre / égalisation des images sombres : détecteur écarté (64,2 % nuit sans filtre, aucun ne fait mieux) ; imagette écartée (égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable) | 🔴 détecteur ; 🔴 imagette | 04 | `exp/filtre-sombre` (fusionnée) |
 | 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
 | 34 | Affichage LCD en Helium | ⚪ non commencée | 02 | `exp/affichage-helium` (non commencée) |
-| 35 | Recadrage des imagettes précalculé + Helium | ⚪ non commencée | 02 | `exp/recadrage-helium` (non commencée) |
+| 35 | Recadrage des imagettes précalculé + Helium | 🟡 en cours (cycle 129) | 02 | `exp/recadrage-helium` |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
 | 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.4 : R6 ✅, R2 ✅ 0,64 s au plus, Défaut → Démarrage ✅ 2,24 à 2,28 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
 | 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
-| 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ⚪ non commencée | 02 | – |
+| 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | 🟡 en cours (cycle 129) | 02 | `exp/recadrage-helium` |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
 | 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | – |
 | 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
@@ -210,6 +210,8 @@ pas seulement en rejeu J-Link.
 *Agent.* 05.
 
 ## 18. Énergie
+
+**Abandonnée (décision humaine du 2026-12-20)** : mode piège photographique non implémenté, énergie retirée du rapport final (REQ-034 « non mesurée »). Toute piste de veille / basse consommation est abandonnée. Estimation POSÉ conservée : `notes/2026-12-20-estimation-energie.md`.
 
 *Question.* Consommation moyenne (REQ-034, ≤ 150 mW POSÉ) : mesurable avec le matériel disponible ? Sinon,
 estimation sourcée (fiches Alif) et modes de veille entre deux images.
