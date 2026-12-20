@@ -422,7 +422,10 @@ source scripts/board/env.sh
 #           --export-dir exports/npu/exp-classifieur-2026-12-16-terrain03-kl40 --out exports/npu/exp-detecteur512-bicoeur-2026-12-16-terrain03-he-generated
 # Options CMake du HE : -DDUAL_CLASSIFIER=fond12|fond11|terrain03|ancien (défaut fond12) ; -DDUAL_REJET_MARGE=<m> (défaut −8 avec fond12, −16 avec fond11,
 #    vide = sans rejet ; "-DDUAL_CLASSIFIER=terrain03" = ancienne référence). HE fond12 : exports/npu/fond12-2026-12-16-he-generated (gen_model.py sur fond12-2026-12-16-he) ; HE fond11 : exports/npu/exp-rejet-inconnus-2026-12-16-fond11-he-generated
-# 1. Compiler les deux images (même dossier de sources, deux builds) : la commande unique de REQ-028
+# Commande unique de REQ-028 (reconstruit à neuf les images de livraison, contrôle sha et mémoire, ≈ 7 min) :
+#   source scripts/board/env.sh && bash scripts/dev/construire_livraison.sh [--seulement-512]
+# Détail des deux builds qu'elle enchaîne (même dossier de sources, deux builds) :
+# 1. Compiler les deux images
 cmake -S cpp/pipeline_dual -B build/pipeline_dual_hp -G Ninja -DALIF_SUBSYSTEM=HP -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114
 cmake --build build/pipeline_dual_hp -j8        # -> pipeline_dual_hp.mram.bin, .axf
 cmake -S cpp/pipeline_dual -B build/pipeline_dual_he -G Ninja -DALIF_SUBSYSTEM=HE -DTARGET_BOARD=AppKit-e7 -DALIF_CAMERA_MODULE=MT9M114

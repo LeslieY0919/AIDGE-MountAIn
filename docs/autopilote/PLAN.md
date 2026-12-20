@@ -1,5 +1,7 @@
 # Plan de l'autopilote
 
+> **Code gelé le 2026-12-20 (référence v6.7).** Seuls le rapport et la documentation évoluent ; voir [docs/LIVRAISON.md](../LIVRAISON.md).
+
 Ouvert le 2026-12-15. Tenu par le cerveau ; chaque jalon coché porte la mesure qui le prouve.
 
 ## Objectif
