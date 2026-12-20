@@ -48,14 +48,14 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 32 | Filtre / égalisation des images sombres : détecteur écarté (64,2 % nuit sans filtre, aucun ne fait mieux) ; imagette écartée (égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable) | 🔴 détecteur ; 🔴 imagette | 04 | `exp/filtre-sombre` (fusionnée) |
 | 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
 | 34 | Affichage LCD en Helium | ⚪ non commencée | 02 | `exp/affichage-helium` (non commencée) |
-| 35 | Recadrage des imagettes précalculé + Helium | 🟡 en cours (cycle 129) | 02 | `exp/recadrage-helium` |
+| 35 | Recadrage des imagettes précalculé + Helium | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
 | 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.4 : R6 ✅, R2 ✅ 0,64 s au plus, Défaut → Démarrage ✅ 2,24 à 2,28 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
-| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée | 02 | – |
-| 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | 🟡 en cours (cycle 129) | 02 | `exp/recadrage-helium` |
+| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ⚪ non commencée (prochaine candidate) | 02 | – |
+| 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
 | 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
 | 44 | Passe Aidge Rescale L1+L2 (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | – |
 | 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
@@ -719,6 +719,8 @@ et `loop_ms` par `lire_dual.py`.
 
 ## 35. Recadrage des imagettes précalculé + Helium (audit, point 4)
 
+> **Verdict (cycle 130) : adoptée en v6.5** (`exp/recadrage-helium` ce4b96f9) : recadrage scalaire à tables `crop_fast.cpp`, sans Helium. `hp_crop_us` 23,8 → 14,4 ms, tour selftest 150,6 → 141,7 ms ; gain réel −9,4 ms contre −17 [POSÉ]. 0 octet d'écart (5 805 recadrages hôte, 10 imagettes carte), rejeu 48 identique.
+
 *Question.* Une table des positions x par imagette, puis Helium, réduit-il le recadrage (division par pixel,
 117 cycles/pixel, 4,8 ms par imagette) ?
 *Référence à battre.* Recadrage HP 23,9 ms pour 5 animaux (MESURÉ, v1 terrain03) ; tour 216 ms, `e2e` 320 ms.
@@ -835,6 +837,8 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 ## 41. Recadrage des imagettes N sous le NPU N+1 (audit, piste 3)
 
+> **Mise à jour (cycle 130)** : le recadrage est désormais à 14,4 ms (v6.5) ; gain restant [POSÉ] ≤ ~14 ms avec 5 animaux, 0 en scène vide. Prochaine candidate du chemin chaud.
+
 *Question.* Le recadrage des imagettes (23,9 ms pour 5 animaux, MESURÉ v2) peut-il passer sous le NPU de l'image suivante ?
 
 *Référence à battre.* 5 animaux (v2) : recadrage HP 23,9 ms, HE 88 ms, tour 216 ms, `e2e` 320 ms.
@@ -854,6 +858,8 @@ autour des Concat/Add) est en cours chez l'agent 03.
 ---
 
 ## 42. Hachage des imagettes hors du chemin nominal (audit, piste 4)
+
+> **Verdict (cycle 130) : adoptée en v6.5** : FNV-1a désactivé par défaut (`-DDUAL_PATCH_HASH=ON` pour le remettre). Côté HE, aucun gain (82,8 → 84,8 ms) ; `e2e_us` 272,9 → 264,3 ms sur l'ensemble de la v6.5.
 
 *Question.* Le FNV-1a octet par octet sur chaque imagette (côté HP puis côté HE, 5 imagettes de 49 152 o, ~2,5 ms HP + ~6-8 ms HE avec 5 animaux) est-il nécessaire en nominal ?
 
