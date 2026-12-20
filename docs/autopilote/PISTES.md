@@ -47,7 +47,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
 | 32 | Filtre / égalisation des images sombres : détecteur écarté (64,2 % nuit sans filtre, aucun ne fait mieux) ; imagette écartée (égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable) | 🔴 détecteur ; 🔴 imagette | 04 | `exp/filtre-sombre` (fusionnée) |
 | 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
-| 34 | Affichage LCD en Helium | ⚪ non commencée (**prochaine candidate**, cycle 134) | 02 | `exp/affichage-helium` (non commencée) |
+| 34 | Affichage LCD en Helium | 🟠 déclassée (cycle 137 : aucun gain en 512, le travail HP sous le NPU, 69 ms, ne déborde pas ; ne servirait qu'en Rapide 416) | 02 | `exp/affichage-helium` (non commencée) |
 | 35 | Recadrage des imagettes précalculé + Helium | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
 | 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
 | 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
@@ -65,6 +65,7 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 | 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
 | 50 | Seuil de détection 0,15 en production (avec rejet fond12, marge −8) | 🔴 écartée (0,25 gardé : +1 animal pour +10 fausses alertes) | 03 | – |
 | 51 | Écrêtage par nœud de la tête stride 32 (640) | 🟠 suspendue avec le 640 | 03 | – |
+| 52 | Arène du HE en SRAM0 (contention SRAM1 avec le détecteur) | ✅ adoptée (v6.7, cycle 136) | 02 | `-DDUAL_HE_ARENA_SRAM0=ON` |
 
 ---
 
@@ -714,7 +715,7 @@ et `loop_ms` par `lire_dual.py`.
 *Question.* Le blit scalaire (26 cycles/pixel, 17 ms mesurés) tient-il en ~3-4 ms en Helium ?
 *Référence à battre.* `draw_ms` 17 ms (MESURÉ, v2).
 *Gain visé [POSÉ].* −13 à −14 ms par tour. *Coût.* F à M ; garder `LCD_MIRROR` et `LCD_ROTATE_180`.
-> **Reprise (cycle 134)** : depuis v5/v6 l'affichage est sous le NPU, donc le gain en tour est **0 en scène vide** (tour 109,65 ms ≈ NPU 105 ms). Il reste utile seulement quand le crochet dépasse le NPU : selftest 5 animaux, `npu_ms` 117 contre 105 ms à vide (`notes/2026-12-20-detecteur-selftest-118ms.md`), soit ≤ ~12 ms [POSÉ] récupérables sur le tour (131,8 ms en v6.6). Mesure de décision : `draw_ms` (17 ms → ~4 ms visé) puis tour et `npu_ms` au selftest ; octet identique de l'image LCD à la voie C ; repli `-DDUAL_LCD_HELIUM=OFF`. Cout F à M, sans risque pour la carte (flash HP seul, gel 2026-12-24).
+> **Déclassée (cycle 137)** : la note du cycle 134 (« ≤ ~12 ms récupérables au selftest ») était fausse. Le diagnostic `notes/2026-12-20-contention-npu-v66.md` montre que le ralentissement du NPU au selftest venait de l'arène du HE (même SRAM1 que celle du détecteur, piste 52), pas du travail du M55-HP sous le NPU. En 512, ce travail (69 ms) ne déborde pas du NPU : gain 0 en tour. Ne servirait qu'en « Rapide 416 » (NPU ~70 ms contre 68,7 ms de travail), gain au plus de l'ordre de la ms [POSÉ].
 
 *Mesure de décision.* `draw_ms` sur 40 lectures ; contrôle visuel (aucune incidence sur détections et espèces).
 *Agent / branche.* 02 ; `exp/affichage-helium`.
@@ -1085,3 +1086,14 @@ autour des Concat/Add) est en cours chez l'agent 03.
   rappelée ici (voir note) : intervalle de confiance large probable.
 - **Rejeu J-Link** : il remplace l'image de la caméra ; il ne teste ni l'optique, ni l'exposition, ni la chaîne
   de capture.
+
+---
+
+## 52. Arène du HE en SRAM0 (diagnostic contention, cycles 135-136)
+
+> **Verdict (cycle 136) : adoptée en v6.7** (`-DDUAL_HE_ARENA_SRAM0=ON`, arène du HE en SRAM0 à `0x023B8400`).
+
+*Question.* Pourquoi le détecteur passe-t-il de 105 ms (scène vide) à ~121 ms au selftest ?
+*Diagnostic (cycle 135, `notes/2026-12-20-contention-npu-v66.md`).* L'arène du HE est dans la même SRAM1 que celle du détecteur : les deux NPU se disputent la mémoire. Ce n'était pas le travail du M55-HP sous le NPU. Porte mesurée : détecteur 121,5 ms avec le HE en marche, 105 ms HE arrêté.
+*Résultat (MESURÉ, cycle 136).* Selftest 5 animaux v6.6 → v6.7 : tour 131,03 → 118,05 ms, détecteur 121,47 → 108,5 ms, HE 84,2 ms inchangé, `e2e_us` 257,3 → 230,7 ms ; scène vide 109,65 ms inchangée ; rejeu 48 identique. v6.7 = nouvelle référence de la carte (fusion en cours). *Agent.* 02.
+
