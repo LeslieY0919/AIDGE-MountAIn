@@ -12,7 +12,7 @@ aucune prose de présentation.
 
 **Sources.** Les journaux de mesure sont dans `artifacts/mesures/` (tableau : `artifacts/mesures/TABLEAU.md`), les
 sorties brutes dans `artifacts/res/`, les images de firmware dans `artifacts/firmware/` (un dossier par version, avec
-un `LISEZMOI.md`), le raisonnement détaillé dans [notes/](README.md) (fichiers datés) et le dossier de faits du
+un `LISEZMOI.md`), le raisonnement détaillé dans [notes/](../notes/README.md) (fichiers datés) et le dossier de faits du
 rapport dans `docs/rapport/FAITS.md`. Les dates remplacent les numéros d'étape internes.
 
 **Jeux d'évaluation** (deux lignes de jeux différents ne se comparent pas) :
@@ -515,10 +515,12 @@ Détails complémentaires :
 | Affichage LCD en Helium | le travail HP sous le NPU (≈ 69 ms) ne déborde pas ; gain attendu nul en 512 |
 | Capteur VGA / image 512 livrée par le capteur | 79,2 ms, scène noire même en 720p ; suspendue |
 | Mesure de l'énergie, mode piège photographique | pas d'instrument de mesure du courant ; estimation POSÉE seulement |
+| Trame fraîche (2026-12-31) | SIMULÉ : l'ordre prévu porte le tour de 109,7 à 119,4 ms ; un autre ordre rajeunit l'image de 77 ms, marge de 2 ms au pire cas |
+| Vela 5.3 (2026-12-31) | 2 648 commandes du NPU sur 2 689 identiques à la 5.1.0 : gain d'estimateur seulement |
 
 ### 4.3 Jamais explorées (ou sans verdict chiffré)
 
-- Analyse approfondie après détection (piste 5) ; statistiques locales sur console (6) ; affichage enrichi (7) ; disque externe (8).
+- Statistiques locales (6) et disque externe (8) : aucune exigence ne les demande.
 - Banc caméra réel, mode caméra adapté (REQ-107), jeu d'essai équilibré de nuit / infrarouge d'au moins 100 images de
   24–48 px.
 - Écrêtage par nœud de la tête de stride 32 (suspendue avec le 640) et calibration élargie limitée à cette branche.
@@ -594,7 +596,7 @@ Configuration finale : détecteur 512 carré (HP) + classifieur `fond12` (HE), r
 | REQ-029 | SETOOLS / PRG USB | flash par `carte.py flasher`, environ 75 s | MESURÉ | tenue |
 | REQ-030 | AGPL v3 | dépend de la licence d'Ultralytics ; non vérifiée juridiquement | – | non vérifiée |
 | REQ-031 / 032 | 50–100 000 lux ; −10 à +40 °C | aucun banc de lumière ni de température | – | non mesurées |
-| REQ-035 | reprise NPU < 2 s | HE : 0,43 / 0,485 / 0,64 s (10/10 resets, v6.3) ; HP : 2,24–2,28 s après faute injectée (5/5) | MESURÉ | tenue (HE) ; HP hors cible de 2 s car l'attente de 2 s est voulue |
+| REQ-035 | reprise NPU < 2 s | HE : 0,43 / 0,485 / 0,64 s (10/10 resets, v6.3) ; HP : 2,24–2,28 s après faute injectée (5/5) | MESURÉ | tenue (HE) ; HP hors cible de 2 s car l'attente de 2 s est voulue ; **non tenue si la caméra devient muette** (SIMULÉ, limite 7) |
 | REQ-036 init caméra | < 3 s | non chronométrée | – | non mesurée |
 | REQ-108 à 111 | 256 / 128 MAC, 400 / 160 MHz | U55-256 sur HP, U55-128 sur HE ; fréquences non revérifiées séparément | – | tenue (matériel) |
 
@@ -614,8 +616,11 @@ Configuration finale : détecteur 512 carré (HP) + classifieur `fond12` (HE), r
    (`PD_DBSS`), absent d'un firmware de production ; aucune veille entre deux images. Pas de mode piège photographique.
 6. **Marge d'arène du HE de 29 Kio** (264 592 o occupés contre 293 888 o réservés) : à revoir pour tout nouveau classifieur.
 7. **Chemins non testés matériellement** : erreurs caméra, `get_image_data` et initialisation du NPU de l'état Défaut du HP
-   (seule l'erreur d'inférence a été injectée) ; repli du recadrage sous le NPU ; intégrité des imagettes côté HE (hachage
-   désactivé à partir de la v6.5) ; zone partagée au-delà de `0x023B8280` (écriture observée sans erreur, sans test dédié).
+   (seule l'erreur d'inférence a été injectée) ; intégrité des imagettes côté HE (hachage désactivé à partir de la v6.5) ; zone
+   partagée au-delà de `0x023B8280` (écriture observée sans erreur, sans test dédié). Au simulateur seulement (2026-12-31, SIMULÉ,
+   `notes/2026-12-31-cloture-pistes.md`) : le repli du recadrage sous le NPU fonctionne ; **une caméra qui n'envoie plus rien fige le HP** ;
+   un reset du HP seul pendant une classification désaccorde la boîte aux lettres. Deux options corrigent ces défauts, OFF par défaut et
+   jamais essayées sur la carte : `DUAL_CAMERA_DELAI_MS` et `DUAL_HE_RESYNC`.
 8. **Terrain non évalué** : le rejeu J-Link ne teste ni l'optique ni l'exposition ; pas de banc caméra réel, pas d'essai en
    conditions de lumière ou de température de REQ-031/032, REQ-036 non chronométrée.
 9. **Décalage d'un tour** : l'espèce affichée est celle de l'image N−1 (pipelining).
@@ -670,7 +675,6 @@ Configuration finale : détecteur 512 carré (HP) + classifieur `fond12` (HE), r
   « chaîne 416 » à 79,9 % et 77,82 % viennent de deux configurations.
 - **Le rejet du fond dépend du domaine** : réglé sur des fonds américains, il se comporte différemment (19 % d'animaux perdus
   avec `fond11` à −16 sur WSU).
-  de mesure sur 83 portent un arbre modifié.
 
 ---
 

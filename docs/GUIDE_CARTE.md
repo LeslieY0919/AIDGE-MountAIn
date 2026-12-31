@@ -460,14 +460,18 @@ python scripts/board/carte.py flasher --hp build/pipeline_dual_hp/pipeline_dual_
 | `DUAL_RGB_DTCM` | OFF | HP : image RGB en DTCM au lieu de SRAM0 ; aucun gain mesuré, incompatible avec le double tampon. |
 | `DUAL_DOUBLE_TAMPON` | ON (OFF en 640) | HP : second tampon RGB en DTCM, image suivante redimensionnée sous le NPU ; OFF redonne la v5. |
 | `DUAL_HP_DEFAUT` | ON | HP : faute → compteur, 2 s, reset du cœur (CLAUDE.md §5) ; OFF redonne la v6.3. |
+| `DUAL_CAMERA_DELAI_MS` | 0 | HP : attente maximale de la caméra en ms ; deux délais de suite sans trame → état Défaut (code 8). 0 : sans limite, image v6.7 à l'octet. Demande `DUAL_DOUBLE_TAMPON=ON` et `DUAL_HP_DEFAUT=ON`. 500 conseillé, **testé au simulateur seulement** (`notes/2026-12-31-cloture-pistes.md`). |
 | `DUAL_FAST_CROP` | ON | HP : recadrage précalculé (`crop_fast.cpp`), identique à l'octet ; OFF (avec `DUAL_PATCH_HASH=ON`) redonne la v6.4. |
 | `DUAL_CROP_SOUS_NPU` | ON (OFF sans double tampon) | HP : recadrage et publication de l'image N-1 sous le NPU de N ; OFF redonne la v6.5. |
 | `DUAL_HE_FAST_PREPROCESS` | ON | HE : conversions de l'imagette (droite et miroir) en Helium ; OFF : boucles octet par octet. |
 | `DUAL_HE_MIRROR_MVE` | OFF | HE : miroir de l'imagette en Helium. **Ne pas activer : fige le HE dans `ethosu_wait` sur la carte.** |
 | `DUAL_HE_NPU_CALM` | ON | HE : NPU calmé avant l'activation de son IRQ (REQ-035) ; OFF : pas de calme, reset du HE pendant une inférence possible. |
 | `DUAL_HE_ARENA_SRAM0` | ON | HE : arène TFLM en SRAM0 (0x023B8400, 293 888 o) au lieu de SRAM1 ; OFF redonne la v6.6. Voir `DUAL_DETECTOR`. |
+| `DUAL_HE_RESYNC` | OFF | HE : pas de réponse à un ancien démarrage du HP, compteurs remis d'accord (R1). OFF : image v6.7 à l'octet. **Testé au simulateur seulement.** |
 
 - Ne jamais passer par `flash_mram.sh` : il écrit une image unique et remplacerait les deux cœurs.
+- **Sans carte** : `python3 scripts/dev/simuler_bicoeur.py` compile les deux images et les fait tourner ensemble dans Renode, avec des resets et
+  des pannes (80 s environ). Il juge la logique, pas les temps ni les caches : étiquette SIMULÉ.
 - Option `-DDUAL_HE_ARENA_SRAM0` : **ON par défaut depuis le cycle 137** (v6.7). Place l'arène du HE en SRAM0 (0x023B8400, 293 888 o) au lieu de la SRAM1 ; `=OFF` redonne la v6.6 à l'octet (détails dans AGENTS.md, « v6.7 »).
 - `dual_mem_check.py` échoue sur un recouvrement de sections ALLOC hors `.bss.dual_shared`, qui doit tomber à la
   même adresse dans les deux images. Les TCM sont exemptées : elles sont locales à chaque cœur.

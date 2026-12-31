@@ -318,6 +318,11 @@ séquence « HE puis HP »). Le mode `hp-seul` écrit donc d'abord `CMD` du NPU 
 essais suivants presque tous en faute) : la remise à zéro du NPU n'est pas complète. Cela vaut aussi pour le terrain
 (reprise après faute, REQ-035) : le HP n'a pas de reset du NPU au démarrage.
 
+> **Mise à jour du 2026-12-31 (SIMULÉ, `notes/2026-12-31-cloture-pistes.md`)** : R1 est reproduit au simulateur, 10 fois sur 10 quand le HE
+> classe au moment du reset, 0 sur 8 quand il est au repos. Corrigé par `-DDUAL_HE_RESYNC=ON` (0 sur 10), OFF par défaut, à valider sur la
+> carte. L'essai ci-dessous ne pouvait presque pas le montrer : la J-Link arrête le HP avant de le relancer, et le HE finit pendant ce temps
+> (0 sur 8 au simulateur avec ce geste ; 12 sur 12 en gelant le HE). Il n'arrive pas non plus par l'état Défaut de la v6.4, qui attend 2 s.
+
 **R1 : non reproduit (non prouvé).** 5 redémarrages du HP seul sains, avec le HE en plein service : reprise en
 3,5 à 3,8 s, `hp_posted`/`hp_collected` avancent à 6,6/s, `he_classified` = 2 × `hp_posted` (± 2), `hp_dropped` 0, aucun
 service fantôme (0 sur tous les essais). Le résultat n'est pas probant : à ≈ 45 % attendu, 5 essais sains donnent ≈ 2,5

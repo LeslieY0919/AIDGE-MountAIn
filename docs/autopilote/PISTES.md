@@ -10,61 +10,64 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 **Format d'une fiche** : *Question* · *Référence à battre* · *Essai* · *Mesure de décision* · *Résultat* ·
 *Verdict* · *Agent / branche*.
 
-**États** : 🟢 adoptée · 🔴 abandonnée · 🟡 en cours · ⚪ à faire.
+**États** : 🟢 ✅ adoptée ou répondue · 🔴 ⛔ abandonnée · 🟠 suspendue, demande la carte ou la caméra · ⚫ close sans suite.
+
+**Clôture du 2026-12-31** : plus aucune piste n'est « à faire » ou « en cours ». Les verdicts ajoutés ce jour-là viennent du PC et du
+simulateur, sans la carte : [notes/2026-12-31-cloture-pistes.md](../../notes/2026-12-31-cloture-pistes.md).
 
 | # | Piste | État | Agent | Branche |
 |---|---|---|---|---|
 | 1 | Budget de calcul | 🟢 base mesurée | 01 | – |
-| 2 | Chaîne complète | 🟢 HP seul ; 🟡 à refaire sur ce poste | 01 | – |
-| 3 | Approche IA du classifieur | 🟡 | 04 | `exp/classifieur-*` |
+| 2 | Chaîne complète | 🟢 HP seul (586 images), puis bi-cœur jusqu'à la v6.7 (rejeu 48 identique, MESURÉ) | 01 | – |
+| 3 | Approche IA du classifieur | 🟢 `fond12` adopté (top-1 int8 83,7 %, 85,0 % avec miroir, PC) | 04 | `exp/classifieur-*` |
 | 4 | Résolution d'entrée | 🟢 512 carré adopté par défaut du bi-cœur (le 416 reste sélectionnable) ; référence carte v3 (redim. Helium, tour 169,6 ms, MESURÉ) | 03 | `exp/resolution-*` |
-| 5 | Analyse approfondie après détection | ⚪ | 03 / 04 | `exp/seconde-passe` |
-| 6 | Statistiques locales | ⚪ | 05 | `exp/stats` |
-| 7 | Affichage | ⚪ | 05 | `exp/affichage` |
-| 8 | Disque externe | ⚪ (faible priorité) | 05 | – |
-| 9 | Analyse récursive / tuiles | ⚪ | 03 | `exp/tuiles` |
+| 5 | Analyse approfondie après détection | 🟢 par la classe « fond » (piste 30) ; 🔴 seconde passe (piste 29) | 03 / 04 | – |
+| 6 | Statistiques locales | ⚫ non faite : aucune exigence ne la demande | 05 | – |
+| 7 | Affichage | 🟢 boîtes, espèces et temps à l'écran ; sous le NPU depuis la v5, sans coût sur le tour en 512 (piste 39) | 05 | – |
+| 8 | Disque externe | ⚫ non faite : aucune exigence ne la demande | 05 | – |
+| 9 | Analyse récursive / tuiles | 🔴 abandonnée (mesurée en piste 27) | 03 | `exp/tuiles` |
 | 10 | HP + HE, deux modèles | 🟢 adoptée (T6 séquentiel, T8 pipelinée mesurées sur carte) | 02 | `exp/bi-coeur` |
-| 11 | Plusieurs animaux par image | 🟢 5 détections ; ⚪ coût mesuré | 02 / 03 | – |
+| 11 | Plusieurs animaux par image | 🟢 5 détections : tour 118,05 ms, bout en bout 230,7 ms (262,3 au plus), MESURÉ v6.7 | 02 / 03 | – |
 | 12 | Entrée non carrée 16:9 | 🔴 non retenue (pas de gain en flottant) | 03 | `exp/entree-16x9` |
-| 13 | SRAM6–9 pour l'arène | ⚪ | 03 | `exp/sram-etendue` |
-| 14 | Seuil de confiance 0,25 / 0,30 | ⚪ | 03 | `exp/seuil` |
-| 15 | Mode caméra adapté | ⚪ | 05 | `exp/mode-camera` |
+| 13 | SRAM6–9 pour l'arène | 🔴 abandonnée (SRAM8 8,8× plus lente pour le NPU, MESURÉ, E0) | 03 | – |
+| 14 | Seuil de confiance 0,25 / 0,30 | 🟢 0,25 gardé (0,30 : −2 points sur 24–48 px en 416, PC ; 0,15 : piste 50) | 03 | – |
+| 15 | Mode caméra adapté | 🟠 suspendue avec la piste 47 (demande la caméra et une scène éclairée) | 05 | `exp/camera-vga` |
 | 16 | Images de nuit / infrarouge | 🟢 `terrain03` adopté (nuit 64,2 %) | 04 | `exp/nuit-ir` |
-| 17 | Banc caméra réel | ⚪ | 05 | `exp/banc-camera` |
+| 17 | Banc caméra réel | 🟠 non fait (demande la carte et la caméra) : limite à dire | 05 | – |
 | 18 | Énergie | ⛔ abandonnée (décision humaine du 2026-12-20) | 05 | `exp/energie` |
 | 19 | Pipelining HP / HE | 🟢 adoptée (T8 double tampon mesurée sur carte) | 02 | `exp/pipeline-bi-coeur` |
-| 20 | Rejet « espèce inconnue » | 🟡 reportée — non mesurée sur carte (porte marge ≥ 6 codes) | 04 | `exp/rejet-inconnu` |
-| 21 | Vote temporel et suivi des boîtes | 🟢 vote ; ⚪ suivi | 04 | `exp/suivi` |
+| 20 | Rejet « espèce inconnue » | ⚫ non retenue : 17 % des inconnus rejetés seulement (PC), pas dans le firmware ; limite à dire | 04 | `exp/rejet-inconnu` |
+| 21 | Vote temporel et suivi des boîtes | 🟢 vote (HP seul, `cpp/pipeline_runner`) ; ⚫ ni vote ni suivi dans le bi-cœur : limite à dire | 04 | – |
 | 22 | Budget mémoire et protocole bi-cœur chiffrés | 🟢 adoptée (T6 et T8 mesurés, plan validé) | 02 | `exp/bi-coeur-memoire` |
-| 23 | Zoom adaptatif sur le plein cadre caméra (SAHI déclenché) | ⚪ | 03 | `exp/zoom-adaptatif` |
-| 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | ⚪ | 03 / 04 | `exp/faux-positifs` |
-| 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | ⚪ | 04 | `exp/nuit-ir-mesure` |
-| 26 | Dossier de démonstration : scénario, tableau avant/après | ⚪ | 05 | `exp/demo` |
+| 23 | Zoom adaptatif sur le plein cadre caméra (SAHI déclenché) | 🔴 abandonnée (essayée en piste 29) | 03 | `exp/deux-passes` |
+| 24 | Faux positifs : audit de l'annotation, classe « fond », calibration du domaine | 🟢 classe « fond » (piste 30) ; ⚫ audit à la main non fait : limite à dire | 03 / 04 | – |
+| 25 | Nuit / IR : jeu d'essai du détecteur et du classifieur | 🟢 jour et nuit séparés et mesurés (pistes 31 et 32, PC) | 04 | `exp/nuit-ir` |
+| 26 | Dossier de démonstration : scénario, tableau avant/après | 🟢 `docs/video/SCENARIO.md`, mode démo, `docs/HISTORIQUE.md` | 05 | – |
 | 27 | Tuiles 2×512 sur image 16:9 (SAHI-like) | 🔴 abandon | 03 | `exp/tuiles` |
 | 28 | 640 carré avec arène en SRAM6–9 | ⚫ clos (E3 mesuré au cycle 148 : faisable, non adopté, le 512 reste le défaut ; tour 260,6 ms, rappel rejeu 0,8125 contre 0,8958) | 03 | `exp/640-v67`, `exp/qualite-640`, `exp/det640`, `exp/det640-carte` |
 | 29 | Deux passes : plein champ 512 + zoom natif sur zones douteuses | 🔴 abandon | 03 | `exp/deux-passes` |
 | 30 | Seuil 0,15 + classe « fond » au classifieur (sans tuile) | 🟢 adoptée sur carte (fond12, marge −8) | 03 / 04 | `exp/seuil-fond` |
-| 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟡 mesurée PC | 04 / 03 | `exp/nuit-ir` |
+| 31 | Nuit/IR : perte mesurée de la chaîne 512 + terrain03, leviers restants | 🟢 mesurée (PC) ; ⚫ leviers restants non essayés : limite à dire | 04 / 03 | `exp/nuit-ir` |
 | 32 | Filtre / égalisation des images sombres : détecteur écarté (64,2 % nuit sans filtre, aucun ne fait mieux) ; imagette écartée (égalisation +7,0 pts nuit mais rejet fond 16→12/18, faux rejets 22,9→10,4 %, jour inchangé ; 18 boîtes seulement, banc Missouri non élargissable) | 🔴 détecteur ; 🔴 imagette | 04 | `exp/filtre-sombre` (fusionnée) |
-| 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟡 en cours | 02 | `exp/helium-pretraitement` |
-| 34 | Affichage LCD en Helium | 🟠 déclassée (cycle 137 : aucun gain en 512, le travail HP sous le NPU, 69 ms, ne déborde pas ; ne servirait qu'en Rapide 416) | 02 | `exp/affichage-helium` (non commencée) |
+| 33 | Prétraitement Helium + image RGB 512 en DTCM | 🟢 Helium adopté (v4 : 9 → 3 ms, MESURÉ) ; 🔴 RGB en DTCM (aucun gain) | 02 | `exp/helium-pretraitement` |
+| 34 | Affichage LCD en Helium | ⚫ déclassée (cycle 137 : aucun gain en 512, le travail HP sous le NPU, 69 ms, ne déborde pas ; ne servirait qu'en Rapide 416) | 02 | `exp/affichage-helium` (non commencée) |
 | 35 | Recadrage des imagettes précalculé + Helium | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
-| 36 | Capture en mode continu | ⚪ rétrogradée (gain ~1 ms [POSÉ]) | 02 / 05 | `exp/capture-continue` |
-| 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; Rescale/PSA 🟡 | 03 | fusionnée (commit `69320cf`) |
-| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.4 : R6 ✅, R2 ✅ 0,64 s au plus, Défaut → Démarrage ✅ 2,24 à 2,28 s) | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
+| 36 | Capture en mode continu | ⚫ close : le HAL la refuse, ~1 ms à gagner [POSÉ] | 02 / 05 | – |
+| 37 | Vela : A3 (poids en SRAM, gain 0,11 ms) et A6 (Concat 0,2 %) abandonnées ; levier réel : 60 Rescale 22,8 ms (22,5 %) et 2 MatMul PSA 35,5 ms (35,1 %) | 🔴 A3/A6 ; 🔴 Rescale (piste 44, 0 ms sur la carte) ; ⚫ PSA (demande un réentraînement) | 03 | fusionnée (commit `69320cf`) |
+| 38 | Robustesse : reprise après erreur caméra ou inférence (REQ-035) | ✅ adoptée (v6.4 : R6 ✅, R2 ✅ 0,64 s au plus, Défaut → Démarrage ✅ 2,24 à 2,28 s) ; R1 et caméra muette : reproduits et corrigés au simulateur, options OFF à valider sur la carte | 02 | `exp/reprise-defaut` / `exp/robustesse-he` |
 | 39 | Affichage sous le NPU (audit boucle HP, piste 1) | ✅ adoptée (référence v5) | 01 | fusionnée (commit `8d0119e`) |
 | 40 | Double tampon RGB + redimensionnement N+1 sous le NPU N (audit, piste 2) | ✅ adoptée (v6) | 02 | `exp/double-tampon` (fusionnée) |
-| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ✅ adoptée (v6.6, cycle 133) | 02 | `exp/recadrage-sous-npu` |
+| 41 | Recadrage des imagettes N sous le NPU N+1 (audit, piste 3) | ✅ adoptée (v6.6, cycle 133) ; repli testé au simulateur | 02 | `exp/recadrage-sous-npu` |
 | 42 | Hachage des imagettes hors du chemin nominal (audit, piste 4) | ✅ adoptée (v6.5, cycle 130) | 02 | `exp/recadrage-helium` |
-| 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | ⚪ non commencée | 02 | – |
+| 43 | Trame fraîche (latence, pas tour) (audit, piste 5) | 🟠 simulée, non adoptée : l'ordre de la fiche ralentit le tour ; un autre ordre donne −77 ms d'âge d'image, à mesurer sur la carte | 02 | – |
 | 44 | Passe Aidge Rescale P1/P1b (prospection 3) | 🔴 mise de côté (gain PC seulement) | 03 | `exp/passe-rescale` |
-| 45 | Essai Vela 5.3 (prospection 3) | ⚪ non commencée | 03 | – |
-| 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | ⚪ non commencée | 03 | – |
-| 47 | 4 registres AE/AWB manquants pour capteur réduit / VGA (prospection 3) | 🟡 suspendue (plafond hors capteur ; option A VGA : 79,2 ms, scène noire même en 720p, non jugée sur l'image) | 02 | `exp/camera-vga` |
+| 45 | Essai Vela 5.3 (prospection 3) | 🔴 abandonnée (PC : 98 % des commandes du NPU identiques, `Rescale` 60 → 60) | 03 | – |
+| 46 | Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3) | 🟢 faite : total à moins de 3 % de la carte, mais pas le gain par famille | 03 | – |
+| 47 | 4 registres AE/AWB manquants pour capteur réduit / VGA (prospection 3) | 🟠 suspendue (plafond hors capteur ; option A VGA : 79,2 ms, scène noire même en 720p, non jugée sur l'image) | 02 | `exp/camera-vga` |
 | 48 | Vela 5.2 (prospection 3) | 🔴 écartée (gain d'estimateur seulement) | 02 | `exp/vela52` |
 | 49 | Prétraitement Helium côté HE (P3 : `rgb888_mirror_to_codes_mve`, option `DUAL_HE_FAST_PREPROCESS`, gain visé −9 à −10 ms sur `classify_us`) | ✅ adoptée (v6.2 : conversion Helium, −3,95 ms ; miroir MVE exclu) | 02 | `exp/he-helium` |
 | 50 | Seuil de détection 0,15 en production (avec rejet fond12, marge −8) | 🔴 écartée (0,25 gardé : +1 animal pour +10 fausses alertes) | 03 | – |
-| 51 | Écrêtage par nœud de la tête stride 32 (640) | 🟠 suspendue avec le 640 | 03 | – |
+| 51 | Écrêtage par nœud de la tête stride 32 (640) | ⚫ close avec le 640 | 03 | – |
 | 52 | Arène du HE en SRAM0 (contention SRAM1 avec le détecteur) | ✅ adoptée (v6.7, cycle 136) | 02 | `-DDUAL_HE_ARENA_SRAM0=ON` |
 
 ---
@@ -85,6 +88,9 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 *Mesure de décision.* Identité image par image ; écart ≤ 0,5 point sinon enquête.
 *Agent.* 01.
 
+*Clôture (2026-12-31).* Refait sur ce poste : carte = TOSA sur 586/586 images (HP seul, `terrain03`), puis rejeu de 48 images identique
+à chaque version jusqu'à la v6.7 (MESURÉ, AGENTS.md).
+
 ## 3. Approche IA du classifieur
 
 *Question.* Peut-on gagner en top-1 int8 sans ralentir (HE : U55-128 à 160 MHz) ?
@@ -93,6 +99,9 @@ NPU) · POSÉ (hypothèse) · SOURCÉ (document). Une affirmation chiffrée sans
 QAT si la PTQ d'Aidge le permet ; augmentation « piège photo » (flou, bruit, noir et blanc).
 *Mesure de décision.* Top-1 int8 sur le même test + temps HE (Vela puis carte).
 *Agent.* 04.
+
+*Clôture (2026-12-31).* Réponse : `terrain03` puis `fond12` (piste 30), top-1 int8 83,7 %, 85,0 % avec le miroir du firmware (PC).
+Largeur 0,75 : pas de poids pré-entraînés, entraînement en échec. Imagette 160 : +3,5 points sur iNat, −5,5 la nuit (PC). QAT : aucun essai noté.
 
 ## 4. Résolution d'entrée
 
@@ -120,21 +129,31 @@ infirme-t-elle l'animal ?
 *Mesure de décision.* Faux positifs sur images vides (référence 23,7 %, PC) sans perte de rappel.
 *Agent.* 03 / 04.
 
+*Clôture (2026-12-31).* Les deux essais ont été faits sous d'autres numéros : seconde passe du détecteur abandonnée (piste 29),
+classe « fond » du classifieur adoptée (piste 30, images vides signalées 52 → 17 sur 229, PC).
+
 ## 6. Statistiques locales
 
 *Question.* Quelles statistiques utiles garder sur la caméra (passages par espèce, heures) sans coûter de mémoire ?
 *Essai.* Compteurs en SRAM, affichés sur le LCD.
 *Agent.* 05.
 
+*Clôture (2026-12-31).* Non faite. Aucune exigence ne la demande ; idée à garder pour les caméras de MountainEdge.
+
 ## 7. Affichage
 
 *Question.* L'affichage (REQ-021/022) est-il lisible pour la vidéo, et que coûte-t-il (6 à 9 ms mesurés) ?
 *Agent.* 05.
 
+*Clôture (2026-12-31).* Boîtes, espèces, scores et temps sont à l'écran (REQ-021 à 023). Le dessin (18 à 19,5 ms en 512) se fait sous
+le NPU depuis la v5 : il ne rallonge plus le tour (MESURÉ, piste 39).
+
 ## 8. Disque externe
 
 *Question.* Enregistrer les imagettes classées (carte SD) ? Faible priorité : pas d'exigence, coût matériel.
 *Agent.* 05.
+
+*Clôture (2026-12-31).* Non faite : pas d'exigence.
 
 ## 9. Analyse récursive / tuiles
 
@@ -143,6 +162,8 @@ animaux mieux qu'une image réduite ?
 *Essai.* 2 × 1 tuiles 16:9 (ou 3 × 2) + fusion NMS des boîtes ; coût = n × détecteur.
 *Mesure de décision.* Rappel 24–48 px, img/s.
 *Agent.* 03.
+
+*Clôture (2026-12-31).* Mesurée en piste 27 : abandonnée.
 
 ## 10. HP + HE, deux modèles
 
@@ -165,6 +186,9 @@ résultats identiques au HP seul sur 48 images rejeuées, 58 boîtes. Arène dé
 ou par lot ?
 *Agent.* 02 / 03.
 
+*Clôture (2026-12-31, MESURÉ, v6.7).* Oui, en séquentiel sur le HE : 5 animaux, tour 118,05 ms (109,65 en scène vide), HE 84,2 ms,
+bout en bout 230,7 ms en moyenne et 262,3 au plus (REQ-003 ≤ 1 000 ms).
+
 ## 12. Entrée non carrée 16:9
 
 *Question.* La caméra est en 16:9 : une entrée 512 × 288 (ou 640 × 352) évite de calculer des bandes vides.
@@ -181,16 +205,25 @@ revient. Détails : [notes/2026-12-16-resolution-416-512.md](../../notes/2026-12
 vitesse (blocs à 160 MHz, 7 à 9 fois plus lents en écriture CPU) ?
 *Agent.* 03.
 
+*Clôture (2026-12-31).* Abandonnée : essai E0 de l'annexe Qualité (MESURÉ), arène en SRAM0 aussi rapide qu'en SRAM1, SRAM8 8,8 fois plus
+lente. Les SRAM6–9 restent utilisables pour des données lues rarement.
+
 ## 14. Seuil de confiance
 
 *Question.* 0,25 (POSÉ) ou 0,30 : quel compromis rappel / faux positifs sur les pièges photo ?
 *Agent.* 03.
+
+*Clôture (2026-12-31).* 0,25 gardé : à 0,30 le rappel sur 24–48 px passe de 50,5 à 48,5 % en 416 (PC,
+`notes/2026-12-16-resolution-416-512.md`) ; 0,15 écarté en piste 50.
 
 ## 15. Mode caméra adapté
 
 *Question.* Configurer le MT9M114 pour une sortie proche de l'entrée du détecteur (CLAUDE.md §2) gagne-t-il en
 temps de capture et de prétraitement ?
 *Agent.* 05.
+
+*Clôture (2026-12-31).* Suspendue : l'essai VGA (piste 47) n'a rien fait gagner sur le tour et la scène était noire. Reste le gain de
+mémoire (1,3 Mo de SRAM0). Demande la caméra et une scène éclairée.
 
 ## 16. Images de nuit / infrarouge
 
@@ -209,6 +242,9 @@ nuit). Source : `notes/2026-12-16-classifieur-regenere-et-augmentation-terrain.m
 *Question.* Rappel et espèces sur de vraies prises de vue (écran devant la caméra, figurines, scènes extérieures),
 pas seulement en rejeu J-Link.
 *Agent.* 05.
+
+*Clôture (2026-12-31).* Non fait : aucune précision n'a été mesurée à travers la vraie caméra, toutes viennent d'images de test (PC ou
+rejeu). C'est la première limite à dire au jury.
 
 ## 18. Énergie
 
@@ -264,6 +300,9 @@ valider avec un jeu plus large et une calibration séparée.
 *Référence.* Vote adopté (`-DPIPELINE_VOTE=ON -DVOTE_MIN_MARGIN=8`) : 72,2 % → 75,5 % d'espèces justes (PC).
 *Question.* Suivre les boîtes d'une image à l'autre (IoU) pour voter par animal et non par image ?
 *Agent.* 04.
+
+*Clôture (2026-12-31).* Le vote n'est que dans `cpp/pipeline_runner` (HP seul) ; le firmware à deux cœurs affiche l'espèce de chaque image.
+Le suivi des boîtes n'a pas été commencé.
 
 ## 22. Budget mémoire et protocole bi-cœur chiffrés
 
@@ -322,6 +361,9 @@ augmenter), puis img/s moyen sur la carte ≥ 1 (REQ-006) et si possible ≥ 5.
 *Valeur concours.* Haute : c'est le point faible n° 1 du plan.
 *Agent.* 03.
 
+*Clôture (2026-12-31).* Essayée sous le nom « deux passes » (piste 29) : +1,0 à +2,1 points sur 24–48 px pour un critère de +3.
+Abandonnée.
+
 ## 24. Faux positifs : audit de l'annotation, classe « fond », calibration du domaine
 
 *Précise les pistes 5 et 14.*
@@ -343,6 +385,9 @@ rappel à lire dans la note).
 *Valeur concours.* Haute pour la vidéo : une fausse alarme sur scène vide se voit tout de suite.
 *Agent.* 03 (audit, seuil), 04 (classe fond).
 
+*Clôture (2026-12-31).* La classe « fond » a été entraînée et adoptée (piste 30). L'audit à la main des images « vides » n'a pas été
+fait : les taux de fausses alertes restent des majorants, à présenter comme tels.
+
 ## 25. Nuit / IR : jeu d'essai du détecteur et du classifieur
 
 *Précise la piste 16, qui ne parle que du classifieur.*
@@ -362,6 +407,9 @@ mesure fragile.
 *Valeur concours.* Moyenne à haute : REQ-031 (50 à 100 000 lux) et le terrain réel.
 *Agent.* 04.
 
+*Clôture (2026-12-31).* Point (1) fait en pistes 31 et 32 (PC) ; point (2) fait (`terrain03`, piste 16) ; point (3) impossible sans
+la caméra de nuit.
+
 ## 26. Dossier de démonstration : scénario et tableau avant/après
 
 *Précise la piste 17.*
@@ -378,6 +426,8 @@ affichée, énergie estimée (piste 18).
 *Coût.* Faible à moyen ; dépend du banc (agent 05) et du bi-cœur (22).
 *Valeur concours.* Haute pour la note, nulle sinon : à caler sur le calendrier (livrables 2026-12-31).
 *Agent.* 05.
+*Clôture (2026-12-31).* `docs/video/SCENARIO.md`, mode démo (`notes/2026-12-20-mode-demo.md`) et tableau des versions
+(`docs/HISTORIQUE.md` §3).
 
 ---
 
@@ -657,6 +707,9 @@ Missouri Camera Traps, CDLA-Permissive-1.0 : 201 animaux de nuit, 45 de jour, es
 
 *Suite (2026-12-19).* Le filtre d'images sombres est en piste 32 (détecteur écarté ; imagette +7,0 points de nuit, PC, à confirmer).
 
+*Clôture (2026-12-31).* Mesure faite ; les trois leviers n'ont pas été essayés avant le gel. À dire comme une limite : la nuit est le
+point faible du classifieur.
+
 *Valeur concours.* Moyenne à haute : démonstration de robustesse (REQ-031 est côté lumière) sans coût de cadence.
 
 *Agent / branche.* 04 (classifieur) / 03 (calibration) / 01 (jeu de mesure) ; `exp/nuit-ir`.
@@ -697,7 +750,7 @@ animaux de plus (rejet 16→12/18) et l'étirement 2/18, bien au-delà du −1 p
 > 1 point ; puis coût HE/HP de l'égalisation (ms, carte) : à mesurer.
 *Lien.* Complète la piste 31 (leviers : augmentation niveaux de gris et calibration IR).
 *Verdict.* Détecteur 🔴 ; imagette 🔴 (rejet fond dégradé, banc non élargissable, gain dans l'IC95).
-*Agent / branche.* 04 ; `exp/filtre-sombre` (fusionnée). Suite : augmentation à l'entraînement (piste 31, `exp/augment-nuit` en cours).
+*Agent / branche.* 04 ; `exp/filtre-sombre` (fusionnée). Suite prévue : augmentation à l'entraînement (piste 31, `exp/augment-nuit`), sans résultat dans le dépôt au 2026-12-31.
 
 ## 33. Prétraitement Helium + image RGB 512 en DTCM (audit 2026-12-19, points 1 et 2)
 
@@ -709,7 +762,8 @@ libres, marge restante 110 Ko).
 *Essai.* Fonction Helium dans `cpp/` appelée à la place de celle du SDK ; fragment de lien plaçant le tampon en DTCM.
 *Mesure de décision.* Test hôte exhaustif sur les 256 valeurs ; rejeu 48 identique à l'octet (58/58) ; `preprocess_ms`
 et `loop_ms` par `lire_dual.py`.
-*État.* En cours. *Agent / branche.* 02 ; `exp/helium-pretraitement`. Source : `notes/2026-12-19-audit-chemin-hp.md`.
+*État.* Adoptée en v4 (MESURÉ, cycle 80) : prétraitement 9 → 3 ms, tour 169,6 → 164,1 ms, identique à l'octet. Image RGB en DTCM : aucun
+gain, `DUAL_RGB_DTCM` OFF. *Agent / branche.* 02 ; `exp/helium-pretraitement`. Source : `notes/2026-12-19-audit-chemin-hp.md`.
 
 ## 34. Affichage LCD en Helium (audit, point 3)
 
@@ -743,6 +797,8 @@ vidéo multi-tampons n'est pas établie sur l'E7. Gain [POSÉ] ≈ **1 ms** → 
 moins (sortie 512×288 du capteur, S1, ≈ −28 ms [POSÉ], et audit point 8 : −45 ms seul).
 *Mesure de décision.* Aucune avant S1. *Agent / branche.* 02 / 05 ; `exp/capture-continue`.
 
+*Clôture (2026-12-31).* Close : refusée par le HAL, environ 1 ms à gagner, et la capture est cachée sous le NPU depuis la v6.
+
 ## 37. Vela : poids en SRAM (A3) et Concat des C2f (A6)
 
 *Question.* A3 : copier les poids du détecteur en SRAM supprime-t-il des lectures MRAM de l'U55 ? A6 : peut-on
@@ -766,7 +822,8 @@ loin des 10 % du seuil.
 **35,5 ms (35,1 %)** des 101,24 ms estimés par Vela 5.1.0. Le diagnostic des Rescale (alignement des échelles
 autour des Concat/Add) est en cours chez l'agent 03.
 
-*Verdict.* A3 🔴 ; A6 🔴. Poursuivre : Rescale et PSA (agent 03).
+*Verdict.* A3 🔴 ; A6 🔴. Suite : la passe `Rescale` n'a rien donné sur la carte (piste 44), et alléger le PSA demanderait de réentraîner
+le détecteur, ce que CLAUDE.md §10 exclut.
 *Agent / branche.* 03 ; fusionné dans `orch/03` (commit `69320cf`), note `notes/2026-12-19-vela-placement.md`.
 
 ## 38. Robustesse : reprise après erreur (REQ-035)
@@ -786,6 +843,13 @@ autour des Concat/Add) est en cours chez l'agent 03.
 - **v6.3 (cycle 111, `exp/reprise-he`)** : correctif R2 côté HE (`he_resume.hpp`, `npu_calm.hpp`, `DUAL_HE_NPU_CALM=ON`, repères `he_boot`, `he_boot_ms`, `he_stale`). **10/10 resets du HE seul repris en 0,43 / 0,485 / 0,64 s (min / moy / max)** (`artifacts/res/r2_reset_he_c108.json`) ; rejeu 48 identique ; tour 109,65 ms. **REQ-035 tenue.** HP `0183bb0d…`, HE `4c812b8d…`.
 - **v6.4 (cycle 125, MESURÉ)** : sur erreur, le HP attend 2 s puis se réinitialise (SYSRESETREQ). 5/5 fautes d'inférence injectées : HP repris en 2,24 à 2,28 s, première classification HE 5,35 à 5,42 s après l'injection ; tour 109,65 ms inchangé, rejeu 48 identique. Images `artifacts/firmware/bicoeur-512-fond12-v6.4-defaut-hp-2026-12-20/` (HP `44321f62…` + HE `4c812b8d…`), nouvelle référence de la carte.
 - *État.* ✅ Adoptée (v6.4). Réserve : seule la faute d'inférence a été injectée ; l'erreur caméra n'a pas été provoquée.
+- **Suite (2026-12-31, SIMULÉ, `scripts/dev/simuler_bicoeur.py`)** :
+  - **Caméra muette** : la v6.7 attend sans limite (0 tour, 0 faute), REQ-035 non tenue dans ce cas. `-DDUAL_CAMERA_DELAI_MS=500`
+    donne l'état Défaut (code 8), le reset après 2 s, puis le retour des espèces.
+  - **R1 de l'audit** : reproduit 10 fois sur 10 quand le HP redémarre pendant que le HE classe, 0 sur 10 avec `-DDUAL_HE_RESYNC=ON`.
+    N'arrive pas par l'état Défaut, qui attend 2 s.
+  - Les deux options sont OFF : image v6.7 inchangée à l'octet. À valider sur la carte (protocole :
+    `notes/2026-12-31-cloture-pistes.md` §5).
 
 ---
 
@@ -841,7 +905,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 ## 41. Recadrage des imagettes N sous le NPU N+1 (audit, piste 3)
 
-> **Verdict (cycle 133) : adoptée en v6.6** (`exp/recadrage-sous-npu`, `-DDUAL_CROP_SOUS_NPU=ON` par défaut) : recadrage et `box.publish` de l'image N-1 faits dans le crochet NPU de l'image N. MESURÉ, selftest 5 animaux v6.5 → v6.6 : tour 142,5 → 131,8 ms, `e2e_us` 264,5 → 258,1 ms, HE 84,8 → 84,2 ms, stalls et drops 0 ; scène vide 109,97 → 109,65 ms ; rejeu 48 identique, 0 octet d'écart sur 10 imagettes. Gain réel −10,7 ms pour ≤ 14 ms espérés (le HE démarre plus tard). Réserve : repli non testé par injection.
+> **Verdict (cycle 133) : adoptée en v6.6** (`exp/recadrage-sous-npu`, `-DDUAL_CROP_SOUS_NPU=ON` par défaut) : recadrage et `box.publish` de l'image N-1 faits dans le crochet NPU de l'image N. MESURÉ, selftest 5 animaux v6.5 → v6.6 : tour 142,5 → 131,8 ms, `e2e_us` 264,5 → 258,1 ms, HE 84,8 → 84,2 ms, stalls et drops 0 ; scène vide 109,97 → 109,65 ms ; rejeu 48 identique, 0 octet d'écart sur 10 imagettes. Gain réel −10,7 ms pour ≤ 14 ms espérés (le HE démarre plus tard). Réserve : repli non testé par injection. **Levée le 2026-12-31 (SIMULÉ)** : 19 inférences sans crochet sur 59 tours, 77 espèces justes, aucune fausse ni absente.
 
 *Question.* Le recadrage des imagettes (23,9 ms pour 5 animaux, MESURÉ v2) peut-il passer sous le NPU de l'image suivante ?
 
@@ -857,7 +921,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mécanisme.* Scinder `dual_publish` : file et décision après le décodage ; recadrage + `box.publish` en tête du crochet suivant, avant que le redimensionnement ne réécrive ce tampon (ordre : recadrage, affichage, redimensionnement = 74 ms sur 104).
 
-*État.* Non commencée. *Agent.* 02.
+*État.* Adoptée (v6.6). *Agent.* 02.
 
 ---
 
@@ -879,7 +943,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mécanisme.* FNV-1a gardé pour le rejeu et les essais (`g_dual_drain`, option), ou remplacé par une somme Helium.
 
-*État.* Non commencée. *Agent.* 02.
+*État.* Adoptée (v6.5). *Agent.* 02.
 
 ---
 
@@ -899,7 +963,14 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mécanisme.* Dans le crochet de la piste 2 : lancer la capture juste avant `invoke()` et redimensionner cette trame dans le même crochet (fin au pire à 66 + 33 = 99 ms sur 104).
 
-*État.* Non commencée. *Agent.* 02.
+*Verdict (2026-12-31, SIMULÉ, `scripts/bench/simuler_tour_hp.py`).* **Non adoptée.** Le modèle, calé sur cinq mesures de la carte à 0,2 ms près,
+donne une trame de caméra toutes les 39,8 ms, et non 33,3.
+- L'ordre décrit ici (recadrer, lancer, attendre, redimensionner, afficher) déborde du NPU à chaque tour : 109,7 → 119,4 ms.
+- Lancer la caméra d'abord, puis recadrer et afficher pendant qu'elle travaille, garde 109,7 ms et rajeunit l'image de 136 à 59 ms. Il ne
+  reste que 2 ms de marge au pire cas en scène vide : la période de la caméra est à mesurer avant d'écrire du code.
+- Le gain (77 ms) est petit devant REQ-003 : 230,7 ms MESURÉS pour 1 000 permis.
+
+*État.* Simulée ; à reprendre avec la carte. *Agent.* 02.
 
 ---
 
@@ -915,13 +986,13 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Mesure qui valide (carte).* Export détecteur 512 avec Vela 5.2, flash sur HP, mesure `npu_ms` par `lire_dual.py` ou `probe_npu.py`. Rejeu 48 : 58/58 décisions et espèces identiques.
 
-*État.* Mesure sur la carte en cours. *Agent / branche.* 02 ; `exp/vela52`.
+*État.* Mesurée sur la carte : écartée (fiche suivante). *Agent / branche.* 02 ; `exp/vela52`.
 
 ---
 
 ## 37 bis. Vela 5.2 (PC, lecture code agent 03) — **Écarté**
 
-*Verdict (2026-12-19, MESURÉ).* Sur la carte, le détecteur 512 compilé par Vela 5.2 reste à 104 ms, comme avec 5.1 (`artifacts/mesures/20261219-052744-detecteur-vela52.json`, rejeu 58/58). Le gain « 101 → 71 ms » annoncé venait de l'estimateur de Vela, pas du flux de commandes (mêmes opérateurs, même flux quasi identique, `notes/2026-12-19-prospection-3.md` § 1). Piste écartée ; si migration Vela, aller à 5.3.0 (piste 45).
+*Verdict (2026-12-19, MESURÉ).* Sur la carte, le détecteur 512 compilé par Vela 5.2 reste à 104 ms, comme avec 5.1 (`artifacts/mesures/20261219-052744-detecteur-vela52.json`, rejeu 58/58). Le gain « 101 → 71 ms » annoncé venait de l'estimateur de Vela, pas du flux de commandes (mêmes opérateurs, même flux quasi identique, `notes/2026-12-19-prospection-3.md` § 1). Piste écartée. Vela 5.3.0 ne fait pas mieux (piste 45) : rester en 5.1.0.
 
 ---
 
@@ -965,6 +1036,11 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Source.* `notes/2026-12-19-prospection-3.md` § 1 (Vela 5.2 estimateur), § 52-60 (Vela 5.3), § 4 tableau pistes 4 et 5.
 
+*Verdict (2026-12-31, PC, `scripts/npu/comparer_vela.py`).* **Abandonnée, sans flash.** Vela 5.3.0 estime 71,43 ms au lieu de 101,24, mais
+2 648 de ses 2 689 commandes du NPU sont identiques à celles de la 5.1.0, et le nombre de `Rescale` ne baisse pas (60 → 60). Les
+2 046 commandes de *pooling* sont toutes identiques alors que leur temps estimé est divisé par deux : c'est surtout le modèle de coût
+qui a changé. Même constat en 416 (1 943 sur 1 989 ; 59,36 → 43,12 ms estimés).
+
 ---
 
 ## 46. Étalonnage estimateur Vela 5.1 sur 320/416/512 (prospection 3)
@@ -984,6 +1060,11 @@ autour des Concat/Add) est en cours chez l'agent 03.
 *Agent / branche.* 03 ; –.
 
 *Source.* `notes/2026-12-19-prospection-3.md` § 1 (lignes 38-41), § 4 tableau piste 5.
+
+*Verdict (PC, `notes/2026-12-19-etalonnage-vela.md`).* **Faite.** Carte / Vela 5.1.0 : 1,00 en 320, 0,995 en 416, 1,027 en 512. Le total est
+donc fiable à 3 % près. Le gain par famille d'opérateurs ne l'est pas : la note prévoyait que les −14 ms estimés sur les `Rescale` se
+retrouveraient, la carte a mesuré 0 (piste 44). Règle : aucun gain annoncé d'après Vela seul. Valable pour la 5.1.0 seulement, les 5.2 et
+5.3 sous-estiment d'environ 30 % (piste 45).
 
 ---
 
@@ -1017,7 +1098,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Articulation avec la piste 40 (double tampon).* L'audit montre qu'après le double tampon (piste 2), le gain du capteur réduit **sur le tour devient ~0** (le redimensionnement est déjà caché sous le NPU). Il garde son intérêt mémoire (1,3 Mo de SRAM0, second tampon d'écran) et rend la « trame fraîche » (piste 43) sans risque de marge.
 
-*État.* Simulation PC en cours. *Agent / branche.* 03 ; `exp/capteur-reduit-sim`.
+*État.* Suspendue (verdict ci-dessous). *Agent / branche.* 03 ; `exp/capteur-reduit-sim`.
 
 *Verdict (2026-12-19, SIMULÉ).* La simulation sur PC n'a donné aucun rappel exploitable (`exp/capteur-reduit-sim`). Une fois le double tampon fait (piste 40), son gain sur le tour tombe à environ 0, car il porte sur les mêmes ~33 ms de capture. Il ne garde qu'un intérêt mémoire (1,3 Mo de SRAM0, second tampon d'écran) et rend la « trame fraîche » (piste 43) sans risque de marge.
 
@@ -1051,7 +1132,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Question.* Avec le classifieur `fond12` (rejet à marge −8), abaisser le seuil du détecteur de 0,25 à 0,15 (REQ-010) rapporte-t-il assez d'animaux pour justifier les fausses alertes ?
 
-*Verdict (PC, `notes/2026-12-19-seuil-et-rejet.md`).* **Écartée, on garde 0,25.** Missouri : 433 contre 434/685 animaux (0,15 contre 0,25), 24–48 px 40 contre 41/97, images vides signalées 28 contre 38/329 ; rejeu 48 : chaîne 0,8125 contre 0,8333, aucune espèce juste perdue. 0,15 gagne **1 animal pour 10 fausses alertes de plus**. Réserve : écarts d'une boîte, sur PC seulement (pas de mesure carte).
+*Verdict (PC, `notes/2026-12-19-seuil-et-rejet.md`).* **Écartée, on garde 0,25.** Missouri : 433 contre 434/685 animaux (0,25 contre 0,15), 24–48 px 40 contre 41/97, images vides signalées 28 contre 38/329 ; rejeu 48 : chaîne 0,8125 contre 0,8333, aucune espèce juste perdue. 0,15 gagne **1 animal pour 10 fausses alertes de plus**. Réserve : écarts d'une boîte, sur PC seulement (pas de mesure carte).
 
 *Agent / branche.* 03 ; –. Voir aussi la piste 30 (classe « fond »).
 
@@ -1063,7 +1144,7 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Verdict (PC, cycle 125).* **Suspendue avec le 640** (réservée au 640). Rejeu 48 (flottant / int8) : 512 → 43/43, 416 → 40/43, 640 → 43/39. Rapport médian des scores stride 32 : 0,90 en 512, 1,00 en 416, 0,86 en 640. Source : `notes/2026-12-19-annexe-qualite.md`, section « Grands plans en 512 et 416 ».
 
-*Statut.* **Suspendue avec le 640** (aucun essai de l'écrêtage par nœud). Les variantes d'export MAX/KL/AA/calibration 128 n'ont rien donné (rejeu 48 de 33 à 40/48, contre 43/48 en flottant). Gain espéré [POSÉ] : retrouver le niveau flottant du 640 ; à ne tenter que si le 640 redevient utile (piste 28 suspendue, ≈ +95 ms de NPU). L'int8 n'abîme pas les grands plans en 512 (écart de 1 animal) ; un cas isolé à surveiller : un grand plan de 508 px, logit 4,0 → 0,25 (`annexe-qualite.md`, « Grands plans en 512 et 416 »).
+*Statut.* **Close avec le 640** (aucun essai de l'écrêtage par nœud). Les variantes d'export MAX/KL/AA/calibration 128 n'ont rien donné (rejeu 48 de 33 à 40/48, contre 43/48 en flottant). Gain espéré [POSÉ] : retrouver le niveau flottant du 640 ; à ne tenter que si le 640 redevient utile (piste 28 suspendue, ≈ +95 ms de NPU). L'int8 n'abîme pas les grands plans en 512 (écart de 1 animal) ; un cas isolé à surveiller : un grand plan de 508 px, logit 4,0 → 0,25 (`annexe-qualite.md`, « Grands plans en 512 et 416 »).
 
 *Mesure de décision.* Rejeu 48 en 640 ≥ 43/48 et rapport des maxima int8/flottant > 0,9 sur la tête stride 32 (PC).
 
@@ -1096,5 +1177,5 @@ autour des Concat/Add) est en cours chez l'agent 03.
 
 *Question.* Pourquoi le détecteur passe-t-il de 105 ms (scène vide) à ~121 ms au selftest ?
 *Diagnostic (cycle 135, `notes/2026-12-20-contention-npu-v66.md`).* L'arène du HE est dans la même SRAM1 que celle du détecteur : les deux NPU se disputent la mémoire. Ce n'était pas le travail du M55-HP sous le NPU. Porte mesurée : détecteur 121,5 ms avec le HE en marche, 105 ms HE arrêté.
-*Résultat (MESURÉ, cycle 136).* Selftest 5 animaux v6.6 → v6.7 : tour 131,03 → 118,05 ms, détecteur 121,47 → 108,5 ms, HE 84,2 ms inchangé, `e2e_us` 257,3 → 230,7 ms ; scène vide 109,65 ms inchangée ; rejeu 48 identique. v6.7 = nouvelle référence de la carte (fusion en cours). *Agent.* 02.
+*Résultat (MESURÉ, cycle 136).* Selftest 5 animaux v6.6 → v6.7 : tour 131,03 → 118,05 ms, détecteur 121,47 → 108,5 ms, HE 84,2 ms inchangé, `e2e_us` 257,3 → 230,7 ms ; scène vide 109,65 ms inchangée ; rejeu 48 identique. v6.7 = nouvelle référence de la carte. *Agent.* 02.
 

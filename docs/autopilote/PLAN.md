@@ -92,6 +92,10 @@ SETOOLS avec la carte.
 - [x] **v6.7 arène du HE en SRAM0 (2026-12-20, MESURÉ, cycle 136, piste 52)** : le ralentissement du NPU au selftest venait de l'arène du HE, dans la même SRAM1 que celle du détecteur (`notes/2026-12-20-contention-npu-v66.md` ; détecteur 121,5 ms HE en marche, 105 ms HE arrêté), pas du travail du HP. `-DDUAL_HE_ARENA_SRAM0=ON` (arène HE en SRAM0 à 0x023B8400) : selftest 5 animaux v6.6 → v6.7 tour 131,03 → 118,05 ms, détecteur 121,47 → 108,5 ms, HE 84,2 ms inchangé, `e2e_us` 257,3 → 230,7 ms ; scène vide 109,65 ms inchangée ; rejeu 48 identique. **v6.7 = référence de la carte** (fusion en cours). Piste 34 déclassée : le travail HP sous le NPU (69 ms) ne déborde pas en 512 ; le « ≤ ~12 ms » du cycle 134 était faux.
 - [x] **Détecteur 118 ms au selftest contre 105 ms à vide : expliqué** (`notes/2026-12-20-detecteur-selftest-118ms.md`). `npu_ms` englobe ce que fait le M55 du HP sous le NPU. Selftest 512 : travail en séquence 106,85 ms ; affichage seul sous le NPU (v5) 110,56 ms ; capture et affichage sous le NPU (v6.3) 117,25 ms. Hypothèse [POSÉ] : contention mémoire avec le NPU du HE qui classe en même temps. Le gain du double tampon reste net (selftest v6.3 : tour 153,97 ms, `e2e_us` 278 ms, 302 au plus).
 
+- [x] **Clôture des pistes ouvertes, sans la carte (2026-12-31, SIMULÉ / PC, `notes/2026-12-31-cloture-pistes.md`)** : les deux images dans
+      Renode (`scripts/dev/simuler_bicoeur.py`) ; R1 et caméra muette reproduits et corrigés par deux options OFF ; repli de la piste 41 testé ;
+      trame fraîche (43) simulée, non adoptée ; Vela 5.3 (45) abandonnée. Reste : valider les deux options sur la carte.
+
 ### J2 — Petits animaux (agent 03)
 
 - [ ] Référence 416 refaite sur les animaux de 24 à 48 px (pièges photo).

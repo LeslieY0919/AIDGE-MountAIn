@@ -398,6 +398,12 @@ archivées : `artifacts/firmware/` (un dossier par image, avec `LISEZMOI.md`).
     `rejeu_v66.json` hors temps (`artifacts/res/rejeu_v67.json`). Réserves : seulement 29 Kio de marge d'arène (264 592 o occupés
     contre 293 888 o réservés), à revoir pour tout nouveau classifieur ; un `h` + `exit` dans le J-Link Commander ne tient pas le
     HE arrêté (il relance le cœur) : utiliser `scripts/board/jlink/he_halt_tient.jlink`. Nouvelle référence de la carte ; la v6.6 reste archivée.
+  - **Les deux images sans carte (SIMULÉ, 2026-12-31)** : `scripts/dev/simuler_bicoeur.py` compile les vraies sources des deux cœurs avec un SDK
+    simulé (`cpp/pipeline_dual/sdk_simule/LISEZMOI.md`) et les fait tourner ensemble dans Renode, avec resets et pannes (80 s, `--long` 5 min).
+    Il juge la logique ; il ne voit ni les caches, ni les temps de la carte. Résultat sur la v6.7 : aucune espèce rendue à la mauvaise image,
+    mais deux défauts, corrigés par deux options **OFF par défaut, jamais essayées sur la carte** : `-DDUAL_HE_RESYNC=ON` (HP redémarré seul
+    pendant que le HE classe, R1) et `-DDUAL_CAMERA_DELAI_MS=500` (caméra muette : sans elle le HP attend sans limite). Sans ces options, les
+    images sont inchangées à l'octet. Protocole pour la carte : `notes/2026-12-31-cloture-pistes.md` §5.
   - **Détecteur 640 sur v6.7 (MESURÉ, cycle 148, branche `exp/640-v67`)** : images (HP 640 `c16e9c93d60fee9e`, HE 640 `5fce89333df6bc07`, selftest HP `579b88a341a7548d` + HE `65a16dc84dffb962` à `0x80370000`) dans `artifacts/firmware/qualite-640-v6.7-2026-12-20/LISEZMOI.md` ; commandes `scripts/board/e3_640.sh`, `scripts/board/e3_640_rejeu.sh`. 512 v6.7 → 640 : scène vide tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux tour 118,05 → 286,6 ms, `e2e_us` 230,7/262,3 → 481,3/500,2 ms ; rejeu 48 rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292 (la carte égale la référence TOSA 640 : la perte vient de l'int8, pas du firmware) ; pas de trame noire, `hp_stalls`/`hp_dropped` 0. Gain seulement sur les petits animaux, sur PC (E1). **Verdict : faisable, mesuré, non adopté ; le 512 reste le défaut.** Journaux : `artifacts/res/e3_v67_vide.json`, `e3_v67_selftest.json`, `rejeu_640_v67.json`.
 
   **Historique (configurations antérieures)**

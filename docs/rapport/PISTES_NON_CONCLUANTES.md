@@ -1,6 +1,6 @@
 # Pistes explorées et non concluantes
 
-Document pour le rapport et la soutenance (cycle 146, 2026-12-20, code gelé). Il recense les pistes abandonnées,
+Document pour le rapport et la soutenance (cycle 146, 2026-12-20, code gelé ; pistes 43, 45 et 46 ajoutées le 2026-12-31). Il recense les pistes abandonnées,
 suspendues, écartées ou déclassées du projet, avec ce qui a été essayé et pourquoi cela n'a pas servi.
 
 **Étiquettes** (inchangées, telles que dans les sources) : MESURÉ = sur la carte, firmware identifié · PC = sur le poste
@@ -47,9 +47,10 @@ dans les sources lues. Les chiffres viennent de `docs/autopilote/PISTES.md`, `do
 | W | Capture en mode continu (piste 36) | rétrogradée | ≈ 1 ms (POSÉ) | – | HAL ne l'accepte pas |
 | X | Rejet « espèce inconnue » (piste 20) | reportée | 17,3 % des inconnus rejetés (PC) | – | non portée sur la carte |
 | Y | `terrain05` (piste 16) | abandonné | 63,2 % de nuit (PC) | – | moins bon que `terrain03` |
+| Z | Trame fraîche (piste 43) | simulée, non adoptée | âge de l'image 136 → 59 ms (SIMULÉ) | marge de 2 ms sous le NPU au pire cas | l'ordre prévu ralentit le tour (109,7 → 119,4 ms, SIMULÉ) ; l'autre ordre demande une mesure sur la carte |
+| AA | Vela 5.3 (piste 45) | abandonnée | estimé −29,8 ms (PC) ; mêmes commandes du NPU à 98 % | – | c'est surtout le modèle de coût de Vela qui a changé |
 
-Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défaut) : 43 (trame fraîche), 45 (Vela 5.3),
-46 (étalonnage Vela), 23 (zoom adaptatif), voir « Non explorées » en fin de document.
+Plus aucune piste n'est ouverte sans verdict au 2026-12-31 ; celles qui demandent la carte ou la caméra sont en fin de document.
 
 ---
 
@@ -301,7 +302,7 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
 5. **Coût.** Non relevé.
 6. **Gain.** 0 ms mesuré.
 7. **Verdict.** Écartée : gain d'estimateur, pas du flux de commandes (mêmes opérateurs, flux quasi identique).
-8. **Non essayé.** Vela 5.3.0 (piste 45) : non commencée ; 5.3 a corrigé 6 régressions de fusion Rescale.
+8. **Suite.** Vela 5.3.0 (piste 45) : comparée le 2026-12-31, même conclusion (fiche AA).
 
 ## Q. Vela A3 (poids en SRAM) et A6 (Concat) (piste 37)
 
@@ -417,10 +418,37 @@ Pistes ouvertes mais jamais explorées (donc non concluantes seulement par défa
 
 ---
 
-## Non explorées (ouvertes, sans résultat)
+## Z. Trame fraîche (piste 43)
 
-- Piste 43 « trame fraîche » (non commencée), 45 « Vela 5.3 » (non commencée), 46 « étalonnage de l'estimateur Vela 5.1 »
-  (non commencée), 23 « zoom adaptatif » (⚪, recoupe J). Elles ne sont ni abandonnées ni concluantes.
+1. **Idée.** Capturer l'image juste avant de lancer le NPU, pour qu'elle soit plus récente (latence, pas cadence).
+2. **Implémentation.** Modèle de la boucle du HP, `scripts/bench/simuler_tour_hp.py`. Pas de firmware.
+3. **Banc.** SIMULÉ, calé sur cinq durées MESURÉES (écart maximal 0,2 ms) avec une seule inconnue, la période de la caméra : 39,8 ms, et
+   non les 33,3 ms programmées.
+4. **Résultats (512, scène vide).** v6.7 : tour 109,7 ms, image vieille de 136 ms quand le NPU démarre. Ordre de la fiche : 119,4 ms et 56 ms.
+   Caméra lancée d'abord, puis recadrage et affichage pendant qu'elle travaille : 109,7 ms et 59 ms.
+5. **Coût.** Marge de 2 ms sous le NPU au pire cas, en scène vide ; elle disparaît si la période de la caméra atteint 41 ms.
+6. **Gain.** −77 ms d'âge d'image, cadence inchangée.
+7. **Verdict.** Non adoptée : code gelé, marge trop juste, gain petit devant REQ-003 (230,7 ms MESURÉS pour 1 000 permis).
+8. **Non essayé.** Mesure de la période VSYNC sur la carte.
+
+## AA. Vela 5.3 (piste 45)
+
+1. **Idée.** Estimation de 71,43 ms contre 101,24 ms pour le détecteur 512.
+2. **Implémentation.** `scripts/npu/comparer_vela.py` : même `.tosa` compilé par les versions 5.1.0, 5.2.0 et 5.3.0.
+3. **Banc.** PC : flux de commandes du NPU comparés commande par commande.
+4. **Résultats.** 512 : 2 648 commandes sur 2 689 identiques à la 5.1.0 ; 416 : 1 943 sur 1 989. `Rescale` : 60 → 60 et 61 → 61. Les 2 046
+   commandes de *pooling* du 512 sont toutes identiques, leur temps estimé est pourtant divisé par deux.
+5. **Coût.** Une demi-journée sur PC, aucun flash.
+6. **Gain.** Aucun attendu sur la carte.
+7. **Verdict.** Abandonnée : c'est surtout le modèle de coût qui a changé, 98 % des commandes du NPU sont les mêmes. Même conclusion que la
+   5.2, mesurée sur la carte (P).
+8. **Non essayé.** Mesure de la 5.3 sur la carte, jugée inutile.
+
+## Ce qui demande encore la carte ou la caméra
+
+- Mode réduit du capteur (15, 47), banc avec de vraies prises de vue (17), mesure préalable à la trame fraîche (43).
+- Deux options de robustesse écrites et testées au simulateur, désactivées par défaut : `DUAL_HE_RESYNC` et `DUAL_CAMERA_DELAI_MS`.
+- Détail et protocole : `notes/2026-12-31-cloture-pistes.md`.
 
 ## Contradictions et lacunes relevées
 
