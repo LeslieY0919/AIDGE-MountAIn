@@ -6,10 +6,34 @@ Challenge AIDGE 2026, défi **MountAIn**. Chaîne de traitement complète :
 image caméra → REDIMENSIONNER → DÉTECTER (MegaDetector v6) → DÉCOUPER → CLASSIFIER → « Chamois »
 ```
 
-Cible finale : le kit **Alif Ensemble E7 AppKit** (deux Cortex-M55, chacun avec
-son NPU Ethos-U55), via la chaîne outil **Eclipse AIDGE**. Ce dépôt porte
-l'étape qui précède le portage : entraîner, exporter, quantifier en int8 et
-valider les deux modèles sur hôte Linux avec `aidge_export_cpp`.
+Elle tourne en entier sur le kit **Alif Ensemble E7 AppKit** (deux Cortex-M55,
+chacun avec son NPU Ethos-U55), avec des modèles exportés par **Eclipse AIDGE**.
+
+## Version finale (v6.7, gelée le 2026-12-20)
+
+| | |
+|---|---|
+| Détecteur, cœur HP | MegaDetector MDv6-YOLOv10-c officiel, non réentraîné, int8, image de 512 × 512 |
+| Classifieur, cœur HE | MobileNetV2-0.5 entraîné par l'équipe : dix espèces des Alpes et une classe « fond », int8, imagette de 128 × 128 |
+| Vitesse sur la carte | 9,06 images/s sur une scène vide ; avec cinq animaux, espèces connues en 231 ms en moyenne, 262 ms au plus |
+| Précision sur PC, modèles int8 | 586 images d'iNaturalist : 88,9 % des animaux retrouvés, 80,7 % retrouvés et bien nommés. 1 006 images de pièges photographiques : 81,3 % retrouvés par le détecteur, 63 % après le rejet des fausses alertes |
+
+Aucune précision n'a encore été mesurée à travers la vraie caméra.
+
+- **Firmware** : [cpp/pipeline_dual/](cpp/pipeline_dual/) pour les deux cœurs,
+  [cpp/dual_mailbox/](cpp/dual_mailbox/) pour leur boîte aux lettres. Compiler,
+  flasher et mesurer : [docs/GUIDE_CARTE.md](docs/GUIDE_CARTE.md). Images livrées
+  et reconstruction à l'identique : [docs/LIVRAISON.md](docs/LIVRAISON.md).
+- **Résultats** : [docs/rapport/](docs/rapport/LISEZMOI.md) (rapport, faits
+  sourcés, essais non concluants) et [docs/HISTORIQUE.md](docs/HISTORIQUE.md).
+- **Sans carte** : `scripts/dev/simuler_bicoeur.py` fait tourner les deux images
+  ensemble dans un simulateur
+  ([mode d'emploi](cpp/pipeline_dual/sdk_simule/LISEZMOI.md)) ;
+  `scripts/dev/verifier.py` lance les contrôles du dépôt.
+
+La suite de ce fichier décrit surtout la chaîne sur hôte, qui a précédé le
+portage : entraîner, exporter, quantifier en int8 et valider les deux modèles
+sous Linux avec `aidge_export_cpp`.
 
 Le contexte complet du défi (exigences, budgets mémoire, décisions
 d'architecture, pièges connus de la chaîne outil) est dans **[CLAUDE.md](CLAUDE.md)**.
@@ -294,13 +318,16 @@ CLAUDE.md ce qui est devenu stable.
 configs/        toute la configuration — seuils, résolutions, hyperparamètres
 src/mountain/   le socle commun, importable : chemins, config, pré-traitement, AIDGE
 scripts/        les points d'entrée exécutables, groupés par étape de la chaîne
-                (detector, classifier, quantize, pipeline, board, npu)
-cpp/            sources C++ : harnais du détecteur, instantané du pipeline, tiers
+                (detector, classifier, quantize, pipeline, board, npu, bench,
+                demo, dev, rapport)
+cpp/            sources C++ : firmware de la carte (pipeline_dual, dual_mailbox…) et ses
+                modules, harnais du détecteur, instantané du pipeline hôte, tiers
 tests/          contrôles de parité entre la référence Python et le C++
 tools/          audits et diagnostics ponctuels, hors chaîne nominale
                 (dont u55/ : estimations Vela pour l'Ethos-U55)
 docker/         image de l'environnement AIDGE → TOSA → Vela
-docs/           architecture, table de migration, guide de la carte
+docs/           architecture, table de migration, guide de la carte, livraison,
+                historique, rapport, scénario de la vidéo
 notes/          notes d'échange entre membres du groupe
 attic/          itérations historiques conservées pour référence
 ```
@@ -350,7 +377,8 @@ d'ancres, et `alif_yolo_fastest` procède exactement ainsi.
 
 ## Écarts connus avec le modèle MBSE
 
-À trancher avant le portage sur carte, documentés dans `configs/classifier.yaml` :
+Ils ne concernent que la chaîne sur hôte (`configs/classifier.yaml`). Sur la carte,
+la version finale emploie un MobileNetV2-0.5 et un détecteur en 512 × 512 :
 
 - le classifieur est un **ResNet-34 à 128×128**, là où la décision d'équipe
   retenait **MobileNetV2 à 96×96**. ResNet-18 avait été écarté pour ses ~11 Mo
@@ -361,7 +389,7 @@ d'ancres, et `alif_yolo_fastest` procède exactement ainsi.
   visée pour le domaine HP.
 
 Les deux écarts sont sans conséquence pour la validation sur hôte Linux, et
-bloquants pour l'embarqué. Mesurer avant de décider (cf. CLAUDE.md §10).
+bloquants pour l'embarqué : d'où les modèles propres à la carte.
 
 ## Dépannage
 

@@ -22,8 +22,7 @@ HTML (mêmes styles que le PDF).
 ## Contenu
 
 - `rapport.html` : pages `<section class="page">` de 210 × 297 mm ; en-têtes et pieds en CSS, numéros par compteur.
-  16 pages : plan complet (message clé par page) ; pages rédigées (classe `redige`) : synthèse, architecture bi-cœur
-  (2 pages), performances. Les autres portent « À RÉDIGER ».
+  19 pages, une couverture et 18 pages rédigées (classe `redige`), avec un message clé par page.
 - `style.css` : charte (palette montagne, HP bleu / HE vert / zone partagée orange, étiquettes MESURÉ / PC / POSÉ).
 - `figures/` : SVG générés (schémas d'architecture, figures matplotlib). Ne pas éditer à la main.
 - `scripts/rapport/figures_style.py` : thème matplotlib et palette communs ; `schemas.py` : trois schémas SVG d'après
