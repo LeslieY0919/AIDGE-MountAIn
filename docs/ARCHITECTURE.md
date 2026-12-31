@@ -179,19 +179,22 @@ SDK, flash) est décrite dans [GUIDE_CARTE.md](GUIDE_CARTE.md).
 ```
 cpp/detector_standalone/  main.cpp — VRAIE source, à éditer
 cpp/wildlife_pipeline/    instantané de référence d'une sortie générée
-cpp/third_party/stb/      stb_image.h (décodage JPEG, en-tête unique)
+cpp/third_party/stb/      stb_image.h (décodage JPEG sur l'hôte, en-tête unique)
+cpp/third_party/tjpgd/    TJpgDec (décodage JPEG sur la carte, mode démo)
 cpp/extended_sram/        module pour la carte : SRAM6 à SRAM9 (alimentation, MPU, script de link)
 cpp/sram_probe/           firmware de test de ce module, construit avec le SDK du porteur
 cpp/yolov10_decode/       décodeur YOLOv10 du M55 (C++ pur) et son build hôte
 cpp/crop/                 recadrage de l'imagette sur le M55 (C++ pur) et son build hôte
 cpp/vote/                 vote de l'espèce sur plusieurs images (C++ pur) et son build hôte
 cpp/detector_runner/      firmware du détecteur : caméra, NPU, décodeur, boîtes sur le LCD
-cpp/pipeline_runner/      firmware de la chaîne : détecteur, décodeur, recadrage, classifieur, espèces sur le LCD
+cpp/pipeline_runner/      firmware de la chaîne sur un seul cœur : détecteur, décodeur, recadrage, classifieur, espèces sur le LCD
+cpp/pipeline_dual/        firmware final (v6.7), deux images : détecteur sur le HP, classifieur sur le HE
+cpp/dual_mailbox/         boîte aux lettres HP/HE en mémoire partagée, reprise après un reset, et ses tests hôtes
 cpp/keep_debug/           garde le domaine de débogage sous tension, pour la J-Link
 cpp/classifier_runner/    firmware du classifieur : l'exemple du SDK, mesures lisibles par la J-Link
 ```
 
-Les neuf derniers dossiers visent la carte, par le SDK du porteur
+Les onze derniers dossiers visent la carte, par le SDK du porteur
 (`alif_add_runner()`), et non le build hôte. `extended_sram/` rend
 utilisables les 5,25 Mio de SRAM que le SDK laisse hors tension et hors de la
 MPU, sans modifier le SDK ; `sram_probe/` le vérifie et mesure les débits. Mode

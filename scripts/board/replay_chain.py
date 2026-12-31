@@ -22,7 +22,7 @@ référence est le fichier écrit par ce script.
 
 Ce que la J-Link écrit : la SRAM du tampon d'image (``loadbin … noreset``), et un point d'arrêt matériel
 (``SetBP … H``), retiré à la fin. Rien n'est écrit en MRAM : le script refuse une adresse hors de la SRAM.
-Demande ``JLinkExe`` et ``arm-none-eabi-nm`` dans le PATH (``source scripts/board/env.sh``), et un firmware qui
+Demande J-Link Commander (``JLink.exe`` sous Windows, ``JLinkExe`` ailleurs) et ``arm-none-eabi-nm`` dans le PATH (``source scripts/board/env.sh``), et un firmware qui
 garde le domaine de débogage sous tension (PIPELINE_KEEP_DEBUG).
 
     python scripts/board/replay_chain.py --build build/pipeline_runner_hp --dataset data/datasets/inat/faune \\
@@ -33,7 +33,6 @@ garde le domaine de débogage sous tension (PIPELINE_KEEP_DEBUG).
 import argparse
 import json
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -42,7 +41,7 @@ import numpy as np
 
 from selftest_chain import decoder_resultat, disposition, symboles
 
-from mountain import chain
+from mountain import carte, chain
 from mountain.preprocess import board_box, board_view
 
 MRAM = 0x80000000   # début de la MRAM : aucune écriture au-delà
@@ -54,8 +53,7 @@ def session(device, commandes):
     with tempfile.NamedTemporaryFile("w", suffix=".jlink", delete=False) as f:
         f.write("\n".join(commandes) + "\nexit\n")
     try:
-        sortie = subprocess.run(["JLinkExe", "-NoGui", "1", "-device", device, "-if", "SWD", "-speed", "4000",
-                                 "-autoconnect", "1", "-CommandFile", f.name], capture_output=True, text=True).stdout
+        sortie = carte.jlink(device, Path(f.name), quoi="rejeu d'images (replay_chain.py)").stdout
     finally:
         Path(f.name).unlink()
     blocs = re.split(r"^J-Link>", sortie, flags=re.MULTILINE)[1:]
@@ -67,7 +65,7 @@ def registres(texte):
     return {nom: int(valeur, 16) for nom, valeur in re.findall(r"\b(PC|R\d+)\s*=\s*([0-9A-Fa-f]{8})", texte)}
 
 
-def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier):
+def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier, drain=None, tampons=None):
     """Une session J-Link : écrit chaque vue dans le tampon de la caméra et relit le résultat de la chaîne.
 
     Renvoie les octets de ``g_chain`` pour chaque vue. Le point d'arrêt est retiré et le cœur relancé à la fin,
@@ -85,29 +83,36 @@ def rejouer(device, arret, adresse_resultat, taille_resultat, vues, dossier):
         sys.exit(f"run_chain appelé avec un résultat en 0x{resultat:08X}, g_chain attendu en "
                  f"0x{adresse_resultat:08X}")
     octets = vues[0].nbytes
-    if tampon >= MRAM or tampon + octets > MRAM:
-        sys.exit(f"tampon d'image en 0x{tampon:08X} : hors de la SRAM, rien n'est écrit")
+    cibles = sorted(tampons) if tampons else [tampon]   # double tampon : l'image est écrite dans les deux
+    if tampon not in cibles:
+        sys.exit(f"R0 = 0x{tampon:08X} n'est aucun des tampons attendus {[hex(c) for c in cibles]}")
+    if any(c >= MRAM or c + octets > MRAM for c in cibles):
+        sys.exit(f"tampon d'image hors de la SRAM ({[hex(c) for c in cibles]}), rien n'est écrit")
     print(f"point d'arrêt en 0x{arret:08X}, tampon d'image en 0x{tampon:08X} ({octets} octets)", flush=True)
 
     commandes = ["connect", "h", f"SetBP 0x{arret:08X} H", "g", "WaitHalt 5000", "regs"]
+    if drain is not None:   # bi-cœur pipeliné : le HP rend g_chain complet (réponses du HE lues) avant chaque arrêt
+        commandes += [f"w4 0x{drain:08X} 1"]
     for i, vue in enumerate(vues):
         (dossier / f"vue_{i}.bin").write_bytes(vue.tobytes())
         # noreset : sans cette option, loadbin réinitialise le cœur avant d'écrire
-        commandes += [f"loadbin {dossier}/vue_{i}.bin, 0x{tampon:08X} noreset"]
-        if i == 0:   # relecture de la première image écrite : l'écriture en SRAM passe bien
-            commandes += [f"savebin {dossier}/relu.bin, 0x{tampon:08X}, 0x{octets:X}"]
+        commandes += [f"loadbin {dossier}/vue_{i}.bin, 0x{c:08X} noreset" for c in cibles]
+        if i == 0:   # relecture de la première image écrite, dans chaque tampon
+            commandes += [f"savebin {dossier}/relu_{k}.bin, 0x{c:08X}, 0x{octets:X}" for k, c in enumerate(cibles)]
         commandes += ["g", "WaitHalt 5000", "regs", f"savebin {dossier}/resultat_{i}.bin, 0x{adresse_resultat:08X}, "
                                                     f"0x{taille_resultat:X}"]
     commandes += ["ClrBP 1", "g"]
     blocs, brut = session(device, commandes)
     # Chaque arrêt doit être celui de la boucle caméra : même point d'arrêt, même résultat, même tampon
-    attendu = {"PC": arret, "R0": tampon, "R2": adresse_resultat}
     arrets = [registres(texte) for commande, texte in blocs if commande == "regs"]
-    bons = sum(all(lu.get(nom) == valeur for nom, valeur in attendu.items()) for lu in arrets)
-    if len(arrets) != len(vues) + 1 or bons != len(arrets):
-        sys.exit(f"{bons} arrêts dans la boucle caméra sur {len(vues) + 1} attendus : session interrompue\n"
-                 + brut[-1500:])
-    if (dossier / "relu.bin").read_bytes() != vues[0].tobytes():
+    bons = sum(lu.get("PC") == arret and lu.get("R2") == adresse_resultat and lu.get("R0") in cibles
+               for lu in arrets)
+    # double tampon : R0 change à chaque image (invariant I3)
+    alterne = len(cibles) == 1 or all(a.get("R0") != b.get("R0") for a, b in zip(arrets, arrets[1:]))
+    if len(arrets) != len(vues) + 1 or bons != len(arrets) or not alterne:
+        sys.exit(f"{bons} arrêts dans la boucle caméra sur {len(vues) + 1} attendus"
+                 f"{'' if alterne else ', R0 n alterne pas'} : session interrompue\n" + brut[-1500:])
+    if any((dossier / f"relu_{k}.bin").read_bytes() != vues[0].tobytes() for k in range(len(cibles))):
         sys.exit("l'image relue dans le tampon n'est pas celle qui a été écrite")
     return [(dossier / f"resultat_{i}.bin").read_bytes() for i in range(len(vues))]
 
@@ -172,6 +177,8 @@ def main():
     ap.add_argument("--dataset", type=Path, required=True, help="jeu de build_dataset_inat.py, avec frames_test.jsonl")
     ap.add_argument("--detector", type=Path, required=True, help="dossier d'export du détecteur (model_io.json)")
     ap.add_argument("--classifier", type=Path, required=True, help="dossier d'export du classifieur")
+    ap.add_argument("--axf", help="nom du .axf dans --build (défaut : pipeline_runner.axf ; bi-cœur : pipeline_dual_hp.axf)",
+                    default="pipeline_runner.axf")
     ap.add_argument("--frames", type=Path, help="fichier des images à rejouer (défaut : <dataset>/frames_test.jsonl)")
     ap.add_argument("--reference", type=Path,
                     help="résultat de sdk_eval_chain.py (ou de eval_camera_traps.py) pour les mêmes exports")
@@ -186,10 +193,10 @@ def main():
     taille = det_io["input"]["shape_nchw"][2]
     classes, especes = det_io["params"]["classes"], cls_io["params"]["classes"]
 
-    table = symboles(args.build / "pipeline_runner.axf")
+    table = symboles(args.build / args.axf)
     entrees = [adresse for nom, (adresse, _) in table.items() if "run_chain" in nom]
     if len(entrees) != 1 or "g_chain" not in table:
-        sys.exit("run_chain ou g_chain introuvable dans pipeline_runner.axf")
+        sys.exit("run_chain ou g_chain introuvable dans " + args.axf)
     arret = entrees[0] & ~1   # sans le bit Thumb
     adresse_resultat, taille_resultat = table["g_chain"]
     nb, logits = disposition(taille_resultat - 28)
@@ -224,7 +231,9 @@ def main():
     for debut in range(0, len(vues), args.batch):
         with tempfile.TemporaryDirectory() as tmp:
             lus = rejouer(args.device, arret, adresse_resultat, taille_resultat, vues[debut:debut + args.batch],
-                          Path(tmp))
+                          Path(tmp), drain=table["g_dual_drain"][0] if "g_dual_drain" in table else None,
+                          tampons=[table["rgb_image"][0] + 0xB0, table["g_dual_rgb_b"][0]]
+                          if "g_dual_rgb_b" in table and "rgb_image" in table else None)
         for ligne, octets in zip(lignes[debut:], lus):
             carte = decoder_resultat(octets, 0, nb, logits)
             if carte["detections"] < 0:
@@ -274,4 +283,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with carte.verrou("rejeu d'images (replay_chain.py)"):
+        main()

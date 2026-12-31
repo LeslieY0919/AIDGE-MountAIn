@@ -45,6 +45,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision.transforms import v2
 
 from mountain import config, paths
+from mountain.augment_terrain import degrader_terrain
 from mountain.mobilenetv2 import Classifieur, Professeur, exporter_onnx
 from mountain.preprocess import classifier_crop_input, square_crop_box
 
@@ -63,7 +64,8 @@ def lire_sources(dossier, especes, score_min):
 class Imagettes(Dataset):
     """Imagettes d'un ensemble. Avec ``taille_haute``, l'entraînement rend aussi la vue du professeur."""
 
-    def __init__(self, lignes, taille, marge, entrainement, taille_haute=0):
+    def __init__(self, lignes, taille, marge, entrainement, taille_haute=0, terrain=0.0):
+        self.terrain = terrain  # probabilité de l'augmentation « piège photo » (0 : aucune)
         self.lignes, self.taille, self.marge, self.entrainement = lignes, taille, marge, entrainement
         self.taille_haute = taille_haute
         self.couleur = v2.Compose([
@@ -103,8 +105,12 @@ class Imagettes(Dataset):
         x = F.interpolate(x, size=(self.taille, self.taille), mode="bilinear", antialias=random.random() < 0.5)[0]
         if haute is not None:
             x = self.effacement(x.clamp(0.0, 1.0)).clamp(0.0, 1.0)
+            if self.terrain and random.random() < self.terrain:
+                x = degrader_terrain(x)
             return torch.round(x * 127.0) / 127.0, haute, classe
         x = self.effacement(self.couleur(x.clamp(0.0, 1.0))).clamp(0.0, 1.0)
+        if self.terrain and random.random() < self.terrain:
+            x = degrader_terrain(x)
         return torch.round(x * 127.0) / 127.0, classe
 
 
@@ -156,11 +162,17 @@ def main():
     ap.add_argument("--ema", type=float, default=0.0,
                     help="décroissance de la moyenne glissante des poids (0 : aucune)")
     ap.add_argument("--mixup", type=float, default=0.0, help="paramètre de la loi bêta du mélange d'images (0 : aucun)")
+    ap.add_argument("--terrain", type=float, default=0.0,
+                    help="probabilité de dégrader l'imagette de l'élève (gris/IR, flou, bruit, faible contraste ; 0 : aucune)")
     ap.add_argument("--professeur", metavar="ARCH",
                     help="entraîne un professeur de cette architecture timm, au lieu du modèle de la carte")
     ap.add_argument("--distiller", metavar="NOM", help="nom d'un professeur déjà entraîné, à distiller dans l'élève")
     ap.add_argument("--kd-alpha", type=float, default=0.7, help="poids de la perte de distillation")
     ap.add_argument("--kd-temperature", type=float, default=2.0)
+    ap.add_argument("--fond", type=Path, metavar="DOSSIER",
+                    help="dossier de négatifs (manifeste.json de recolter_fond2.py) : ajoute une dernière classe « fond »")
+    ap.add_argument("--fond-rep", type=int, default=4,
+                    help="répétitions, à l'entraînement, des négatifs du détecteur (missouri_detecteur), rares (défaut 4)")
     args = ap.parse_args()
     if args.professeur and (args.distiller or args.arch):
         ap.error("--professeur entraîne un professeur : sans --distiller ni --arch")
@@ -172,7 +184,7 @@ def main():
     taille = args.size or cfg["input_size"]
     epoques = args.epochs or reglages["epochs"]
     architecture = args.professeur or args.arch or cfg["model"]["architecture"]
-    options = "".join(suffixe for actif, suffixe in ((args.ema, "_ema"), (args.mixup, "_mix"), (args.distiller, "_kd"))
+    options = "".join(suffixe for actif, suffixe in ((args.ema, "_ema"), (args.mixup, "_mix"), (args.terrain, "_nuit"), (args.distiller, "_kd"))
                       if actif)
     nom = args.name or (f"{liste}_prof_{architecture}_{taille}{options}_g{args.seed}" if args.professeur
                         else f"{liste}_{architecture}_{taille}{options}_g{args.seed}")
@@ -188,14 +200,22 @@ def main():
     torch.backends.cudnn.benchmark = True
 
     ensembles = lire_sources(paths.INAT_DATASETS / cfg["dataset"]["name"], especes, args.score_min)
+    nb_especes = len(especes)
+    especes_prof = list(especes)
+    if args.fond:
+        # Classe « fond » : imagettes déjà recadrées en 128 ; boîte = image entière ; l'ensemble vient du manifeste
+        especes.append("fond")
+        for x in json.loads((args.fond / "manifeste.json").read_text(encoding="utf-8"))["imagettes"]:
+            ligne = (args.fond / x["fichier"], (0.0, 0.0, 128.0, 128.0), nb_especes)
+            ensembles[x["ensemble"]] += [ligne] * (args.fond_rep if x["ensemble"] == "train" and x["source"] in ("missouri_detecteur", "wsu_detecteur") else 1)
     effectifs = {k: np.bincount([c for _, _, c in v], minlength=len(especes)).tolist() for k, v in ensembles.items()}
     print(f"{nom} : entrée {taille}, classes {especes}, effectifs {effectifs}", flush=True)
 
-    professeur, taille_haute = charger_professeur(args.distiller, especes, device) if args.distiller else (None, 0)
+    professeur, taille_haute = charger_professeur(args.distiller, especes_prof, device) if args.distiller else (None, 0)
 
     def charge(ensemble, entrainement):
         return DataLoader(Imagettes(ensembles[ensemble], taille, cfg["crop_margin"], entrainement,
-                                    taille_haute if entrainement else 0),
+                                    taille_haute if entrainement else 0, args.terrain if entrainement else 0.0),
                           batch_size=reglages["batch_size"], shuffle=entrainement, drop_last=entrainement,
                           num_workers=reglages["num_workers"], pin_memory=True, persistent_workers=True)
 
@@ -213,6 +233,7 @@ def main():
 
         moyenne_glissante = AveragedModel(modele, multi_avg_fn=get_ema_multi_avg_fn(args.ema), use_buffers=True)
     # Poids par classe : les espèces n'ont pas le même nombre d'images
+    # (avec « fond » : poids équilibré comme les espèces, calculé sur les effectifs après répétition des négatifs du détecteur)
     poids = torch.tensor(sum(effectifs["train"]) / (len(especes) * np.maximum(effectifs["train"], 1)),
                          dtype=torch.float32, device=device)
     perte = nn.CrossEntropyLoss(weight=poids, label_smoothing=reglages["label_smoothing"])
@@ -249,9 +270,16 @@ def main():
                     with torch.no_grad():
                         cible = professeur(haute.to(memory_format=torch.channels_last)).flatten(1).float()
                     t = args.kd_temperature
-                    distillation = F.kl_div(F.log_softmax(sortie_eleve.float() / t, dim=1), F.softmax(cible / t, dim=1),
-                                            reduction="batchmean") * t * t
-                    valeur = (1.0 - args.kd_alpha) * valeur + args.kd_alpha * distillation
+                    # Le professeur ne connaît que les espèces : distillation sur leurs logits, sans les échantillons
+                    # « fond » (ni les mélanges qui en contiennent), qui n'ont que la perte d'étiquette
+                    kl = F.kl_div(F.log_softmax(sortie_eleve.float()[:, :nb_especes] / t, dim=1), F.softmax(cible / t, dim=1),
+                                  reduction="none").sum(1) * t * t
+                    masque = (y < nb_especes).float()
+                    if autre is not None:
+                        masque = masque * (autre < nb_especes).float()
+                    distillation = (kl * masque).sum() / masque.sum().clamp(min=1.0)
+                    alpha = args.kd_alpha * masque.mean()
+                    valeur = (1.0 - alpha) * valeur + alpha * distillation
             valeur.backward()
             optimiseur.step()
             planification.step()
@@ -289,7 +317,7 @@ def main():
     mesures = {
         "nom": nom, "jeu": cfg["dataset"]["name"], "liste": liste, "architecture": architecture, "taille": taille,
         "graine": args.seed, "epoques": epoques, "score_min": args.score_min, "effectifs": effectifs,
-        "professeur": bool(args.professeur), "lr": args.lr or reglages["lr"], "ema": args.ema, "mixup": args.mixup,
+        "professeur": bool(args.professeur), "lr": args.lr or reglages["lr"], "ema": args.ema, "mixup": args.mixup, "terrain": args.terrain,
         "distillation": ({"professeur": args.distiller, "alpha": args.kd_alpha, "temperature": args.kd_temperature}
                          if args.distiller else None),
         "validation": {k: round(v, 4) if isinstance(v, float) else v for k, v in meilleur.items()},

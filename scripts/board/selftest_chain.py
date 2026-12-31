@@ -17,7 +17,7 @@ Quatre contrôles, étape par étape :
 Les contrôles 2 et 3 ne dépendent pas de l'accord du NPU avec la référence : ils valident le C++ compilé pour
 le M55. S'y ajoutent les temps de l'essai et, avec ``--samples``, ceux de la boucle caméra.
 
-Lecture seule : la J-Link lit la SRAM, rien n'est écrit sur la carte. Demande ``JLinkExe`` et
+Lecture seule : la J-Link lit la SRAM, rien n'est écrit sur la carte. Demande J-Link Commander (``JLink.exe`` sous Windows, ``JLinkExe`` ailleurs) et
 ``arm-none-eabi-nm`` dans le PATH (``source scripts/board/env.sh``), et que le firmware garde le domaine de
 débogage sous tension (option PIPELINE_KEEP_DEBUG, activée par défaut).
 
@@ -35,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mountain import chain
+from mountain import carte, chain
 from mountain.crop import resize_bilinear, square_rect
 from mountain.yolov10_decode import STRIDES
 
@@ -79,8 +79,7 @@ def lire(device, zones, repetitions=1, pause_ms=0):
         commandes.append("exit")
         script = Path(tmp) / "lecture.jlink"
         script.write_text("\n".join(commandes) + "\n")
-        resultat = subprocess.run(["JLinkExe", "-NoGui", "1", "-device", device, "-if", "SWD", "-speed", "4000",
-                                   "-autoconnect", "1", "-CommandFile", str(script)], capture_output=True, text=True)
+        resultat = carte.jlink(device, script, quoi="lecture J-Link (selftest_chain.py)")
         lectures = []
         for r in range(repetitions):
             fichiers = {nom: Path(tmp) / f"{nom}_{r}.bin" for nom, _, _ in zones}
@@ -256,4 +255,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with carte.verrou("essai au démarrage (selftest_chain.py)"):
+        main()

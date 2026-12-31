@@ -33,11 +33,18 @@ python tests/check_cpp_detector_int8.py
 
 | `check_crop_cpp.py` | recadrage de l'imagette du M55 (`cpp/crop/`) ≡ référence Python `mountain.crop`, octet pour octet, sur des images et des boîtes tirées au hasard | CMake et un compilateur C++ |
 | `check_vote_cpp.py` | vote sur plusieurs images (`cpp/vote/`) ≡ `mountain.vote`, à l'octet | CMake, compilateur C++ |
+| `check_mailbox_cpp.py` | boîte aux lettres HP ↔ HE (`cpp/dual_mailbox/`) : ordre, délais, reprise du HE, redémarrage du HP seul (R1) | CMake, compilateur C++ |
+| `check_double_tampon_cpp.py` | double tampon RGB du HP (`cpp/pipeline_dual/double_tampon.cpp`) : alternance, captures ratées, caméra muette | CMake, compilateur C++ |
 
-Les trois derniers contrôles sont indépendants des autres et de `make check` : ils
-visent le firmware de la carte et se lancent par `make check-decoder`,
-`make check-crop` et `make check-vote`. Chacun compile lui-même son module pour
-l'hôte.
+Les contrôles du décodeur, du recadrage et du vote sont indépendants des autres et
+de `make check` : ils visent le firmware de la carte et se lancent par
+`make check-decoder`, `make check-crop` et `make check-vote`. Avec les deux
+derniers, qui se lancent directement par Python, ils font partie de
+`scripts/dev/verifier.py`. Chacun compile lui-même son module pour l'hôte.
+
+Les deux images du bi-cœur se testent aussi **ensemble** dans un simulateur, avec des
+pannes injectées : `scripts/dev/simuler_bicoeur.py` (demande Renode et
+`arm-none-eabi-gcc`, voir `cpp/pipeline_dual/sdk_simule/LISEZMOI.md`).
 
 L'ordre du tableau est l'ordre utile : un échec en bas se diagnostique en
 remontant. Si `check_cpp_detector_int8.py` échoue mais que

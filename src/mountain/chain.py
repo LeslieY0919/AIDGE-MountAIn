@@ -196,13 +196,15 @@ def bilans(lignes: list[dict], especes: list[str]) -> dict:
             "animaux_detectes_par_image": round(sum(l["animaux"] for l in lignes) / max(1, len(lignes)), 3)}
 
 
-def noter_boites(resultats: list[dict], references: list[list[float]]) -> dict:
+def noter_boites(resultats: list[dict], references: list[list[float]], cotes_ref: list[float] | None = None) -> dict:
     """Note d'une image dont les animaux sont tracés à la main (``references``, liste vide pour une image sans
     animal), contre les détections ``resultats`` (clés ``boite``, ``classe``, ``espece``).
 
     ``retrouvees`` : pour chaque boîte de référence, l'espèce donnée par la détection « animal » qui la recouvre
     le mieux si l'IoU atteint ``IOU_RETROUVE`` (``""`` si elle n'a pas été classée), sinon ``None``.
     ``en_trop`` : détections « animal » qui ne recouvrent aucune référence — les fausses alarmes.
+    ``cotes_ref`` : côté de chaque animal à une taille de référence commune, mesuré sur la boîte entière de l'image
+    d'origine (la vue peut la rogner) ; permet de comparer des entrées de résolutions différentes.
     """
     animaux = [r for r in resultats if r["classe"] == ANIMAL]
     retrouvees = []
@@ -211,18 +213,21 @@ def noter_boites(resultats: list[dict], references: list[list[float]]) -> dict:
         trouve = meilleur is not None and iou(meilleur["boite"], reference) >= IOU_RETROUVE
         retrouvees.append((meilleur.get("espece") or "") if trouve else None)
     en_trop = sum(all(iou(r["boite"], reference) < IOU_RETROUVE for reference in references) for r in animaux)
-    return {"detections": len(resultats), "animaux": len(animaux), "retrouvees": retrouvees, "en_trop": en_trop,
-            "cotes_px": [round(float(min(b[2] - b[0], b[3] - b[1])), 1) for b in references],
-            "resultats": _resultats_arrondis(resultats)}
+    cotes = [float(min(b[2] - b[0], b[3] - b[1])) for b in references]
+    note = {"detections": len(resultats), "animaux": len(animaux), "retrouvees": retrouvees, "en_trop": en_trop,
+            "cotes_px": [round(x, 1) for x in cotes], "resultats": _resultats_arrondis(resultats)}
+    if cotes_ref is not None:
+        note["cotes_ref"] = [round(x, 1) for x in cotes_ref]
+    return note
 
 
-def bilan_boites(lignes: list[dict]) -> dict:
+def bilan_boites(lignes: list[dict], cle_cotes: str = "cotes_px") -> dict:
     """Bilan d'images notées par ``noter_boites`` : rappel par boîte et par taille, fausses alarmes sur les images
-    sans animal (aucune référence) et sur les autres."""
+    sans animal (aucune référence) et sur les autres. ``cle_cotes`` : ``cotes_px`` (vue du modèle) ou ``cotes_ref``."""
     def part(n, total):
         return round(n / total, 4) if total else None
 
-    boites = [(cote, trouvee is not None) for l in lignes for cote, trouvee in zip(l["cotes_px"], l["retrouvees"])]
+    boites = [(cote, trouvee is not None) for l in lignes for cote, trouvee in zip(l[cle_cotes], l["retrouvees"])]
     vides = [l for l in lignes if not l["cotes_px"]]
     pleines = [l for l in lignes if l["cotes_px"]]
     rappel = {}

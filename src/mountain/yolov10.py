@@ -90,17 +90,19 @@ def charger_fusionne(poids: Path) -> nn.Module:
     return det.fuse(verbose=False)
 
 
-def export_onnx(model: nn.Module, size: int, path: Path) -> None:
+def export_onnx(model: nn.Module, size: int | tuple[int, int], path: Path) -> None:
     """ONNX à entrée ``images`` (NCHW dans [0, 1]) et aux six sorties de ``NOMS_SORTIES``.
 
     Le plancher des logits de classe est noté dans les métadonnées de l'ONNX (``cls_logit_floor``) : les scripts
     d'export le lisent là et le transmettent au firmware par model_io.json.
+    ``size`` : côté d'une entrée carrée, ou ``(hauteur, largeur)``, multiples de 32 (entrée 16:9).
     """
     import onnx
     import onnxslim
 
+    hauteur, largeur = (size, size) if isinstance(size, int) else size
     with torch.no_grad():
-        torch.onnx.export(model, torch.zeros(1, 3, size, size), str(path), opset_version=17,
+        torch.onnx.export(model, torch.zeros(1, 3, hauteur, largeur), str(path), opset_version=17,
                           input_names=["images"], output_names=NOMS_SORTIES, dynamo=False)
     onnx_modele = onnxslim.slim(onnx.load(str(path)))
     onnx.helper.set_model_props(onnx_modele, {"cls_logit_floor": str(float(getattr(model, "plancher", 0.0)))})

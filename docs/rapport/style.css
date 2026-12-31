@@ -1,0 +1,75 @@
+/* Charte du rapport AIDGE MountAIn : A4, rigueur d'article, présentation de plaquette. */
+:root { --nuit:#14213d; --roche:#5c6670; --brume:#e8edf1; --neige:#f6f8fa;
+        --hp:#2a6f97; --he:#2d6a4f; --partage:#e07a1f; --alerte:#b23a48; }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin:0; font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif; color:var(--nuit);
+       font-size:10.5pt; line-height:1.45; counter-reset: page; }
+.page { position:relative; width:210mm; height:297mm; padding:24mm 20mm 22mm; overflow:hidden;
+        page-break-after:always; break-after:page; counter-increment: page; background:#fff; }
+.page:last-child { page-break-after:auto; break-after:auto; }
+/* en-tête et pied de page : data-section sur chaque page, numéro par compteur */
+.page:not(.couverture)::before { content:"AIDGE MountAIn · Rapport · " attr(data-section); position:absolute; top:10mm; left:20mm; right:20mm;
+  font-size:8pt; color:var(--roche); border-bottom:.3mm solid var(--brume); padding-bottom:2mm; }
+.page:not(.couverture)::after { content:"CC BY 4.0 · Challenge AIDGE 2026  —  " counter(page); position:absolute; bottom:9mm; left:20mm; right:20mm;
+  font-size:8pt; color:var(--roche); text-align:right; }
+h1 { font-size:26pt; line-height:1.1; margin:0 0 4mm; letter-spacing:-.4pt; }
+h2 { font-size:17pt; margin:0 0 3mm; }
+.surtitre { font-size:9pt; letter-spacing:2pt; text-transform:uppercase; color:var(--hp); font-weight:700; margin-bottom:3mm; }
+.message { font-size:13pt; color:var(--roche); max-width:150mm; margin-bottom:8mm; }
+/* couverture */
+.couverture { padding:0; background:linear-gradient(160deg,#14213d 0%,#1d3557 55%,#2a6f97 100%); color:#fff; }
+.couverture .bloc { position:absolute; left:20mm; right:20mm; top:80mm; }
+.couverture h1 { font-size:40pt; }
+.couverture .sous { font-size:15pt; opacity:.9; max-width:140mm; }
+.couverture .crete { position:absolute; left:0; right:0; bottom:0; height:100mm; }
+.couverture .pied-couv { position:absolute; left:20mm; right:20mm; bottom:14mm; font-size:9pt; opacity:.85; display:flex; justify-content:space-between; }
+.couverture .tag { display:inline-block; border:.3mm solid rgba(255,255,255,.6); border-radius:3mm; padding:1mm 4mm; font-size:9pt; margin-right:3mm; }
+/* chiffres clés */
+.cles { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6mm; margin:6mm 0; }
+.cle { background:var(--neige); border-left:1.6mm solid var(--hp); border-radius:2mm; padding:5mm 6mm; }
+.cle.he { border-left-color:var(--he); } .cle.pt { border-left-color:var(--partage); }
+.cle .val { font-size:27pt; font-weight:800; line-height:1; letter-spacing:-1pt; }
+.cle .val small { font-size:11pt; font-weight:600; color:var(--roche); letter-spacing:0; margin-left:1mm; }
+.cle .lib { margin-top:2mm; font-size:10pt; }
+.cle .src { margin-top:1.5mm; font-size:7.5pt; color:var(--roche); }
+.etq { display:inline-block; font-size:7pt; font-weight:700; letter-spacing:.6pt; color:#fff; border-radius:1mm;
+       padding:.2mm 1.6mm; margin-right:1.5mm; vertical-align:middle; }
+.etq.mesure { background:var(--hp); } .etq.pc { background:var(--he); } .etq.pose { background:var(--alerte); }
+.maquette { position:absolute; top:46mm; right:-22mm; transform:rotate(35deg); background:var(--alerte); color:#fff;
+            font-weight:800; letter-spacing:3pt; padding:1.5mm 24mm; font-size:11pt; opacity:.92; z-index:5; }
+figure { margin:4mm 0; } figure img { width:100%; display:block; }
+figcaption { font-size:8.5pt; color:var(--roche); margin-top:1.5mm; }
+.limite { border-left:1.2mm solid var(--alerte); background:#fbf0f1; padding:3mm 5mm; font-size:9pt; border-radius:1.5mm; }
+
+.cle .lib { min-height:11mm; }
+.cle { padding:4mm 4.5mm; }
+p { margin:0 0 3mm; } ul { margin:0 0 3mm; padding-left:5mm; } li { margin-bottom:1mm; }
+table { border-collapse:collapse; width:100%; font-size:8.8pt; margin:3mm 0; }
+th { text-align:left; background:var(--nuit); color:#fff; padding:1.5mm 2.5mm; font-weight:600; }
+td { padding:1.4mm 2.5mm; border-bottom:.25mm solid var(--brume); vertical-align:top; }
+.deux { display:grid; grid-template-columns:1fr 1fr; gap:6mm; }
+.confirmer { background:#fff6e5; border:.3mm dashed var(--partage); color:#7a4300; padding:1.5mm 3mm; border-radius:1.5mm; font-weight:600; font-size:9pt; }
+.a-rediger { display:inline-block; background:var(--brume); color:var(--roche); font-size:8pt; font-weight:700; letter-spacing:1pt; padding:.8mm 3mm; border-radius:1mm; margin-bottom:5mm; }
+.plan .message { font-size:15pt; color:var(--nuit); border-left:1.5mm solid var(--hp); padding-left:5mm; max-width:none; margin-top:12mm; }
+.plan h3 { font-size:10pt; text-transform:uppercase; letter-spacing:1.4pt; color:var(--hp); margin:8mm 0 2mm; }
+.plan .srcs { font-size:8.5pt; color:var(--roche); margin-top:6mm; }
+.note { font-size:8.5pt; color:var(--roche); }
+.redige h1 { font-size:22pt; } .redige figure { margin:2mm 0; } .redige .message { margin-bottom:5mm; font-size:12pt; }
+/* cycle 63 : chaîne en étapes, cartes problème → correctif */
+.etapes { display:flex; align-items:stretch; gap:2mm; margin:3mm 0 5mm; }
+.etapes .e { flex:1; background:var(--brume); border-radius:2mm; padding:2.5mm 2mm; text-align:center; font-size:9pt; font-weight:600; }
+.etapes .e.hp { background:var(--hp); color:#fff; } .etapes .e.he { background:var(--he); color:#fff; }
+.etapes .f { align-self:center; color:var(--roche); font-weight:700; }
+.trois { display:grid; grid-template-columns:1fr 1fr 1fr; gap:4mm; margin:3mm 0; }
+.carte { background:var(--neige); border-top:1.2mm solid var(--hp); border-radius:2mm; padding:3mm 4mm; font-size:9pt; }
+.carte h3 { margin:0 0 1.5mm; font-size:10.5pt; } .carte p { margin:0 0 1.5mm; }
+.carte code { font-size:8pt; }
+.redige h2 { font-size:13pt; margin-bottom:2mm; }
+/* cycle 64 : tableau des exigences */
+table.req { font-size:8pt; } table.req td, table.req th { padding:1mm 2mm; }
+td.ok { color:var(--he); font-weight:700; } td.part { color:var(--partage); font-weight:700; } td.non { color:var(--alerte); font-weight:700; }
+.redige .limite { margin-top:3mm; }
+td .confirmer { display:inline; padding:0 1.5mm; font-size:7.5pt; }
+li .confirmer { display:inline; white-space:nowrap; padding:0 1.5mm; font-size:8pt; }

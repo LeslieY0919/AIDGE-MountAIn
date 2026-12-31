@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>AIDGE MountAIn — rapport</title>
+<link rel="stylesheet" href="style.css"></head><body>
+
+<!-- 1 · Couverture -->
+<section class="page couverture">
+  <svg class="crete" viewBox="0 0 210 100" preserveAspectRatio="none"><polygon fill="#ffffff" fill-opacity=".07" points="0,100 0,58 30,30 52,52 85,12 120,50 150,28 185,56 210,38 210,100"/><polygon fill="#ffffff" fill-opacity=".12" points="0,100 0,78 40,56 70,74 110,44 150,74 180,60 210,76 210,100"/></svg>
+  <div class="bloc">
+    <div class="surtitre" style="color:#9fd0ea">Challenge AIDGE 2026 · Défi n° 3 · MountAIn</div>
+    <h1>Voir et nommer les animaux des Alpes avec 8 Mo de SRAM</h1>
+    <p class="sous">Détection MegaDetector v6 et classification MobileNetV2 sur Alif Ensemble E7, avec la chaîne Eclipse AIDGE.</p>
+    <p style="margin-top:12mm"><span class="tag">CC BY 4.0</span><span class="tag">Édition de décembre 2026</span><span class="tag">Version de travail</span></p>
+  </div>
+  <div class="pied-couv"><span>Rapport final</span><span>Soutenance : 2027-01-14</span></div>
+</section>
+
+<!-- 2 · Synthèse (rédigée) -->
+<section class="page redige" data-section="Synthèse">
+  <div class="surtitre">En un coup d'œil</div>
+  <h1>Une chaîne complète qui tient sur la carte</h1>
+  <p class="message">Un détecteur de 512 × 512 px sur le cœur HP et un classifieur de dix espèces sur le cœur HE tournent en parallèle sur l'Alif E7, avec une latence de bout en bout sous la seconde.</p>
+  <div class="cles">
+    <div class="cle"><div class="val">9,06<small>img/s</small></div><div class="lib">Cadence en scène vide (v6.3 à v6.7)</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
+    <div class="cle he"><div class="val">262,3<small>ms</small></div><div class="lib">Latence de bout en bout au pire, avec 5 animaux (v6.7)</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
+    <div class="cle pt"><div class="val">+12,4<small>pts</small></div><div class="lib">Rappel sur les animaux de 24 à 48 px (512 contre 416)</div>
+      <div class="src"><span class="etq pc">PC</span>sous-jeu de 150 images · FAITS §3.1</div></div>
+    <div class="cle"><div class="val">3,7<small>µs</small></div><div class="lib">Aller-retour HP ↔ HE par mémoire partagée</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §1.1 REQ-026</div></div>
+    <div class="cle he"><div class="val">83,7<small>%</small></div><div class="lib">Top-1 du classifieur à 10 espèces, int8</div>
+      <div class="src"><span class="etq pc">PC</span>référence TOSA · FAITS §1.1 REQ-016</div></div>
+    <div class="cle pt"><div class="val">88,91<small>%</small></div><div class="lib">Animaux retrouvés, chaîne 512 + fond12, banc de 586 images</div>
+      <div class="src"><span class="etq pc">PC</span>rejet du fond compris (90,1 % sans rejet) · FAITS §2.3, §7</div></div>
+  </div>
+  <div class="deux">
+    <div>
+      <h2>Exigences</h2>
+      <p><b>Tenues :</b> REQ-002, 003, 006, 012, 016, 017, 018, 019, 020, 024, 025, 026.</p>
+      <p><b>Partielle :</b> REQ-033 (24 × 24 px : 62,89 % des animaux de 24 à 48 px en 512 int8, PC).</p>
+      <p><b>Non mesurée :</b> REQ-034 (consommation ≤ 150 mW), aucun instrument disponible.</p>
+    </div>
+    <div>
+      <h2>Rappel du 512 en int8</h2>
+      <p><b>81,31 %</b> (557/685) des animaux des 1 006 images Missouri, contre 83,21 % en flottant sur GPU : −1,9 point. <span class="etq pc">PC</span>Proxy de rappel à seuil 0,25, pas un mAP (FAITS §2.1). Repère : 79,6 % en 416 int8.</p>
+      <h2>Images de référence</h2>
+      <p>Images v2 archivées : HP <code>a03cf446bff6cd78…</code> (2 028 880 o), HE <code>fd378a5796f99470…</code> (838 064 o). Arène du classifieur HE : <b>264 592 o</b> occupés sur 524 288 o réservés (Vela : 258,0 Kio), <span class="etq mesure">MESURÉ</span>carte.</p>
+    </div>
+  </div>
+  <p class="limite"><b>Lecture honnête.</b> Les gains sur les petits animaux sont mesurés sur PC ; sur la carte, seules la cadence et la latence sont mesurées en 512. Les jeux d'évaluation diffèrent d'une ligne à l'autre.</p>
+</section>
+
+<section class="page redige" data-section="Le défi">
+  <div class="surtitre">Le défi</div>
+  <h1>Voir loin avec peu de mémoire</h1>
+  <p class="message">Un petit animal ne fait que quelques dizaines de pixels : pour le détecter il faut de la résolution, et le microcontrôleur n'a que 8 Mo de SRAM.</p>
+  <div class="etapes"><div class="e">Image caméra</div><div class="f">→</div><div class="e">Redimensionner</div><div class="f">→</div><div class="e hp">Détecter<br>MegaDetector v6</div><div class="f">→</div><div class="e">Découper</div><div class="f">→</div><div class="e he">Classifier<br>MobileNetV2</div><div class="f">→</div><div class="e" style="white-space:nowrap;font-size:8.5pt">« Chamois »</div></div>
+  <div class="cles">
+    <div class="cle"><div class="val">8<small>Mo</small></div><div class="lib">de SRAM vus par un cœur (la puce en compte 13,5)</div>
+      <div class="src">AGENTS « Matériel » · FAITS §7 point 12</div></div>
+    <div class="cle pt"><div class="val">1,76<small>Mio</small></div><div class="lib">pour une image caméra de 1280 × 720 en RGB565, pour un tampon capteur budgété à 1,5 Mo</div>
+      <div class="src">FAITS §1.2 REQ-004, REQ-101 à 105</div></div>
+    <div class="cle he"><div class="val">24<small>px</small></div><div class="lib">taille minimale visée pour une boîte (REQ-033), côté de la boîte</div>
+      <div class="src">cible du cahier des charges · FAITS §1.1</div></div>
+  </div>
+  <div class="deux">
+    <div>
+      <h2>La carte</h2>
+      <p>Alif Ensemble E7 : deux cœurs Cortex-M55, chacun avec son NPU Ethos-U55. Le HP (400 MHz, 256 MAC) reçoit le détecteur, le HE (160 MHz, 128 MAC) le classifieur (REQ-108 à 111).</p>
+      <p>Le détecteur MegaDetector v6 (YOLOv10-c) <b>n'est pas réentraîné</b> : tout le travail est dans son déploiement (FAITS §6 point 9).</p>
+    </div>
+    <div>
+      <h2>Le contrat</h2>
+      <p>SRAM ≤ 8 Mo (REQ-004) et MRAM ≤ 4,5 Mo (REQ-005). Les poids sont en entiers 8 bits, les convolutions tournent sur l'Ethos-U55 (REQ-019, REQ-020).</p>
+      <p>Les images vides sont le cas courant sur le terrain : la chaîne doit donc aussi savoir ne rien dire.</p>
+    </div>
+  </div>
+  <table>
+    <tr><th>Exigence</th><th>Cible</th><th>Statut final</th><th>Détail</th></tr>
+    <tr><td>REQ-003</td><td>≤ 1 000 ms par image</td><td>tenue</td><td>302 ms au pire avec 5 animaux (v6.2) · page performances</td></tr>
+    <tr><td>REQ-006</td><td>≥ 1 img/s</td><td>tenue</td><td>9,06 img/s en scène vide (v6.3)</td></tr>
+    <tr><td>REQ-016</td><td>top-1 ≥ 80 %</td><td>tenue</td><td>83,7 % en int8 (PC)</td></tr>
+    <tr><td>REQ-017</td><td>rappel ≥ 70 %</td><td>tenue</td><td>81,31 % en 512 int8 sur Missouri (PC)</td></tr>
+    <tr><td>REQ-033</td><td>boîte ≥ 24 × 24 px</td><td>partielle</td><td>62,89 % des animaux de 24 à 48 px en 512 int8 (PC)</td></tr>
+    <tr><td>REQ-034</td><td>≤ 150 mW</td><td><b>non mesurée</b></td><td>aucun instrument disponible</td></tr>
+  </table>
+  <p class="limite"><b>Lecture honnête.</b> Les cibles viennent du cahier des charges ; les valeurs obtenues portent leur étiquette dans les pages suivantes. Le tableau complet est à la page des exigences.</p>
+</section>
+<!-- 4 · Architecture (rédigée) -->
+<section class="page redige" data-section="Architecture bi-cœur">
+  <div class="surtitre">Architecture</div>
+  <h1>Deux cœurs, deux modèles, une boîte aux lettres</h1>
+  <p class="message">Le détecteur occupe le cœur HP, le classifieur le cœur HE, et seules des boîtes englobantes circulent entre eux, par une zone de SRAM partagée.</p>
+  <figure><img src="figures/schema-chaine.svg" alt="Chaîne HP / HE"><figcaption>Figure 1 — La chaîne et sa répartition. Configuration par défaut : détecteur 512 × 512, classifieur fond12.</figcaption></figure>
+  <div class="deux">
+    <div>
+      <h2>HP : voir</h2>
+      <p>M55 à 400 MHz et Ethos-U55 de 256 MAC (REQ-108, 110). Le HP prétraite l'image (9 ms), détecte en 104 ms et recadre une imagette par animal (23,9 ms pour 5 imagettes).</p>
+      <p><span class="etq mesure">MESURÉ</span>carte · FAITS §1.1, §1.2</p>
+    </div>
+    <div>
+      <h2>HE : nommer</h2>
+      <p>M55 à 160 MHz et Ethos-U55 de 128 MAC (REQ-109, 111). Le HE classe 5 imagettes, miroir compris, en 88,05 ms.</p>
+      <p><span class="etq mesure">MESURÉ</span>carte · FAITS §1.1, §2.4</p>
+    </div>
+  </div>
+  <figure><img src="figures/schema-pipelining.svg" alt="Pipelining"><figcaption>Figure 2 — Le double tampon : le HP traite l'image suivante pendant que le HE classe la précédente.</figcaption></figure>
+  <p>Le pipelining a un prix assumé : l'espèce affichée est celle de l'image précédente. En contrepartie, le HE ne bloque plus le HP : <b>0</b> blocage et <b>0</b> image perdue sur toutes les mesures pipelinées (<span class="etq mesure">MESURÉ</span>FAITS §2.4).</p>
+</section>
+
+<!-- 5 · Architecture : mémoire (rédigée) -->
+<section class="page redige" data-section="Architecture bi-cœur">
+  <div class="surtitre">Architecture · mémoire</div>
+  <h1>Une carte mémoire qui tient dans le budget</h1>
+  <p class="message">Les deux images tiennent en MRAM à 2 866 944 octets, et la zone partagée HP ↔ HE tient en 492 160 octets de SRAM0.</p>
+  <figure><img src="figures/schema-carte-memoire.svg" alt="Carte mémoire"><figcaption>Figure 3 — Carte mémoire du bi-cœur.</figcaption></figure>
+  <table>
+    <tr><th>Poste</th><th>Valeur</th><th>Étiquette</th><th>Source</th></tr>
+    <tr><td>Image HP (détecteur 512)</td><td>2 028 880 o</td><td><span class="etq mesure">MESURÉ</span></td><td>AGENTS « Bi-cœur » (image v2)</td></tr>
+    <tr><td>Image HE (classifieur fond12)</td><td>838 064 o</td><td><span class="etq mesure">MESURÉ</span></td><td>AGENTS « Bi-cœur » (image v2)</td></tr>
+    <tr><td>MRAM, total (somme calculée)</td><td>2 866 944 o</td><td><span class="etq mesure">MESURÉ</span></td><td>FAITS §1.2 REQ-005</td></tr>
+    <tr><td>Zone partagée, SRAM0</td><td>492 160 o</td><td><span class="etq mesure">MESURÉ</span></td><td>FAITS §1.1 REQ-026</td></tr>
+    <tr><td>Arène du détecteur (scène vide)</td><td>1 840 800 o</td><td><span class="etq mesure">MESURÉ</span></td><td>FAITS §2.1</td></tr>
+    <tr><td>Arène du classifieur HE (réservée : 524 288 o)</td><td>264 592 o</td><td><span class="etq mesure">MESURÉ</span></td><td>AGENTS « Bi-cœur » ; Vela : 258,0 Kio</td></tr>
+    <tr><td>Aller-retour HP ↔ HE</td><td>3,7 µs (3,5 à 4,0)</td><td><span class="etq mesure">MESURÉ</span></td><td>FAITS §1.1 REQ-026</td></tr>
+  </table>
+  <p><b>Piège rencontré.</b> La zone partagée est déclarée NOLOAD : ni copiée ni mise à zéro au démarrage. Toute valeur non initialisée explicitement est aléatoire ; le premier relevé du pipelining était incohérent pour cette raison, corrigé le 2026-12-16 par une initialisation avant <code>main()</code>.</p>
+  <p class="limite"><b>Limite.</b> Le tampon capteur est budgété à 1,5 Mo ; une image pleine de 1280 × 720 en RGB565 pèse 1,76 Mio, et le contournement n'est pas documenté dans nos sources (FAITS §1.2 REQ-101 à 105).</p>
+</section>
+
+<section class="page redige" data-section="Détecteur">
+  <div class="surtitre">Détecteur · résolution</div>
+  <h1>Monter en résolution</h1>
+  <p class="message">Passer de 416 à 512 px gagne +12,4 points sur les animaux de 24 à 48 px (sous-jeu de 150 images), au prix de −39 % de cadence.</p>
+  <table>
+    <tr><th>Entrée</th><th>Détecteur <span class="etq mesure">MESURÉ</span></th><th>Arène <span class="etq mesure">MESURÉ</span></th><th>Cadence <span class="etq mesure">MESURÉ</span></th><th>Rappel Missouri, int8 / flottant <span class="etq pc">PC</span></th><th>24–48 px <span class="etq pc">PC</span></th></tr>
+    <tr><td>320</td><td>31,2 ms</td><td>722 592 o</td><td>12,7 img/s</td><td>75,6 / 76,5 %</td><td>≈ 50 %</td></tr>
+    <tr><td>384</td><td>47,9 ms</td><td>1 037 984 o</td><td>9,3 img/s</td><td>74,5 / 79,4 %</td><td>–</td></tr>
+    <tr><td>416</td><td>59,0 ms</td><td>1 217 184 o</td><td>7,8 à 8,3 img/s</td><td>79,6 / 80,3 %</td><td>50,5 %</td></tr>
+    <tr><td><b>512</b></td><td>104 ms</td><td>1 840 800 o</td><td>9,06 img/s (v6.3, tour 109,65 ms)</td><td>81,31 / 83,21 %</td><td>62,9 %</td></tr>
+  </table>
+  <p class="note">Source : FAITS §2.1. Rappel sur les pièges photo de Missouri (1 006 images, 685 animaux) ; les 24–48 px du 416 et du 512 viennent d'un sous-jeu de 150 images (97 boîtes). Les jeux diffèrent : ne pas comparer deux colonnes entre elles.</p>
+  <figure><img src="figures/modeles-gain-cout.svg" alt="Coût et gain du 512"><figcaption>Figure 4 — Le prix et le gain du 512. Cadence : 8,8 img/s en 416 (version d'origine) ; en 512, 5,4 img/s à l'origine, 9,06 img/s sur la v6.3. Rappel 24–48 px, sous-jeu 150 : 50,5 → 62,9 % (49/97 contre 61/97). FAITS §2.1, §3.1.</figcaption></figure>
+  <div class="deux">
+    <div>
+      <h2>Pourquoi 512</h2>
+      <p>Le 512 reste dans la mémoire (arène de 1 840 800 o) et dans la seconde exigée. Les vides signalées ne changent pas (10 sur 49).</p>
+      <p><b>384</b> n'apporte rien : la quantification y perd 5 points sur les pièges (79,4 → 74,5 %).</p>
+    </div>
+    <div>
+      <h2>Même jeu, mêmes boîtes</h2>
+      <p>Sur Missouri 1006, 97 boîtes de 24 à 48 px (même ventilation) : 416 flottant <b>51,55 %</b> (50/97) ; 512 flottant <b>64,95 %</b> (63/97) ; 512 int8 <b>62,89 %</b> (61/97). Le +12,4 points vient du sous-jeu de 150 images seul (62,9 contre 50,5 %, int8). <span class="etq pc">PC</span></p>
+    </div>
+  </div>
+  <p class="limite"><b>Limite.</b> Le gain est établi sur PC, sur 97 boîtes : une boîte de plus ou de moins déplace le résultat d'un point. Sur la carte, seules la cadence et la latence sont mesurées en 512. Les autres résolutions et stratégies (16:9, tuiles 2×2, deux passes, 640) sont écartées, chiffres à l'appui, à la page des pistes abandonnées.</p>
+</section>
+
+<section class="page redige" data-section="Détecteur">
+  <div class="surtitre">Détecteur · quantification</div>
+  <h1>L'int8 sans tout perdre</h1>
+  <p class="message">Deux défauts de la chaîne de quantification ont été trouvés et corrigés : la carte rend désormais exactement les résultats de la référence TOSA.</p>
+  <div class="trois">
+    <div class="carte"><h3>1 · Le SPPF</h3>
+      <p><b>Problème.</b> Vela 5.1.0 n'exécute pas sur le NPU un <code>RESCALE</code> int8 → int8 placé derrière un max-pool sans autre consommateur. Les sorties de boîtes s'écartaient de 2 à 4 codes en moyenne.</p>
+      <p><b>Correctif.</b> <code>--rescale-maxpool</code> déplace le changement d'échelle avant les max-pools, sans changer un code.</p>
+      <p><span class="etq mesure">MESURÉ</span>carte = référence sur 288 images : 86,8 % d'animaux retrouvés, 73,6 % pour la chaîne.</p></div>
+    <div class="carte" style="border-top-color:var(--partage)"><h3>2 · Les logits de classe</h3>
+      <p><b>Problème.</b> Les ancres de fond étirent la plage int8 de sortie (jusqu'à −312) : le pas atteint 1,5 à 2,6 logits.</p>
+      <p><b>Correctif.</b> <code>--cls-floor 8</code>, puis <code>--cls-range 16</code> : le pas tombe à 0,13 logit, sans toucher aux poids.</p>
+      <p><span class="etq pc">PC</span>rappel de 82,8 à 91,6 %.</p></div>
+    <div class="carte" style="border-top-color:var(--he)"><h3>3 · Le SiLU</h3>
+      <p><b>Problème.</b> SiLU (une table puis une multiplication) pèse lourd sur le NPU.</p>
+      <p><b>Correctif.</b> <code>--silu-table</code> : chaque SiLU en une seule <code>TABLE</code>.</p>
+      <p><span class="etq mesure">MESURÉ</span>en 320 : 43,3 → 31,2 ms, arène 824 272 → 722 592 o.</p></div>
+  </div>
+  <figure><img src="figures/modeles-quantification.svg" alt="Rappel int8 selon les correctifs"><figcaption>Figure 5 — Rappel du détecteur officiel en 320 (296 images, référence : le même modèle en flottant à 640). <span class="etq pc">PC</span>FAITS §4.</figcaption></figure>
+  <h2>Une perte int8 sous les 5 points</h2>
+  <table>
+    <tr><th>Mesure (rappel du détecteur)</th><th>int8</th><th>Flottant</th><th>Écart</th><th>Étiq.</th></tr>
+    <tr><td>Entrée 416</td><td>95,23 %</td><td>96,37 %</td><td>−1,1 pt (calculé)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>Détecteur officiel, entrée 320, 296 images</td><td>91,6 %</td><td>93,2 %</td><td>−1,6 pt (calculé)</td><td><span class="etq pc">PC</span></td></tr>
+  </table>
+  <p class="limite"><b>Limite.</b> REQ-018 (perte ≤ 5 points) est tenue sur un proxy, le rappel, qui n'est pas un mAP. Les chiffres ne se comparent pas à ceux du tableau de la page précédente, qui portent sur d'autres images.</p>
+  <p class="note">Sources : FAITS §1.1 (REQ-018), §2.1, §4.</p>
+</section>
+
+<section class="page redige" data-section="Classifieur">
+  <div class="surtitre">Classifieur · espèces</div>
+  <h1>Dix espèces des Alpes sur le HE</h1>
+  <p class="message">Un MobileNetV2-0,5 en 128 px reconnaît dix espèces alpines avec 83,7 % de top-1 en int8, sur le petit NPU de 128 MAC.</p>
+  <div class="cles">
+    <div class="cle he"><div class="val">83,7<small>%</small></div><div class="lib">Top-1 int8 de fond12, 10 espèces (85,0 % avec le miroir du firmware)</div>
+      <div class="src"><span class="etq pc">PC</span>test · FAITS §1.1 REQ-016</div></div>
+    <div class="cle he"><div class="val">88,05<small>ms</small></div><div class="lib">Classification de 5 imagettes sur le HE, miroir compris</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
+    <div class="cle pt"><div class="val">264 592<small>o</small></div><div class="lib">Arène occupée sur le HE, pour 524 288 o réservés</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · Vela : 258,0 Kio · AGENTS</div></div>
+  </div>
+  <figure><img src="figures/modeles-top1.svg" alt="Top-1 des classifieurs"><figcaption>Figure 6 — Top-1 int8 des variantes du classifieur sur 10 espèces. À gauche, le jeu de test ; à droite, les images de nuit ou infrarouges. <span class="etq pc">PC</span>FAITS §2.2.</figcaption></figure>
+  <div class="deux">
+    <div>
+      <h2>Les données</h2>
+      <p>Images d'iNaturalist sous licence CC0, CC BY ou CC BY-SA (10 352 CC BY, 2 496 CC0, 855 CC BY-SA), découpées par observateur : aucun observateur n'est commun à l'entraînement et au test. Auteur et licence de chaque image : <code>sources.csv</code> (FAITS §5).</p>
+    </div>
+    <div>
+      <h2>Ce qui a fait monter le score</h2>
+      <p>À conditions égales, l'augmentation « terrain » (<code>terrain03</code>) gagne +3,06 points (81,53 → 84,59 %) et 10 points la nuit (54,23 → 64,18 %). <code>terrain05</code>, plus agressive, est abandonnée : 83,57 % (FAITS §7 point 4).</p>
+      <p>Le miroir de l'imagette fait passer l'espèce de 66,2 à 72,2 %, le vote sur plusieurs images à 75,5 % (151 animaux des pièges, PC).</p>
+    </div>
+  </div>
+  <table>
+    <tr><th>Budget du HE (estimation Vela)</th><th>Valeur</th><th>Étiq.</th></tr>
+    <tr><td>Temps d'inférence, une imagette</td><td>6,11 ms</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>Poids de fond12</td><td>683,3 Kio (REQ : ≤ 1 Mo)</td><td><span class="etq pc">PC</span></td></tr>
+  </table>
+  <p class="limite"><b>Limite.</b> Le top-1 de 83,8 % du 2026-12-09 n'a pas de journal : régénéré le 2026-12-16, le même entraînement donne 81,53 % (FAITS §7 point 4). Seules les comparaisons à conditions égales sont retenues. La nuit, aucune espèce alpine n'a été testée.</p>
+</section>
+
+<section class="page redige" data-section="Classifieur">
+  <div class="surtitre">Classifieur · rejet du fond</div>
+  <h1>Taire les fausses alarmes</h1>
+  <p class="message">Une classe « fond » retire environ quatre fausses alarmes sur cinq (−79 % sur les fonds forestiers WSU), sans coût sur le HP.</p>
+  <div class="deux">
+    <div>
+      <h2>Le principe</h2>
+      <p>Le détecteur signale parfois un buisson ou une ombre. Le classifieur reçoit donc une onzième classe, « fond », entraînée sur des fonds sans animal. Une boîte est écartée quand <code>c[fond] − max(c[espèces]) ≥ marge</code>.</p>
+      <p>La règle se calcule sur le HE : le tour du HP reste à 182,7 ms contre 183 ms avant (<span class="etq mesure">MESURÉ</span>FAITS §4).</p>
+    </div>
+    <div>
+      <h2>Deux marges</h2>
+      <p><code>fond11</code>, marge −16 : vides de Missouri 56 → 11, adopté sur la carte. Sur les forêts de WSU, il perd 19 % des animaux détectés (41 sur 215).</p>
+      <p><code>fond12</code>, marge −8 : choisi pour cette raison, il garde 6 sur 94 cervidés perdus (FAITS §3.1, §3.2).</p>
+    </div>
+  </div>
+  <figure><img src="figures/modeles-rejet.svg" alt="Vides signalées avant et après le rejet"><figcaption>Figure 7 — Images vides signalées avant et après le rejet du fond. <span class="etq pc">PC</span>FAITS §3.1 (piste 30).</figcaption></figure>
+  <table>
+    <tr><th>Configuration</th><th>Fonds</th><th>Animaux perdus</th><th>Étiq.</th></tr>
+    <tr><td><code>fond11</code>, marge −16</td><td>forêts WSU</td><td>41 sur 215 (19 %)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><code>fond11</code>, marge −16</td><td>banc alpin de 586 images</td><td>2,2 %</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><code>fond12</code>, marge −8</td><td>forêts WSU (cervidés)</td><td>6 sur 94</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><code>fond12</code>, marge −8</td><td>banc alpin de 586 images</td><td>7 sur 528</td><td><span class="etq pc">PC</span></td></tr>
+  </table>
+  <div class="deux">
+    <p><b>Sur la carte.</b> Rejeu de 48 images : 58/58 décisions de rejet identiques à la référence TOSA, dont 2 boîtes rejetées des deux côtés. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
+    <p><b>Chaîne complète</b> (banc de 586 images, 512 + fond12) : 80,72 %, dont 88,91 % d'animaux retrouvés, contre 90,1 % sans rejet : sept images dont le vrai animal est rejeté. <span class="etq pc">PC</span>FAITS §2.3, §7.</p>
+  </div>
+  <p class="limite"><b>Limites.</b> Les fonds alpins réels n'ont pas été mesurés ; WSU est de la faune américaine. Les vides signalées sont des majorants, car l'annotation oublie des animaux. La marge est réglée sur dix fausses détections seulement, avec une forte variance d'un site à l'autre (FAITS §6 points 5 et 6).</p>
+</section>
+<!-- 10 · Performances sur la carte (rédigée) -->
+<section class="page redige" data-section="Performances sur la carte">
+  <div class="surtitre">Performances</div>
+  <h1>Sous la seconde, avec 5 animaux</h1>
+  <p class="message">En 512 × 512 le tour de boucle est passé de 183,05 à 109,65 ms (9,06 img/s) en six versions, et la chaîne répond en 262,3 ms au pire avec 5 animaux (v6.7), loin des 1 000 ms exigés.</p>
+  <figure><img src="figures/perf-tour.svg" alt="Progression du tour de boucle"><figcaption>Figure 8 — Tour de boucle en scène vide, de la v2 à la v6.3 (inchangé jusqu'à la v6.7) : 183,05 → 169,6 → 164,1 → 145,5 → 109,9 → 109,65 ms. Le détecteur reste à 104–105 ms ; le gain vient de la capture, du prétraitement et de l'affichage, recouverts par le NPU. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</figcaption></figure>
+  <div class="deux">
+    <p><b>Cinq leviers, un détecteur inchangé.</b> Redimensionnement caméra en Helium (169,6 ms), prétraitement Helium (164,1), affichage dessiné pendant l'attente du NPU (145,5), second tampon RGB pour capturer l'image suivante sous le NPU (109,9 ms), puis les correctifs de robustesse (109,65 ms). Chaque version est identique à l'octet à la précédente. <span class="etq mesure">MESURÉ</span></p>
+    <p><b>5 animaux.</b> En v6.2, la conversion Helium de l'imagette côté HE fait passer la classification de 86,65 à 82,70 ms ; la latence de bout en bout vaut 273,7 ms en moyenne, 302 ms au plus. <span class="etq mesure">MESURÉ</span> <b>Robustesse (REQ-035).</b> Après un reset du HE seul, la v6.1b reprenait en 1,23 à 4,31 s ; la v6.3 reprend 10 fois sur 10 en 0,43 / 0,485 / 0,64 s (min / moy / max). <span class="etq mesure">MESURÉ</span></p>
+  </div>
+  <figure><img src="figures/perf-resolutions.svg" alt="Détecteur par résolution"><figcaption>Figure 9 — Coût du détecteur selon la résolution d'entrée. <span class="etq mesure">MESURÉ</span>carte, FAITS §2.1.</figcaption></figure>
+  <p>À l'origine, passer de 416 à 512 coûtait 39 % de cadence (8,8 → 5,4 img/s) ; la v6.3 ramène le 512 à 9,06 img/s (<span class="etq mesure">MESURÉ</span>) ; la contrepartie, +12,4 points sur les animaux de 24 à 48 px, est établie sur PC seulement (FAITS §3.1, §6 point 2).</p>
+  <p><b>État Défaut du HP (v6.4).</b> Le chemin « Défaut → Démarrage après 2 s » de la machine à états est câblé : une erreur caméra ou d'inférence du HP incrémente <code>hp_faults</code>, attend 2 s puis redémarre le cœur. Sur 5 fautes injectées, le HP est repris en 2,24 à 2,28 s et le HE reclasse 5,35 à 5,42 s après l'injection ; tour de 109,65 ms et rejeu de 48 images inchangés. <span class="etq mesure">MESURÉ</span>FAITS §2.4. <i>Réserve : seule la faute d'inférence a été injectée ; les erreurs caméra et d'initialisation du NPU ne sont pas testées sur la carte.</i></p>
+  <p class="limite"><b>Lire avec prudence.</b> En scène vide, <code>e2e_us</code> n'est pas défini. Les chiffres de la v6.2 sur 5 animaux et ceux de la v6.3 en scène vide viennent de deux mesures distinctes ; la page suivante donne les 5 animaux de la v6.4 à la v6.7, sur la même mesure.</p>
+</section>
+
+<section class="page redige" data-section="De la v6.4 à la v6.7">
+  <div class="surtitre">Performances · v6.5 à v6.7</div>
+  <h1>Le travail du HP se cache sous le NPU</h1>
+  <p class="message">Avec 5 animaux, le tour passe de 150,6 à 118,05 ms et la latence de bout en bout de 272,9 à 230,7 ms entre la v6.4 et la v6.7, sans changer un octet de résultat.</p>
+  <div class="cles">
+    <div class="cle"><div class="val">118,05<small>ms</small></div><div class="lib">Tour avec 5 animaux (v6.4 : 150,6 ms)</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
+    <div class="cle he"><div class="val">230,7<small>ms</small></div><div class="lib">Latence de bout en bout, 5 animaux, 262,3 ms au plus</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.4</div></div>
+    <div class="cle pt"><div class="val">12,53<small>img/s</small></div><div class="lib">Rapide 416, scène vide (tour 78,65 ms)</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.6</div></div>
+  </div>
+  <table>
+    <tr><th>Version</th><th>Changement</th><th>Tour, 5 animaux</th><th><code>e2e_us</code></th></tr>
+    <tr><td>v6.4</td><td>état Défaut du HP</td><td>150,6 ms</td><td>272,9 ms</td></tr>
+    <tr><td>v6.5</td><td>recadrage précalculé, hachage des imagettes retiré du chemin nominal</td><td>141,7 ms</td><td>264,3 ms</td></tr>
+    <tr><td>v6.6</td><td>recadrage et publication différés sous le NPU</td><td>131,8 ms</td><td>258,1 ms</td></tr>
+    <tr><td><b>v6.7</b></td><td>arène du classifieur HE déplacée de la SRAM1 vers la SRAM0</td><td><b>118,05 ms</b></td><td><b>230,7 ms</b></td></tr>
+  </table>
+  <div class="deux">
+    <p><b>Cause trouvée.</b> Les arènes du détecteur (HP) et du classifieur (HE) partageaient la SRAM1 : le NPU du HP ralentissait pendant la classification du HE (détecteur 121,5 ms HE en marche, 105 ms HE arrêté). En SRAM0, le détecteur retombe à 108,5 ms avec 5 animaux. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
+    <p><b>Identique à l'octet.</b> Rejeu de 48 images identique d'une version à l'autre ; recadrage vérifié sur 5 805 recadrages côté hôte et 10 imagettes relues sur la carte. Scène vide inchangée : 109,65 ms. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
+  </div>
+  <p><b>Rapide 416 sur v6.7.</b> Scène vide : tour 78,65 ms, 12,53 img/s (v6.3 : 79,75 ms). Avec 4 animaux : tour 77,7 ms (12,66 img/s), <code>e2e_us</code> 184,4 ms (240,5 au plus). <span class="etq mesure">MESURÉ</span>FAITS §2.6. <b>Piste écartée :</b> afficher par le LCD en Helium (piste 34), car le travail sous le NPU ne dépassait déjà pas.</p>
+  <p class="limite"><b>Réserves.</b> Marge d'arène du HE de 29 Kio seulement ; <code>DUAL_PATCH_HASH</code> désactivé, donc le HE ne contrôle plus l'intégrité des imagettes ; le gain de la v6.6 (10,7 ms) est inférieur aux 14,4 ms de recadrage, car le HE démarre plus tard.</p>
+</section>
+
+<section class="page redige" data-section="Mode démo">
+  <div class="surtitre">Restitution · démonstration</div>
+  <h1>Une démo sans caméra, pour la vidéo</h1>
+  <p class="message">Le PC injecte des images JPEG par la J-Link à la place de la caméra : la carte les décode, détecte et classe à 1,26 img/s.</p>
+  <div class="cles">
+    <div class="cle"><div class="val">75<small>Kio/s</small></div><div class="lib">Débit d'écriture de la J-Link : le JPEG s'impose</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.5</div></div>
+    <div class="cle he"><div class="val">1,26<small>img/s</small></div><div class="lib">Cadence à la qualité 70 ; décodage 74 ms (92,5 au plus), tour 110 ms</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §2.5</div></div>
+    <div class="cle pt"><div class="val">40<small>/52</small></div><div class="lib">Images de démo justes sur la référence PC</div>
+      <div class="src"><span class="etq pc">PC</span>FAITS §2.5</div></div>
+  </div>
+  <div class="deux">
+    <p><b>Principe.</b> Option <code>-DDUAL_DEMO=ON</code>, réservée au HP ; le build sans option reste identique à l'octet à la v6.7. Une image 512² RGB565 (512 Kio) mettrait 6,83 s : on envoie un JPEG 512² décodé par TJpgDec, de licence compatible avec l'AGPL v3. <span class="etq mesure">MESURÉ</span>FAITS §2.5</p>
+    <p><b>Résultats.</b> Selftest à 5 animaux : 5/5 boîtes (IoU 0,93 à 0,99) et 5/5 espèces ; <code>hp_stalls</code> et <code>hp_dropped</code> à 0. Carte et PC concordent aux écarts de décodage JPEG près. <span class="etq mesure">MESURÉ</span>FAITS §2.5</p>
+  </div>
+  <p><b>Jeu de démo.</b> 52 images sous licence CC BY, CC0 ou CDLA-Permissive-1.0, crédits dans <code>artifacts/demo/CREDITS.md</code>.</p>
+  <p class="limite"><b>Limites.</b> 3 échecs sont montrés volontairement dans la vidéo (<code>artifacts/demo/SELECTION.md</code>) : le bouquetin lu lièvre, chamois ou sanglier, une scène multi-animaux de nuit infrarouge (oiseaux hors liste) et un cerf de nuit infrarouge non détecté ; le classifieur se trompe sur bouquetin et chamois, à l'identique sur PC. Ce mode remplace la caméra : il n'est pas la configuration de référence de la v6.7. FAITS §2.5.</p>
+</section>
+
+<section class="page redige" data-section="Exigences">
+  <div class="surtitre">Exigences</div>
+  <h1>Ce qui est tenu, et ce qui ne l'est pas</h1>
+  <p class="message">Douze exigences prioritaires sont tenues, une est partielle (REQ-033), une n'est pas mesurée faute d'instrument (REQ-034).</p>
+  <table class="req">
+    <tr><th>REQ</th><th>Cible</th><th>Statut</th><th>Preuve chiffrée</th><th>Étiq.</th></tr>
+    <tr><td>002</td><td>entrée ≥ 320×320</td><td class="ok">tenue</td><td>512×512 par défaut sur le HP</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>003</td><td>≤ 1 000 ms</td><td class="ok">tenue</td><td>5 animaux, v6.7 : 230,7 ms en moyenne, 262,3 ms au plus (512 antérieur : 320 et 331 ms)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>006</td><td>≥ 1 img/s</td><td class="ok">tenue</td><td>9,06 img/s en scène vide (v6.3 à v6.7) ; 12,53 img/s en 416 ; 4,58 img/s avec 5 animaux (version 512 antérieure)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>012</td><td>≤ 5 détections</td><td class="ok">tenue</td><td>5 animaux traités, 146 demandes pour 146 réponses, 0 perte</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>016</td><td>top-1 ≥ 80 %</td><td class="ok">tenue</td><td>83,7 % en int8 (85,0 % avec miroir), 10 espèces</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>017</td><td>rappel ≥ 70 %</td><td class="ok">tenue</td><td>banc 586 : 88,91 % ; Missouri 1006 en 416 int8 : 79,6 % ; en 512 int8 : 81,31 % (557/685 ; flottant : 83,21 %)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>018</td><td>perte int8 ≤ 5 pts</td><td class="ok">tenue (proxy, pas un mAP)</td><td>détecteur 320 : 91,6 % contre 93,2 % en flottant ; 416 : −1,1 pt. 512, Missouri 1006 : 81,31 % contre 83,21 % (−1,9 pt global, −2,1 pts sur 24–48 px ; proxy de rappel, pas un mAP)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>019, 020</td><td>poids int8, NPU</td><td class="ok">tenues</td><td>rejeu de 48 images : 58/58 décisions identiques à TOSA ; détecteur 512 : 104 ms de NPU (Vela : 101,2 ms)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>024, 025</td><td>HP, HE</td><td class="ok">tenues</td><td>détecteur 104 ms sur le HP ; classification 88,05 ms sur le HE</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>026</td><td>mémoire partagée</td><td class="ok">tenue</td><td>aller-retour 3,7 µs, 1 000 échanges, 0 erreur ; zone de 492 160 o</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>028</td><td>commande unique</td><td class="ok">tenue</td><td><code>construire_livraison.sh</code> : 5 images, 5 sha identiques (415 s)</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>033</td><td>boîte ≥ 24×24 px</td><td class="part">partielle</td><td>animaux de 24 à 48 px retrouvés, Missouri 1006 : 62,89 % en 512 int8 (61/97), 64,95 % en flottant, contre 51,55 % en 416 flottant (50/97) ; sous-jeu 150 : 62,9 contre 50,5 %</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>034</td><td>≤ 150 mW</td><td class="non">non mesurée</td><td>aucun instrument disponible</td><td><span class="etq pose">POSÉ</span></td></tr>
+  </table>
+  <div class="trois">
+    <div class="carte"><h3>Mémoire</h3>
+      <p>MRAM : 2 866 944 o (images v2) pour 4,5 Mo permis. SRAM : arène du détecteur 1 840 800 o. Le tampon capteur ≤ 1,5 Mo n'est <b>pas tenu</b> avec une image pleine de 1,76 Mio (<span class="etq mesure">MESURÉ</span>FAITS §1.2).</p></div>
+    <div class="carte"><h3>Partielles</h3>
+      <p>REQ-023 : temps lus par la J-Link, pas sur la console (cavaliers J15, geste humain). </p></div>
+    <div class="carte"><h3>Non mesurées</h3>
+      <p>REQ-031 et REQ-032 (lumière, température) : aucun banc. REQ-036 (init caméra) : aucun chronométrage relevé. REQ-035 (reprise) est tenue depuis la v6.3 : voir « Performances ».</p></div>
+  </div>
+  <p class="limite"><b>Limites.</b> REQ-034 (consommation) non mesurée. REQ-030 (AGPL v3) n'est pas vérifiée : voir « Données et licences ».</p>
+  <p class="note">Sources : FAITS §1.1, §1.2, §2.4. Rappel int8 : proxy sur Missouri 1006, pas un mAP.</p>
+</section>
+
+<section class="page redige" data-section="Pistes">
+  <div class="surtitre">Pistes · adoptées</div>
+  <h1>Ce qui a payé</h1>
+  <p class="message">Chaque piste adoptée l'a été sur un chiffre : le plus gros gain tient en +12,4 points sur les animaux de 24 à 48 px.</p>
+  <div class="cles">
+    <div class="cle"><div class="val">+12,4<small>pts</small></div><div class="lib">Animaux de 24 à 48 px, 512 contre 416 (62,9 contre 50,5 %)</div>
+      <div class="src"><span class="etq pc">PC</span>sous-jeu 150 · FAITS §3.1</div></div>
+    <div class="cle he"><div class="val">−80<small>%</small></div><div class="lib">Images vides signalées avec la classe « fond » (56 → 11, Missouri)</div>
+      <div class="src"><span class="etq pc">PC</span>FAITS §3.1 piste 30</div></div>
+    <div class="cle pt"><div class="val">112<small>ms</small></div><div class="lib">Tour pipeliné en 416, contre 7,8 à 8,3 img/s pour le HP seul</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>carte · FAITS §3.1</div></div>
+  </div>
+  <table>
+    <tr><th>Piste</th><th>Chiffre qui a tranché</th><th>Étiq.</th></tr>
+    <tr><td><b>4</b> · Résolution 512 carré</td><td>+12,4 pts sur 24–48 px (sous-jeu 150) ; même ventilation sur Missouri 1006 : 416 flottant 51,55 % contre 512 flottant 64,95 % et int8 62,89 % ; vides inchangées (10/49) ; coût : −39 % de cadence</td><td><span class="etq pc">PC</span><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td><b>10, 19</b> · Bi-cœur pipeliné</td><td>tour de 112 ms ; <code>hp_stalls</code> 0 : le HE ne bloque plus le HP</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td><b>11</b> · Plusieurs animaux</td><td>5 détections par image ; latence de bout en bout 331 ms au plus</td><td><span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td><b>16</b> · <code>terrain03</code></td><td>nuit 64,2 contre 54,2 % (+10 pts) ; test 84,6 contre 81,5 % à conditions égales (+3,06 pts)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>21</b> · Vote temporel</td><td>espèce juste 72,2 → 75,5 %</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>30</b> · Classe « fond »</td><td><code>fond12</code>, marge −8 : vides WSU 29 → 6 (−79 %), Missouri 52 → 17 ; cervidés perdus 6/94 ; chaîne 80,72 %</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td>Miroir de l'imagette</td><td>espèce sur une image : 66,2 → 72,2 % (151 animaux des pièges)</td><td><span class="etq pc">PC</span></td></tr>
+  </table>
+  <div class="deux">
+    <p><b>Ce que le coût a de commun.</b> La résolution se paie en cadence et en arène : 9,06 img/s (v6.3) et 1 840 800 o en 512, contre 12,45 img/s en 416 sur la même v6.3 (annexe « Rapide »). Les gains du classifieur, eux, ne coûtent rien au HP.</p>
+    <p><b>La démarche.</b> Aucune piste n'est adoptée sur un seul chiffre favorable : la classe « fond » a d'abord été essayée à −16 (<code>fond11</code>), puis corrigée à −8 quand la forêt de WSU a montré 19 % d'animaux perdus.</p>
+  </div>
+  <p class="limite"><b>Limite.</b> Le gain de la piste 4 repose sur 97 boîtes : une boîte de plus ou de moins vaut un point. Il n'est pas confirmé sur la carte, où seule la cadence est mesurée (FAITS §6 point 2).</p>
+  <p class="note">Sources : FAITS §3.1, §6, §7 point 4.</p>
+</section>
+
+<section class="page redige" data-section="Pistes">
+  <div class="surtitre">Pistes · abandonnées</div>
+  <h1>Ce que les abandons nous ont appris</h1>
+  <p class="message">Chaque abandon porte un chiffre : le critère n'a pas été atteint, ou le budget mémoire ne le permettait pas.</p>
+  <table>
+    <tr><th>Piste</th><th>Chiffre qui a tranché</th><th>Étiq.</th></tr>
+    <tr><td>Résolution 384</td><td>la quantification perd 5 points sur les pièges (79,4 → 74,5 %) : « n'apporte rien »</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>12</b> · Entrée 16:9 (512×288)</td><td>47,7 % sur 24–48 px contre 50,5 % pour 416 carré ; en flottant : 76,77 % contre 83,21 %</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>27</b> · Tuiles 2×2</td><td>G4 : 58,3 %, comme 512 seul ; G4P : 61,1 % (+2,8 pts, une boîte) pour 416 à 520 ms de NPU contre 104 ms ; animaux en trop ×3</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>29</b> · Deux passes</td><td>+1,0 pt (A/B) et +2,1 pts (C) sur 24–48 px : critère de +3 non atteint</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><code>terrain05</code></td><td>test 83,6 contre 84,6 % pour <code>terrain03</code> ; nuit 63,2 contre 64,2 %</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><code>fond11</code> à −16 sur WSU</td><td>vides 67 → 41 (−39 %), mais 41 animaux sur 215 perdus (19 %, contre 2,2 % sur le banc alpin)</td><td><span class="etq pc">PC</span></td></tr>
+    <tr><td><b>28</b> · 640 carré</td><td>+4,1 pts sur 24–48 px en int8 (67,01 contre 62,89 %) ; Vela 195,2 ms ; arène de 3 456 Kio, plus que SRAM1 (2,5 Mio). Mesuré sur la carte (cycle 148) : tour 260,6 ms contre 109,65 ms, rappel rejeu 0,8125 contre 0,8958 ; non adopté</td><td><span class="etq pc">PC</span> / <span class="etq mesure">MESURÉ</span></td></tr>
+    <tr><td>768, 1024 (flottant)</td><td>768 : 67,0 % sur 24–48 px, 12 vides sur 49 ; 1024 : 74,0 % global, 18 vides sur 49</td><td><span class="etq pc">PC</span></td></tr>
+  </table>
+  <div class="trois">
+    <div class="carte"><h3>Le NPU se paie en passes</h3>
+      <p>Tuiles et deux passes multiplient les inférences : pour un gain de une à deux boîtes sur 97, le coût passe de 104 ms à plus de 400.</p></div>
+    <div class="carte"><h3>La mémoire borne la résolution</h3>
+      <p>Le 640 carré gagne quatre points sur PC mais son arène dépasse SRAM1 ; placée en SRAM0, elle tourne sur la carte, au prix d'un tour de 260,6 ms (voir l'annexe Qualité).</p></div>
+    <div class="carte"><h3>Trop fort casse</h3>
+      <p><code>terrain05</code> et <code>fond11</code> à −16 montrent qu'une régularisation plus agressive perd des animaux : la marge se règle sur des fonds réels.</p></div>
+  </div>
+  <p class="limite"><b>Limite.</b> Les pistes 5, 6, 7, 8, 9, 13, 14, 15, 17, 18 20, 22 à 26 n'ont pas de verdict chiffré à ce jour : fiches de cadrage ou travaux en cours (FAITS §3.3). Le rejet par seuil de probabilité (t = 0,15 : 7 fausses détections sur 10 pour 2,4 % d'animaux perdus) a été supplanté par <code>fond11</code>.</p>
+  <p class="note">Sources : FAITS §3.2 et §3.3.</p>
+</section>
+
+<section class="page redige" data-section="Méthode">
+  <div class="surtitre">Méthode</div>
+  <h1>Chaque chiffre est rejouable</h1>
+  <p class="message">La J-Link rejoue des images sur la carte, et la carte rend les mêmes décisions que la référence TOSA image par image.</p>
+  <div class="etapes">
+    <div class="e">Branche d'expérience<br><small>une piste, une branche</small></div><div class="f">›</div>
+    <div class="e">Mesure sur PC<br><small>référence TOSA, flottant</small></div><div class="f">›</div>
+    <div class="e hp">Rejeu J-Link<br><small>images écrites dans la carte</small></div><div class="f">›</div>
+    <div class="e he">Adoption<br><small>critère chiffré atteint</small></div>
+  </div>
+  <div class="deux">
+    <div>
+      <h2>Le journal de mesures</h2>
+      <p>Tout chiffre est enregistré avec son étiquette, sa commande rejouable, le commit et le firmware de la carte dans <code>artifacts/mesures/</code>.</p>
+      <p><span class="etq mesure">MESURÉ</span> sur la carte, firmware identifié. <span class="etq pc">PC</span> sur ce poste : référence TOSA int8, flottant GPU, estimation de Vela. <b>SIMULÉ</b> en simulateur. <span class="etq pose">POSÉ</span> hypothèse. Une étiquette ne monte jamais.</p>
+    </div>
+    <div>
+      <h2>Le critère d'adoption</h2>
+      <p>Chaque piste fixe son critère avant l'essai : +3 points sur les 24–48 px pour les deux passes, +5 pour les tuiles ; pour la classe « fond », une chaîne à −0,5 point au plus et des vides signalées en baisse d'au moins 40 %.</p>
+      <p>Une amélioration se chiffre en écart à la référence, sur le même jeu et la même commande.</p>
+      <p><b>Un rejeu qui a servi.</b> La v6.1 annonçait « 58/58 » ; le rejeu image par image a montré que son HE classait autrement que la v6 (7 espèces sur 58 différentes). Le HE a été reconstruit, et la référence retenue est la v6.1b. <span class="etq mesure">MESURÉ</span>FAITS §2.4.</p>
+    </div>
+  </div>
+  <div class="cles">
+    <div class="cle"><div class="val">58/58</div><div class="lib">Décisions de rejet identiques à la référence TOSA, rejeu de 48 images</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>FAITS §2.4</div></div>
+    <div class="cle he"><div class="val">586/586</div><div class="lib">Résultats identiques entre la carte et TOSA sur le banc, 0 écart</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>FAITS §2.3, §2.4</div></div>
+    <div class="cle pt"><div class="val">10,8<small>s</small></div><div class="lib">Par image rejouée, dont 95 % passent en écriture</div>
+      <div class="src"><span class="etq mesure">MESURÉ</span>FAITS §4</div></div>
+  </div>
+  <p><b>Quatre jeux distincts, à ne pas mélanger.</b> Banc 586 : images iNaturalist de test, chaîne complète. Missouri 1006 : pièges photo annotés (685 animaux, 329 vides). Sous-jeu 150 : images de Missouri enrichies en petits animaux (97 boîtes de 24 à 48 px). 48 images : rejeu sur la carte.</p>
+  <p class="limite"><b>Réserves.</b> Le rejeu écrit l'image à la place de la caméra : il ne teste ni l'optique ni l'exposition. 35 des 83 journaux portent un arbre de travail modifié : ces mesures ne se rejouent pas exactement au commit indiqué. Le critère « animal retrouvé » demande <code>iou ≥ 0,5</code> (FAITS §4, §7 points 2 et 13).</p>
+  <p class="note">Sources : FAITS §2.3, §2.4, §4, §7.</p>
+</section>
+
+<section class="page redige" data-section="Limites">
+  <div class="surtitre">Limites</div>
+  <h1>Ce que ce rapport ne prouve pas</h1>
+  <p class="message">La consommation n'est pas mesurée, le gain sur les petits animaux est établi sur PC, et le banc caméra réel reste à faire.</p>
+  <div class="deux">
+    <div>
+      <h2>Non mesuré</h2>
+      <ul>
+        <li><b>Consommation (REQ-034).</b> Non mesurée : aucun instrument disponible.</li>
+        <li><b>Banc caméra réel.</b> Mode caméra : l'étape J4 n'est pas faite. Seul l'affichage est validé à l'œil.</li>
+        <li><b>Fonds alpins réels</b> pour le rejet du fond : réglage sur dix fausses détections seulement, WSU est de la faune américaine.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Établi sur PC seulement</h2>
+      <ul>
+        <li><b>+12,4 points</b> sur 24–48 px : 97 boîtes, ±1 boîte = ±1 point. Le banc 586 n'a aucune boîte sous 48 px. Sur la carte, seule la cadence est mesurée.</li>
+        <li><b>Images vides signalées :</b> majorants (l'annotation oublie des animaux, audit à la main non fait), et en hausse avec la résolution : 26,4 % en 512 contre 23,7 % en 416 et 19,2 % en 320, avant le rejet du fond.</li>
+        <li><b>Nuit / IR :</b> 201 images, aucune espèce alpine ; 64,2 % de top-1.</li>
+      </ul>
+    </div>
+  </div>
+  <h2>Deux pièges techniques rencontrés</h2>
+  <div class="deux">
+    <div class="carte"><h3>Zone partagée NOLOAD</h3>
+      <p>La zone n'est ni copiée ni mise à zéro au démarrage : toute valeur non initialisée est aléatoire. Un reset du HE seul le laissait repartir sur un <code>magic</code> périmé et produisait des demandes fantômes (des demandes « classifiées » alors qu’aucune n’avait été faite). Corrigé par un <code>boot_id</code> sur sa propre ligne de cache.</p></div>
+    <div class="carte"><h3>Reset J-Link du HP</h3>
+      <p>Après un reset J-Link du HP, <code>replay_chain.py</code> échoue (HP en faute) : il faut reflasher avant un rejeu. Les temps d'un rejeu ne valent rien, le HP étant arrêté.</p></div>
+  </div>
+  <p><b>Autres limites.</b> Les espèces affichées sont celles de l'image précédente (pipelining). Le détecteur n'est pas réentraîné, le classifieur ne connaît que 10 espèces des Alpes et le « fond ». Le 640 carré ne tient pas en SRAM1 (arène placée en SRAM0 pour l'essai, non adopté). En scène vide, <code>e2e_us</code> n'est pas défini.</p>
+  <h2>Perspectives</h2>
+  <p>Monter un banc caméra réel ; mesurer des fonds alpins et la nuit ; porter la chaîne sur les caméras autonomes de MountainEdge, après avoir levé la licence AGPL v3 pour un produit.</p>
+  <p class="note">Sources : FAITS §6, §1.2, §4.</p>
+</section>
+
+<section class="page redige" data-section="Annexes en cours">
+  <div class="surtitre">Annexes en cours · provisoire</div>
+  <h1>Deux variantes à l'étude</h1>
+  <p class="message">Un profil « Rapide » à 12,53 img/s est mesuré sur la carte (v6.7) ; un profil « Qualité » en 640, mesuré sur la carte (3,8 img/s), est écarté : il gagne sur les petits animaux sur PC mais perd de grands plans en int8.</p>
+  <div class="deux">
+    <div class="carte"><h3>Rapide : détecteur 416 (v6.7)</h3>
+      <p><b>12,53 img/s</b> en scène vide (tour 78,65 ms ; v6.3 : 12,45 img/s, 79,75 ms). Avec 4 animaux (selftest, v6.7) : tour 77,7 ms, <code>e2e_us</code> 184,4 ms (240,5 au plus). <i>Détail v6.3 :</i> Avec 4 animaux (selftest) : tour 94,8 ms, <code>e2e_us</code> 187,7 ms (216 au plus), HE 66,6 ms. Rejeu de 48 images : rappel 0,8958, chaîne 0,7917 ; contre la référence TOSA avec miroir, décisions et espèces 58/58, codes 52/58. Plafond d'environ 79,5 ms : il vient de l'enchaînement capture/redimensionnement, non du capteur. <span class="etq mesure">MESURÉ</span>FAITS §2.6.</p></div>
+    <div class="carte"><h3>Qualité : détecteur 640 (non adopté)</h3>
+      <p>Au seuil 0,25, int8 TOSA, Missouri 1006 : 24–48 px, 66/97 contre 63/97 en 512 ; global 550/685 contre 549/685. Mais l'int8 fait perdre au 640 des grands plans : rejeu 48, 39/48 contre 43/48 en flottant. <span class="etq pc">PC</span>FAITS §2.6.</p></div>
+  </div>
+  <p class="limite"><b>Mesuré sur la carte (v6.7, cycle 148).</b> 512 → 640, scène vide : tour 109,65 → 260,6 ms (3,8 img/s), détecteur 105 → 208 ms ; selftest 5 animaux : tour 118,05 → 286,6 ms, <code>e2e_us</code> 230,7 / 262,3 → 481,3 / 500,2 ms ; rejeu 48 : rappel 0,8958 → 0,8125, chaîne 0,8125 → 0,7292, comme la référence TOSA 640 (la perte vient de l'int8). <span class="etq mesure">MESURÉ</span> Verdict : faisable, non adopté, le 512 reste le défaut. <b>Seuil de détection :</b> 0,25 est gardé, 0,15 écarté. Avec le rejet du fond, 0,15 retrouve 434 animaux sur 685 contre 433, et signale 38 images vides sur 329 contre 28. <span class="etq pc">PC</span>FAITS §2.6.</p>
+  <p class="note">Sources : FAITS §2.6.</p>
+</section>
+
+<section class="page redige" data-section="Données et licences">
+  <div class="surtitre">Données et licences</div>
+  <h1>Jeux de données, licences, remerciements</h1>
+  <p class="message">Les jeux utilisés sont sous licence permissive ; l'AGPL v3 du détecteur reste à traiter avant diffusion.</p>
+  <table>
+    <tr><th>Source</th><th>Usage</th><th>Licence</th></tr>
+    <tr><td>iNaturalist, « niveau recherche »</td><td>entraînement et test des classifieurs ; banc 586 ; découpage par observateur</td><td>CC0, CC BY, CC BY-SA : 10 352 CC BY, 2 496 CC0, 855 CC BY-SA</td></tr>
+    <tr><td>Missouri Camera Traps (LILA BC)</td><td>évaluation du détecteur (1 006 images) ; nuit / IR ; fonds vides</td><td>CDLA-Permissive-1.0</td></tr>
+    <tr><td>WSU Lynx (LILA BC)</td><td>négatifs forestiers de <code>fond12</code> ; 600 vides et 300 cervidés d'évaluation</td><td>CDLA-permissive 1.0</td></tr>
+    <tr><td>MegaDetector MDv6-YOLOv10-c</td><td>détecteur, non réentraîné</td><td><b>AGPL v3</b> (Ultralytics), contaminante</td></tr>
+    <tr><td>NACTI, Caltech Camera Traps</td><td>repérés, <b>non utilisés</b></td><td>CDLA-permissive 1.0</td></tr>
+    <tr><td>Idaho Camera Traps</td><td>repéré, <b>non utilisé</b></td><td>pas de licence standard, non équivalente à CC BY 4.0</td></tr>
+  </table>
+  <div class="deux">
+    <p><b>Attribution.</b> Auteur et licence de chaque image iNaturalist figurent dans <code>sources.csv</code>. Aucun jeu alpin avec images vides n'a été trouvé sur LILA (recherche du 2026-12-16).</p>
+    <p><b>Attention.</b> Le rapport est publié sous CC BY 4.0, le détecteur est sous AGPL v3 : le compromis reste sans problème pour le challenge et un usage non commercial, mais impossible à réutiliser tel quel dans un produit commercial.</p>
+  </div>
+  <p class="limite"><b>À vérifier avant publication.</b> L'attribution iNaturalist image par image ; l'AGPL v3 du détecteur contre la diffusion du rapport (REQ-030, non vérifiée).</p>
+  <h2>Remerciements</h2>
+  <p>MountainEdge, porteur du défi ; Eclipse AIDGE ; Alif Semiconductor, pour la carte Ensemble E7 ; Microsoft, pour MegaDetector ; iNaturalist et LILA BC, pour leurs données.</p>
+  <p class="note">Sources : FAITS §5.</p>
+</section>
+
+</body></html>
