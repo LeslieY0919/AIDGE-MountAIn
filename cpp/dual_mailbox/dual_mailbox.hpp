@@ -142,6 +142,16 @@ public:
         port::invalidate(&s->request, sizeof s->request);
         return s;
     }
+    // Remet done_seq d'accord avec req_seq (R1 de l'audit). Une boîte saine vérifie toujours req_seq - done_seq <=
+    // kSlots ; un écart plus grand dit que les deux compteurs viennent de deux démarrages différents du HP : complete()
+    // d'un service commencé avant le redémarrage du HP, qui a remis req_seq à 0. Repartir de req_seq. À n'appeler que
+    // pendant la poignée de main (he_ready vaut 0, le HP ne publie pas). Rend vrai si les compteurs ont été corrigés.
+    bool resync() {
+        const uint32_t req = load(m_->req_seq);
+        if (req - load(m_->done_seq) <= kSlots) return false;
+        store(m_->done_seq, req);
+        return true;
+    }
     // Publie la réponse écrite dans `s->response`.
     void complete(Slot* s) {
         port::clean(&s->response, sizeof s->response);

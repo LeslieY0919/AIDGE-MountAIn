@@ -233,6 +233,22 @@ constexpr int kDualSpeciesCount = static_cast<int>(sizeof kDualSpeciesNames / si
     if (DUAL_HP_DEFAUT)
         set(DUAL_DEFAUT_DEFINES DUAL_HP_DEFAUT=1)
     endif()
+    # Caméra muette (réserve de la piste 38, REQ-035) : au-delà de ce délai, deux fois de suite, le HP passe en Défaut
+    # (code 8, reset après 2 s) au lieu d'attendre pour toujours. 0 par défaut (code gelé, image v6.7 à l'octet) ; 500
+    # conseillé, à valider sur la carte avant d'en faire le défaut : jamais essayé sur la vraie caméra.
+    set(DUAL_CAMERA_DELAI_MS "0" CACHE STRING
+        "HP : attente maximale de la caméra en ms avant l'état Défaut (0 = sans limite)")
+    if (NOT DUAL_CAMERA_DELAI_MS STREQUAL "0")
+        if (NOT DUAL_DOUBLE_TAMPON)
+            message(FATAL_ERROR
+                "DUAL_CAMERA_DELAI_MS demande DUAL_DOUBLE_TAMPON=ON (l'attente bornée est dans double_tampon.cpp)")
+        endif()
+        if (NOT DUAL_HP_DEFAUT)
+            message(FATAL_ERROR
+                "DUAL_CAMERA_DELAI_MS demande DUAL_HP_DEFAUT=ON : sans lui, une faute arrête le HP au lieu de le relancer")
+        endif()
+        list(APPEND DUAL_DT_DEFINES DUAL_CAMERA_DELAI_MS=${DUAL_CAMERA_DELAI_MS})
+    endif()
     # Piste 35 : recadrage des imagettes à positions précalculées (crop_fast.cpp), identique à l'octet à crop.cpp
     option(DUAL_FAST_CROP "HP : recadrage rapide des imagettes (crop_fast.cpp) à la place de crop::resize_rgb888" ON)
     set(DUAL_CROP_SOURCES "")
@@ -302,6 +318,13 @@ else()
     set(DUAL_HE_BOOT_DEFINES "")
     if (DUAL_HE_NPU_CALM)
         set(DUAL_HE_BOOT_DEFINES DUAL_HE_NPU_CALM=1)
+    endif()
+    # R1 (REQ-035) : HP redémarré pendant un service du HE. OFF par défaut (code gelé, image v6.7 à l'octet) : reproduit
+    # et corrigé au simulateur seulement (scripts/dev/simuler_bicoeur.py, notes/2026-12-31-cloture-pistes.md), à valider
+    # sur la carte.
+    option(DUAL_HE_RESYNC "HE : ne pas répondre au démarrage précédent du HP, et remettre les compteurs d'accord" OFF)
+    if (DUAL_HE_RESYNC)
+        list(APPEND DUAL_HE_BOOT_DEFINES DUAL_HE_RESYNC=1)
     endif()
     # Arène du HE en SRAM0 libre (he_arena_sram0.ld) au lieu de SRAM1, partagée avec l'arène du détecteur du HP
     # (contention sous le NPU du HP, notes/2026-12-20-contention-npu-v66.md). OFF : image inchangée à l'octet.

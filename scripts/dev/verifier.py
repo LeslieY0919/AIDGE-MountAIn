@@ -2,7 +2,8 @@
 
 1. ``pytest`` sur les tests unitaires (``tests/test_*.py``) ;
 2. les contrôles de parité C++ hôte contre la référence Python qui ne demandent aucun modèle : décodeur YOLOv10,
-   recadrage, vote (``make check-decoder check-crop check-vote``) ;
+   recadrage, vote (``make check-decoder check-crop check-vote``), et les tests hôtes du bi-cœur (boîte aux lettres,
+   double tampon) ;
 3. ``python -m compileall`` sur ``src/``, ``scripts/`` et ``tests/`` (une faute de syntaxe dans un script de la carte
    ne se voit sinon qu'au moment de mesurer).
 
@@ -23,7 +24,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 CONTROLES = ["tests/check_yolov10_decode_cpp.py", "tests/check_crop_cpp.py", "tests/check_vote_cpp.py",
-             "tests/check_mailbox_cpp.py", "tests/check_augment_terrain.py"]
+             "tests/check_mailbox_cpp.py", "tests/check_double_tampon_cpp.py", "tests/check_augment_terrain.py"]
 
 
 def lancer(titre: str, cmd: list[str], env: dict) -> bool:

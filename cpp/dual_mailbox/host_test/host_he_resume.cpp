@@ -4,7 +4,7 @@
 //   S1 deux demandes en vol au reset      S2 demandes déjà abandonnées par le HP (orphelines)
 //   S3 réponse à moitié écrite            S4 reset après la réponse, avant sa lecture
 //   S5 repères de démarrage               S6 chronologie : ancien comportement contre nouveau
-//   S7 NPU en vol au reset (maquette)
+//   S7 NPU en vol au reset (maquette)       S8 HP redémarré pendant un service du HE (R1) : resync()
 #define DUAL_HOST 1
 #include <cstdio>
 #include <cstdlib>
@@ -270,6 +270,54 @@ void s7_npu_en_vol() {
     }
     CHECK(kNpuCmdCalm == 0x0Eu && kNpuCmdOffset == 0x08u);   // mêmes valeurs que __wrap_arm_ethosu_npu_init du HP
 }
+
+// ---- S8 : le HP redémarre seul pendant que le HE sert (R1 de l'audit) ----
+// Le HP a remis les compteurs à 0 ; le HE termine son service et écrit l'ancien done_seq + 1.
+void hp_redemarre_pendant_service(Box& b, Shared& g, bool reverifie) {
+    for (uint32_t f = 1; f <= 5; ++f) { CHECK(b.post(f) && b.serve_one() && b.box.poll_response()); b.box.ack(); }
+    CHECK(b.post(6));
+    const uint32_t avant = b.mem->done_seq.value;   // valeur que garde le cache du HE
+    Slot* s = b.box.take(1);
+    CHECK(s && avant == 5);
+    b.box.reset(); g.he_ready = 0;                  // constructeur du HP (dual_hp_boot.cpp)
+    if (reverifie) return;                          // DUAL_HE_RESYNC : hp_same_boot() est faux, pas de complete()
+    b.mem->done_seq.value = avant;
+    b.box.complete(s);
+}
+
+void s8_hp_redemarre() {
+    {   // v6.7 : done_seq passe devant req_seq, le HE sert des demandes que personne n'a publiées
+        Box b; Shared g;
+        hp_redemarre_pendant_service(b, g, false);
+        he_become_ready(g, b.box, 0, true);
+        for (int i = 0; i < 100; ++i) CHECK(b.serve_one());   // 100 demandes fantômes, sans fin
+        CHECK(b.post(50));
+        const Slot* r = b.box.poll_response();
+        CHECK(r && r->response.frame != 50);                  // réponse à une autre image : pas d'espèce
+    }
+    for (bool reverifie : {false, true}) {   // resync() seul, puis avec le contrôle avant complete()
+        Box b; Shared g;
+        hp_redemarre_pendant_service(b, g, reverifie);
+        CHECK(b.box.resync() == !reverifie);
+        he_become_ready(g, b.box, 0, true);
+        CHECK(g.he_stale == 0 && !b.serve_one());             // rien à servir tant que le HP n'a rien publié
+        for (uint32_t f = 50; f < 60; ++f) {
+            CHECK(b.post(f) && b.serve_one());
+            const Slot* r = b.box.poll_response();
+            CHECK(r && r->response.frame == f && r->response.status == 0 && r->response.class_id[0] == 3);
+            b.box.ack();
+        }
+    }
+    // Boîte saine, 0 à 2 demandes en vol, y compris au passage par 0 des compteurs : resync() n'y touche pas
+    for (uint32_t debut : {0u, 7u, 0xFFFFFFFEu, 0xFFFFFFFFu}) {
+        for (uint32_t en_vol = 0; en_vol <= kSlots; ++en_vol) {
+            Box b;
+            b.mem->done_seq.value = b.mem->ack_seq.value = debut;
+            b.mem->req_seq.value = debut + en_vol;
+            CHECK(!b.box.resync() && b.mem->done_seq.value == debut);
+        }
+    }
+}
 }  // namespace
 
 int main() {
@@ -280,6 +328,7 @@ int main() {
     s5_reperes();
     s6_chronologie();
     s7_npu_en_vol();
+    s8_hp_redemarre();
     std::printf(g_fail ? "he_resume : %d échec(s)\n" : "he_resume : OK\n", g_fail);
     return g_fail ? 1 : 0;
 }

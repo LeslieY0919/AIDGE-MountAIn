@@ -3,6 +3,10 @@
 #pragma once
 #include <cstdint>
 
+#ifndef DUAL_CAMERA_DELAI_MS
+#define DUAL_CAMERA_DELAI_MS 0   // attente de la caméra bornée (ms) ; 0 : sans limite, image du HP inchangée à l'octet
+#endif
+
 struct DtStats {                       // lisible par la J-Link (g_dt_stats), 14 mots
     volatile uint32_t tours;           // images rendues par dt_image_courante()
     volatile uint32_t sync;            // dont captures synchrones : 1 au démarrage ; plus = replis
@@ -22,7 +26,7 @@ struct DtStats {                       // lisible par la J-Link (g_dt_stats), 14
 extern "C" DtStats g_dt_stats;
 
 // Début du tour : l'image N (capture synchrone si aucune n'est prête). nullptr = pas d'image ce tour ;
-// *fatal = la caméra ne redémarre pas (main.cpp rend alors 1, comme avant).
+// *fatal = la caméra ne redémarre pas, ou reste muette au-delà de DUAL_CAMERA_DELAI_MS (main.cpp : HP_FAIL(8)).
 uint8_t* dt_image_courante(bool* fatal);
 bool dt_image_prete();
 // Sous le NPU : attend la trame, la redimensionne dans l'autre tampon, relance la capture.

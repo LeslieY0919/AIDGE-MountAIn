@@ -6,6 +6,9 @@
 //     DUAL_SELFTEST_FEED, en début de tour).
 //  I5 premier tour et échec de capture sous le NPU : g_pret == false, dt_image_courante() refait la capture
 //     synchrone d'avant ; g_dt_stats.sync vaut 1 en régime normal.
+//  I6 (DUAL_CAMERA_DELAI_MS > 0 seulement) aucune attente de la caméra ne dure plus que ce délai. Sans l'option, une
+//     caméra qui cesse d'envoyer ses trames fige le HP pour toujours : ni camera_image_ready() ni wait_for_capture() du
+//     SDK n'ont de limite, et le pilote ne signale pas ses erreurs (notes/2026-12-31-cloture-pistes.md, REQ-035).
 #include "double_tampon.hpp"
 
 #ifdef DT_HOTE   // test hôte : cpp/pipeline_dual/host_test_double_tampon/
@@ -39,6 +42,20 @@ bool g_pret = false;    // g_buf[g_w] porte une image complète, pas encore rend
 bool g_lancee = true;   // une capture est en cours ou finie (main() en lance une avant la boucle)
 
 uint32_t us(uint64_t c) { return static_cast<uint32_t>(c * 1000000u / board::core_clock_hz()); }
+
+#if DUAL_CAMERA_DELAI_MS > 0
+// Attend la trame au plus DUAL_CAMERA_DELAI_MS ; faux si la caméra est restée muette. Le SysTick du SDK (1 ms, celui
+// qui tient board::cycles()) réveille le cœur : l'échéance est vue à une milliseconde près.
+bool trame_a_temps() {
+    const uint64_t debut = board::cycles();
+    const uint64_t delai = static_cast<uint64_t>(board::core_clock_hz()) / 1000u * DUAL_CAMERA_DELAI_MS;
+    while (!camera_image_ready()) {
+        if (board::cycles() - debut > delai) return false;
+        attendre_evenement();
+    }
+    return true;
+}
+#endif
 }  // namespace
 
 bool dt_image_prete() { return g_pret; }
@@ -47,6 +64,10 @@ uint8_t* dt_image_courante(bool* fatal) {
     *fatal = false;
     if (!g_pret) {   // I5 : premier tour ou échec sous le NPU, capture synchrone d'avant
         if (g_buf[0] && !hal_camera_set_buffer(g_buf[g_w], kOctets)) return nullptr;
+#if DUAL_CAMERA_DELAI_MS > 0
+        // I6 : deuxième délai d'affilée sans trame (le premier sous le NPU, sauf au démarrage) : état Défaut (main.cpp)
+        if (!trame_a_temps()) { *fatal = true; return nullptr; }
+#endif
         uint32_t octets = 0;
         uint8_t* p = board::camera_wait(&octets);
         g_lancee = board::camera_start();
@@ -71,7 +92,14 @@ void dt_capturer_suivante() {
         g_dt_stats.echecs = g_dt_stats.echecs + 1;
         return;
     }
+#if DUAL_CAMERA_DELAI_MS > 0
+    if (!trame_a_temps()) {   // I6 : la capture reste lancée, dt_image_courante() l'attendra une dernière fois
+        g_dt_stats.echecs = g_dt_stats.echecs + 1;
+        return;
+    }
+#else
     while (!camera_image_ready()) attendre_evenement();   // même attente que wait_for_capture() du HAL, mais mesurée
+#endif
     const uint64_t b = board::cycles();
     uint32_t octets = 0;
     uint8_t* p = board::camera_wait(&octets);   // I2 : vidage du cache, redimensionnement raw_image -> g_buf[g_w]

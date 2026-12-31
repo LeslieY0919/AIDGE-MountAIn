@@ -159,6 +159,13 @@ uint32_t hp_boot_id() {
 bool hp_same_boot(uint32_t boot) { return hp_boot_id() == boot; }
 }  // namespace
 
+#ifdef DUAL_HE_RESYNC
+extern "C" {
+// Remises d'accord des compteurs depuis le démarrage du HE (lues par la J-Link, avec le .axf)
+volatile uint32_t g_dual_he_resync = 0;
+}
+#endif
+
 int main() {
     if (platform_init() != 0) return 1;
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
@@ -204,6 +211,10 @@ int main() {
         // sur la valeur du démarrage précédent et servirait des demandes fantômes).
         dual::port::invalidate(&g_dual.box.done_seq, sizeof g_dual.box.done_seq);
         dual::DualMailbox box(&g_dual.box);
+#ifdef DUAL_HE_RESYNC
+        // Compteurs venus de deux démarrages différents du HP : repartir de req_seq
+        if (box.resync()) g_dual_he_resync = g_dual_he_resync + 1;
+#endif
         // Demandes publiées avant ce démarrage (le HP les voyait « prêtes ») : refermées sans les classer, PUIS he_ready = 1
         // (he_resume.hpp). Le HP ne publie plus depuis he_enter_main() : aucune demande ne peut arriver pendant ce nettoyage.
         dual::he_become_ready(g_dual, box, init_ms, ok);
@@ -214,6 +225,12 @@ int main() {
             if (!slot) continue;
             if (!hp_same_boot(boot)) break;   // pas de service ni de compteur sur une boîte du démarrage précédent
             serve(slot, ok);
+#ifdef DUAL_HE_RESYNC
+            // R1 : le HP peut redémarrer pendant ce service (84 ms avec 5 animaux) et remettre done_seq à 0 ; y écrire
+            // maintenant l'ancien compteur + 1 ferait passer done_seq devant req_seq pour de bon (demandes fantômes,
+            // espèces perdues).
+            if (!hp_same_boot(boot)) break;
+#endif
             box.complete(slot);
             g_dual.he_served = g_dual.he_served + 1;
             // Compteurs du HE (ligne 1 de g_dual) vers la SRAM tout de suite : en write-back ils ne partaient qu'à
